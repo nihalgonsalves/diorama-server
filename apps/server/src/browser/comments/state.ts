@@ -49,7 +49,7 @@ export const forwardAtom = atom(false);
 export const markerToFocusAtom = atom<string | undefined>(undefined);
 export const unsentThreadIdAtom = atom<string | undefined>(undefined);
 type MarkerStatus = { approximate: boolean; found?: number | undefined };
-type MarkerPosition = MarkerStatus & { rect: Rect };
+type MarkerPosition = MarkerStatus & { rect: Rect; wholeRect?: Rect | undefined };
 export const markerPositionsAtom = atom<ReadonlyMap<string, MarkerPosition>>(new Map());
 /** Found markers, each saying whether it was found only approximately. Changes less often than `markerPositionsAtom`. */
 export const markerStatusAtom = selectAtom(

@@ -28,7 +28,7 @@ export const forModel = (text: string, authorship: Authorship) =>
 const isOwnWords = ({ mine, agent }: Reply) => mine && agent === undefined;
 
 const replyForModel = <Comment extends Reply>(comment: Comment) =>
-  isOwnWords(comment)
+  isOwnWords(comment) || comment.deleted === true
     ? comment
     : {
         ...comment,

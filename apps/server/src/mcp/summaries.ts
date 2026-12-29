@@ -192,13 +192,19 @@ export const commentListFor = (
   { diorama, role, pageContributors, threads }: DioramaComments,
 ): CommentList => {
   const pageAuthorship = authorshipFor(viewer, pageContributors);
+  const contentOf = (comment: StoredComment) =>
+    comment.type === "deleted"
+      ? { body: "", deleted: true as const, ...unknownAuthor }
+      : {
+          body: comment.body,
+          author: labelOf(comment.author.name ?? comment.author.email),
+          mine: comment.author.id === viewer.id,
+          ...(comment.agent === undefined ? {} : { agent: comment.agent }),
+          ...(comment.viaApp === undefined ? {} : { via_app: comment.viaApp }),
+        };
   const toReply = (comment: StoredComment): Reply => ({
     id: typeId("cmt", comment.id),
-    body: comment.body,
-    author: labelOf(comment.author.name ?? comment.author.email),
-    mine: comment.author.id === viewer.id,
-    ...(comment.agent === undefined ? {} : { agent: comment.agent }),
-    ...(comment.viaApp === undefined ? {} : { via_app: comment.viaApp }),
+    ...contentOf(comment),
     created_at: comment.createdAt.toString(),
   });
 

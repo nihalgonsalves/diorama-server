@@ -8,7 +8,7 @@ import type {
 } from "@diorama-server/core/comments/comment-store";
 import { unresolvableThread } from "@diorama-server/core/comments/resolvable-threads";
 import { anchorSchema } from "@diorama-server/protocol/anchors";
-import { and, asc, count, eq, gte, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, ne, not, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { recheckAccess } from "./access.ts";
@@ -19,6 +19,7 @@ import { existsIn, isAmong, isTrue, now, oneRow } from "./expressions.ts";
 import { commentFeeds, comments, dioramaVersions, users } from "./schema.ts";
 
 const threads = alias(comments, "threads");
+const replies = alias(comments, "replies");
 
 const selectComments = (db: Database, viewerOrgId: string) =>
   db
@@ -28,7 +29,7 @@ const selectComments = (db: Database, viewerOrgId: string) =>
       versionId: comments.versionId,
       versionNumber: dioramaVersions.number,
       threadId: comments.threadId,
-      authorId: users.id,
+      authorId: comments.authorId,
       authorName: users.name,
       authorEmail: emailWithin(viewerOrgId),
       agent: comments.agent,
@@ -39,11 +40,26 @@ const selectComments = (db: Database, viewerOrgId: string) =>
       resolvedAt: comments.resolvedAt,
     })
     .from(comments)
-    .innerJoin(users, eq(users.id, comments.authorId))
+    .leftJoin(users, eq(users.id, comments.authorId))
     .innerJoin(dioramaVersions, eq(dioramaVersions.id, comments.versionId))
     .leftJoin(threads, eq(threads.id, comments.threadId));
 
 type Row = Awaited<ReturnType<ReturnType<typeof selectComments>["execute"]>>[number];
+
+const contentOf = (row: Row) =>
+  row.authorId === null || row.body === null
+    ? { type: "deleted" as const }
+    : {
+        type: "written" as const,
+        author: {
+          id: row.authorId,
+          name: row.authorName ?? undefined,
+          email: row.authorEmail ?? undefined,
+        },
+        agent: row.agent ?? undefined,
+        viaApp: row.viaApp ?? undefined,
+        body: row.body,
+      };
 
 /** Anchors came from pages; one that no longer parses is dropped rather than trusted. */
 const commentFromRow = (row: Row): StoredComment => {
@@ -54,14 +70,7 @@ const commentFromRow = (row: Row): StoredComment => {
     versionId: row.versionId,
     versionNumber: row.versionNumber,
     threadId: row.threadId ?? undefined,
-    author: {
-      id: row.authorId,
-      name: row.authorName ?? undefined,
-      email: row.authorEmail ?? undefined,
-    },
-    agent: row.agent ?? undefined,
-    viaApp: row.viaApp ?? undefined,
-    body: row.body,
+    ...contentOf(row),
     anchor: anchor?.success === true ? anchor.data : undefined,
     createdAt: row.createdAt,
     resolvedAt: row.resolvedAt ?? undefined,
@@ -102,6 +111,16 @@ const reopenThread = (db: Database, dioramaId: string, id: string) => {
   ] as const;
 };
 
+const withoutContent = {
+  authorId: null,
+  agent: null,
+  agentGrantId: null,
+  viaApp: null,
+  body: null,
+  anchor: null,
+  resolvedBy: null,
+};
+
 const refsOf = async (db: Database, ids: readonly string[]): Promise<CommentRef[]> => {
   if (ids.length === 0) return [];
   const rows = await db
@@ -114,8 +133,8 @@ const refsOf = async (db: Database, ids: readonly string[]): Promise<CommentRef[
     })
     .from(comments)
     .where(isAmong(comments.id, ids));
-  return rows.map(({ threadId, ...row }) =>
-    Object.assign(row, { threadId: threadId ?? undefined }),
+  return rows.map(({ threadId, authorId, ...row }) =>
+    Object.assign(row, { threadId: threadId ?? undefined, authorId: authorId ?? undefined }),
   );
 };
 
@@ -221,13 +240,21 @@ export const createSqliteCommentStore = (db: Database): CommentStore => ({
 
   delete: async (access, id) =>
     retryWhileStale(async () => {
-      const { current, isUnchanged } = await recheckAccess(db, access);
+      const [{ current, isUnchanged }, [comment]] = await Promise.all([
+        recheckAccess(db, access),
+        refsOf(db, [id]),
+      ]);
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
+      const threadId = comment?.threadId ?? id;
       const isOwnComment = and(
         eq(comments.id, id),
         eq(comments.dioramaId, dioramaId),
         eq(comments.authorId, principal.id),
+      );
+      const hasRepliesByOthers = existsIn(
+        replies,
+        and(eq(replies.threadId, id), ne(replies.authorId, principal.id)),
       );
       const committed = await commitIf(
         db,
@@ -237,10 +264,25 @@ export const createSqliteCommentStore = (db: Database): CommentStore => ({
           { dioramaId, topic: "comments", change: {} },
           existsIn(comments, isOwnComment),
         ),
+        db
+          .update(comments)
+          .set(withoutContent)
+          .where(and(isOwnComment, hasRepliesByOthers))
+          .returning({ id: comments.id }),
         db.delete(comments).where(isOwnComment).returning({ id: comments.id }),
+        db
+          .delete(comments)
+          .where(
+            and(
+              eq(comments.id, threadId),
+              eq(comments.dioramaId, dioramaId),
+              isNull(comments.authorId),
+              not(existsIn(replies, eq(replies.threadId, threadId))),
+            ),
+          ),
       );
       if (committed.type === "refused") return "stale";
-      const [, deleted] = committed.results;
-      return deleted.length > 0 ? { outcome: "deleted" as const } : notFound;
+      const [, emptied, deleted] = committed.results;
+      return emptied.length + deleted.length > 0 ? { outcome: "deleted" as const } : notFound;
     }),
 });

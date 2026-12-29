@@ -11,11 +11,12 @@ import {
   asc,
   count,
   eq,
-  exists,
   gte,
   inArray,
   isNotNull,
   isNull,
+  ne,
+  not,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -25,10 +26,11 @@ import { recheckAccess } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
 import { emailWithin, versionOf } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
-import { now, valueFor } from "./expressions.ts";
+import { existsIn, now, valueFor } from "./expressions.ts";
 import { dioramaVersions, commentFeeds, comments, users } from "./schema.ts";
 
 const threads = alias(comments, "threads");
+const replies = alias(comments, "replies");
 
 const selectComments = (db: Database, viewerOrgId: string) =>
   db
@@ -38,7 +40,7 @@ const selectComments = (db: Database, viewerOrgId: string) =>
       versionId: comments.versionId,
       versionNumber: dioramaVersions.number,
       threadId: comments.threadId,
-      authorId: users.id,
+      authorId: comments.authorId,
       authorName: users.name,
       authorEmail: emailWithin(viewerOrgId),
       agent: comments.agent,
@@ -49,11 +51,26 @@ const selectComments = (db: Database, viewerOrgId: string) =>
       resolvedAt: comments.resolvedAt,
     })
     .from(comments)
-    .innerJoin(users, eq(users.id, comments.authorId))
+    .leftJoin(users, eq(users.id, comments.authorId))
     .innerJoin(dioramaVersions, eq(dioramaVersions.id, comments.versionId))
     .leftJoin(threads, eq(threads.id, comments.threadId));
 
 type Row = Awaited<ReturnType<ReturnType<typeof selectComments>["execute"]>>[number];
+
+const contentOf = (row: Row) =>
+  row.authorId === null || row.body === null
+    ? { type: "deleted" as const }
+    : {
+        type: "written" as const,
+        author: {
+          id: row.authorId,
+          name: row.authorName ?? undefined,
+          email: row.authorEmail ?? undefined,
+        },
+        agent: row.agent ?? undefined,
+        viaApp: row.viaApp ?? undefined,
+        body: row.body,
+      };
 
 /** Anchors came from pages; one that no longer parses is dropped rather than trusted. */
 const commentFromRow = (row: Row): StoredComment => {
@@ -64,14 +81,7 @@ const commentFromRow = (row: Row): StoredComment => {
     versionId: row.versionId,
     versionNumber: row.versionNumber,
     threadId: row.threadId ?? undefined,
-    author: {
-      id: row.authorId,
-      name: row.authorName ?? undefined,
-      email: row.authorEmail ?? undefined,
-    },
-    agent: row.agent ?? undefined,
-    viaApp: row.viaApp ?? undefined,
-    body: row.body,
+    ...contentOf(row),
     anchor: anchor?.success === true ? anchor.data : undefined,
     createdAt: row.createdAt,
     resolvedAt: row.resolvedAt ?? undefined,
@@ -111,6 +121,32 @@ const nextSeq = async (tx: Transaction, dioramaId: string) => {
   return feed.seq;
 };
 
+const withoutContent = {
+  authorId: null,
+  agent: null,
+  agentGrantId: null,
+  viaApp: null,
+  body: null,
+  anchor: null,
+  resolvedBy: null,
+};
+
+/** Replies and deletions take locks that conflict, so a deletion can't miss a new reply and delete it. */
+const lockThread = async (
+  tx: Transaction,
+  { dioramaId, threadId }: { dioramaId: string; threadId: string },
+  strength: "key share" | "update",
+) => {
+  const [thread] = await tx
+    .select({ id: comments.id })
+    .from(comments)
+    .where(
+      and(eq(comments.id, threadId), eq(comments.dioramaId, dioramaId), isNull(comments.threadId)),
+    )
+    .for(strength);
+  return thread !== undefined;
+};
+
 const refsOf = async (
   db: Database | Transaction,
   ids: readonly string[],
@@ -126,8 +162,8 @@ const refsOf = async (
     })
     .from(comments)
     .where(inArray(comments.id, [...ids]));
-  return rows.map(({ threadId, ...row }) =>
-    Object.assign(row, { threadId: threadId ?? undefined }),
+  return rows.map(({ threadId, authorId, ...row }) =>
+    Object.assign(row, { threadId: threadId ?? undefined, authorId: authorId ?? undefined }),
   );
 };
 
@@ -159,6 +195,9 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
       if ((recent?.count ?? 0) >= limit.count) return { outcome: "rate-limited" as const };
       const current = await recheckAccess(tx, access, "share");
       if (current.outcome !== "allowed") return current;
+      if (threadId !== undefined && !(await lockThread(tx, { dioramaId, threadId }, "key share"))) {
+        return notFound;
+      }
       const seq = await nextSeq(tx, dioramaId);
       const [inserted] = await tx
         .insert(comments)
@@ -177,25 +216,7 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
               anchor: valueFor(comments.anchor, anchor ?? null),
             })
             .from(dioramaVersions)
-            .where(
-              and(
-                versionOf(dioramaId, versionId),
-                threadId === undefined
-                  ? undefined
-                  : exists(
-                      tx
-                        .select({ id: threads.id })
-                        .from(threads)
-                        .where(
-                          and(
-                            eq(threads.id, threadId),
-                            eq(threads.dioramaId, dioramaId),
-                            isNull(threads.threadId),
-                          ),
-                        ),
-                    ),
-              ),
-            ),
+            .where(versionOf(dioramaId, versionId)),
         )
         .returning({ id: comments.id });
       if (inserted) await notifyChange(tx, dioramaId, "comments", {});
@@ -234,17 +255,35 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
       const current = await recheckAccess(tx, access, "share");
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
-      const [deleted] = await tx
+      const [comment] = await refsOf(tx, [id]);
+      const threadId = comment?.threadId ?? id;
+      if (!(await lockThread(tx, { dioramaId, threadId }, "update"))) return notFound;
+      const isOwnComment = and(
+        eq(comments.id, id),
+        eq(comments.dioramaId, dioramaId),
+        eq(comments.authorId, principal.id),
+      );
+      const hasRepliesByOthers = existsIn(
+        replies,
+        and(eq(replies.threadId, id), ne(replies.authorId, principal.id)),
+      );
+      const emptied = await tx
+        .update(comments)
+        .set(withoutContent)
+        .where(and(isOwnComment, hasRepliesByOthers))
+        .returning({ id: comments.id });
+      const deleted = await tx.delete(comments).where(isOwnComment).returning({ id: comments.id });
+      if (emptied.length + deleted.length === 0) return notFound;
+      await tx
         .delete(comments)
         .where(
           and(
-            eq(comments.id, id),
-            eq(comments.dioramaId, dioramaId),
-            eq(comments.authorId, principal.id),
+            eq(comments.id, threadId),
+            isNull(comments.authorId),
+            not(existsIn(replies, eq(replies.threadId, threadId))),
           ),
-        )
-        .returning({ id: comments.id });
-      if (deleted) await notifyChange(tx, dioramaId, "comments", {});
-      return deleted ? { outcome: "deleted" as const } : notFound;
+        );
+      await notifyChange(tx, dioramaId, "comments", {});
+      return { outcome: "deleted" as const };
     }),
 });

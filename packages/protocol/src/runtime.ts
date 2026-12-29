@@ -282,6 +282,7 @@ export const pageCommentsNotificationSchema = z.discriminatedUnion("method", [
           z.object({
             id: z.string(),
             rect: z.nullable(rectSchema),
+            wholeRect: z.optional(rectSchema),
             // Found by an approximate match, or only by a selector whose text changed. A group is
             // approximate when any part is, or is missing.
             approximate: z.boolean(),

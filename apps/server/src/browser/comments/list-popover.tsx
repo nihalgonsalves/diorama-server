@@ -21,7 +21,7 @@ import {
   viewedVersionIdAtom,
 } from "./state.ts";
 import { numberBadge, sharedStyles } from "./styles.ts";
-import { anchorTitle, isUnresolved, withChangedNote } from "./thread-text.ts";
+import { anchorTitle, deletedComment, isUnresolved, withChangedNote } from "./thread-text.ts";
 
 const listFailed = "Comments couldn't be loaded.";
 
@@ -126,7 +126,9 @@ const ListItem = ({
             onPage && status?.approximate,
           )}
         </span>
-        <span className={styles.preview}>{firstLine(thread.body)}</span>
+        <span className={styles.preview}>
+          {thread.deleted ? deletedComment : firstLine(thread.body)}
+        </span>
       </button>
     </li>
   );

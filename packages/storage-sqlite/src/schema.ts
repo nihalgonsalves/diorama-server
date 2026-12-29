@@ -650,16 +650,14 @@ export const comments = table(
       .references(() => dioramas.id, { onDelete: "cascade" }),
     versionId: uuid().notNull(),
     threadId: uuid().references((): AnySQLiteColumn => comments.id, { onDelete: "cascade" }),
-    authorId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    authorId: uuid().references(() => users.id),
     agent: text(),
     /** No foreign key: comments outlive the grants that wrote them. */
     agentGrantId: uuid(),
     viaApp: text(),
     /** Follows commit order, which ids and times don't. */
     seq: integer().notNull(),
-    body: text().notNull(),
+    body: text(),
     anchor: json(),
     createdAt: instantDefaultNow(),
     resolvedAt: instant(),
@@ -672,6 +670,10 @@ export const comments = table(
     index("comments_version_id_index").on(row.versionId),
     index("comments_thread_id_index").on(row.threadId),
     index("comments_author_id_created_at_index").on(row.authorId, row.createdAt),
+    check(
+      "comments_deleted",
+      sql`(${row.authorId} is null) = (${row.body} is null) and (${row.authorId} is not null or ${row.threadId} is null)`,
+    ),
   ],
 );
 
