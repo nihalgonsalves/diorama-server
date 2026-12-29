@@ -4,6 +4,8 @@ x-image: &image
   image: diorama-server
   build:
     context: ../..
+    args:
+      COMMIT_SHA:
   restart: unless-stopped
   read_only: true
   # SQLite writes large sorts to a temporary file.
@@ -81,6 +83,10 @@ services:
       S3_ACCESS_KEY_ID: server
       S3_SECRET_ACCESS_KEY: ${S3_SERVER_SECRET:?set S3_SERVER_SECRET in .env}
       APP_NAME:
+      SOURCE_URL:
+      PRIVACY_URL:
+      TERMS_URL:
+      LEGAL_NOTICE_URL:
       ORG_NAME:
       ORG_SLUG:
       ORG_EMAIL_DOMAINS:

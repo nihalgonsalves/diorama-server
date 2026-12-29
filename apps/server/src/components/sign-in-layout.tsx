@@ -7,6 +7,9 @@ import illustration from "../assets/diorama.svg?inline";
 import { AppIcon } from "../browser/app-icon.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { documentTitle } from "../shared/document-title.ts";
+import { focusRing } from "../shared/focus-ring.ts";
+
+import { AppFooter } from "./app-footer.tsx";
 
 const styles = {
   page: css({
@@ -16,8 +19,18 @@ const styles = {
     background: "background-primary",
     _narrow: { gridTemplateColumns: "[minmax(0, 1fr)]" },
   }),
-  start: flex({ direction: "column", minWidth: "0", padding: "6" }),
-  brand: hstack({ gap: "2", fontWeight: "semibold", overflowWrap: "anywhere" }),
+  column: flex({ direction: "column", minWidth: "0" }),
+  content: flex({ direction: "column", flexGrow: "1", padding: "6" }),
+  brand: hstack({
+    gap: "2",
+    width: "fit-content",
+    color: "text-primary",
+    fontWeight: "semibold",
+    textDecoration: "none",
+    overflowWrap: "anywhere",
+    _hover: { textDecoration: "underline" },
+    _focusVisible: focusRing,
+  }),
   main: flex({
     direction: "column",
     justify: "center",
@@ -50,16 +63,21 @@ export const SignInLayout = ({ title, children }: { title: string; children: Rea
   return (
     <div className={styles.page}>
       <title>{documentTitle(title, appName)}</title>
-      <div className={styles.start}>
-        <header className={styles.brand}>
-          <AppIcon />
-          {appName}
-        </header>
-        <main className={styles.main}>{children}</main>
-      </div>
       <div className={styles.brandPanel} aria-hidden="true">
         <img src={illustration} width="192" height="192" alt="" />
         {appName}
+      </div>
+      <div className={styles.column}>
+        <div className={styles.content}>
+          <header>
+            <a href="/" className={styles.brand}>
+              <AppIcon />
+              {appName}
+            </a>
+          </header>
+          <main className={styles.main}>{children}</main>
+        </div>
+        <AppFooter />
       </div>
     </div>
   );

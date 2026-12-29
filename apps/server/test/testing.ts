@@ -221,13 +221,14 @@ export const createBrowser = (
 const pageRenderer: PageRenderer = {
   render: async (request) => {
     const { pathname, search } = new URL(request.url);
-    const { nonce, signedIn, consent, signIn } = getContext().get("page");
+    const { nonce, signedIn, consent, signIn, isHomePage } = getContext().get("page");
     return Response.json({
       path: `${pathname}${search}`,
       nonce,
       principal: signedIn?.principal,
       consent,
       signIn,
+      isHomePage,
     });
   },
 };
@@ -235,6 +236,7 @@ const pageRenderer: PageRenderer = {
 export const renderedPageSchema = z.object({
   path: z.string(),
   nonce: z.string(),
+  isHomePage: z.boolean(),
   principal: z.optional(orgMemberSchema),
   consent: z.optional(
     z.object({

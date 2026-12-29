@@ -12,9 +12,15 @@ import { documentTitle } from "../shared/document-title.ts";
 import { TopBar } from "../shared/top-bar.tsx";
 
 import { Account } from "./account.tsx";
+import { AppFooter } from "./app-footer.tsx";
 
 const styles = {
-  page: css({ minHeight: "[100dvh]", background: "background-primary" }),
+  page: css({
+    display: "flex",
+    flexDirection: "column",
+    minHeight: "[100dvh]",
+    background: "background-primary",
+  }),
   home: cx(
     button({ variant: "link" }),
     css({
@@ -28,7 +34,7 @@ const styles = {
   nav: css({ display: "flex", minWidth: "0" }),
   truncate: css({ truncate: true }),
   main: cva({
-    base: { marginInline: "auto", padding: "6" },
+    base: { flexGrow: "1", width: "full", marginInline: "auto", padding: "6" },
     variants: {
       width: {
         wide: { maxWidth: "[72rem]" },
@@ -53,6 +59,7 @@ const PageFrame = ({
   breadcrumb,
   width = "wide",
   principal,
+  footer,
   children,
 }: {
   title: string;
@@ -61,11 +68,13 @@ const PageFrame = ({
   breadcrumb?: ReactNode;
   width?: "wide" | "narrow" | "card";
   principal?: OrgMember | undefined;
+  footer?: ReactNode;
   children?: ReactNode;
 }) => (
   <div className={styles.page} data-app-page>
     <title>{title}</title>
     <TopBar
+      sticky
       start={
         breadcrumb ?? (
           <nav aria-label="Breadcrumb" className={styles.nav}>
@@ -83,6 +92,7 @@ const PageFrame = ({
       end={principal && <Account name={accountName(principal)} />}
     />
     <main className={styles.main({ width })}>{children}</main>
+    {footer}
   </div>
 );
 
@@ -93,10 +103,10 @@ export const AppFrame = ({ title, ...frame }: AppFrameProps) => {
   return <PageFrame title={documentTitle(title, appName)} appName={appName} {...frame} />;
 };
 
-type HeadedPageProps = AppFrameProps & { heading: ReactNode };
+type HeadedPageProps = Omit<AppFrameProps, "footer"> & { heading: ReactNode };
 
 export const AppPage = ({ heading, children, ...frame }: HeadedPageProps) => (
-  <AppFrame {...frame}>
+  <AppFrame footer={<AppFooter />} {...frame}>
     <h1 className={styles.heading}>{heading}</h1>
     {children}
   </AppFrame>

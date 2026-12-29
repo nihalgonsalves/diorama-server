@@ -1,3 +1,5 @@
+"use client";
+
 import { useMutation } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 
@@ -21,21 +23,21 @@ const styles = {
     borderColor: "border-primary",
     borderRadius: "md",
   }),
-  address: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere", userSelect: "all" }),
+  value: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere", userSelect: "all" }),
   copy: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
 };
 
-export const CopyAddress = ({ address }: { address: string }) => {
+export const CopyField = ({ value }: { value: string }) => {
   const isHydrated = useIsHydrated();
   const copy = useMutation({
-    mutationFn: async () => navigator.clipboard.writeText(address),
+    mutationFn: async () => navigator.clipboard.writeText(value),
     networkMode: "always",
   });
   const CopyIcon = copy.isSuccess ? Check : Copy;
   return (
     <>
       <div className={styles.field}>
-        <code className={styles.address}>{address}</code>
+        <code className={styles.value}>{value}</code>
         <button
           type="button"
           className={styles.copy}
@@ -49,7 +51,7 @@ export const CopyAddress = ({ address }: { address: string }) => {
         </button>
       </div>
       <ErrorMessage
-        message={copy.isError ? "Couldn’t copy. Select the address instead." : undefined}
+        message={copy.isError ? "Couldn’t copy. Select the text instead." : undefined}
       />
     </>
   );

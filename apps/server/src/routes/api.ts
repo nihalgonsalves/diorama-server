@@ -38,6 +38,8 @@ import {
 import { apiContract, apiPrefix } from "../shared/api.ts";
 import { refusalError, type ViewRouter } from "../view-router.ts";
 
+import type { FirstDioramaProgress } from "./first-diorama.ts";
+
 const historyPageSize = 20;
 
 const maxBodyBytes = 512 * 1024;
@@ -106,6 +108,7 @@ const createApiRouter = ({
   sharingFor,
   invitationsFor,
   dataFor,
+  firstDioramaProgress,
   oauthStore,
   sessionStore,
   viewRouter,
@@ -118,6 +121,7 @@ const createApiRouter = ({
   sharingFor: Services["sharingFor"];
   invitationsFor: Services["invitationsFor"];
   dataFor: Services["dataFor"];
+  firstDioramaProgress: FirstDioramaProgress;
   oauthStore: OAuthStore;
   sessionStore: SessionStore;
   viewRouter: ViewRouter;
@@ -334,6 +338,11 @@ const createApiRouter = ({
         const { dioramaId, orgSlug } = accepted;
         return { outcome: "accepted", path: viewerPath(orgSlug, typeId("dio", dioramaId)) };
       }),
+    },
+    firstDiorama: {
+      progress: api.firstDiorama.progress.handler(async ({ context, input }) =>
+        firstDioramaProgress(context.principal, input.scope),
+      ),
     },
     connectedApps: {
       disconnect: api.connectedApps.disconnect.handler(async ({ context, input }) =>

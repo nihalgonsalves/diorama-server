@@ -9,6 +9,7 @@ import {
   unstable_setNonce as setNonce,
 } from "waku/router/server";
 
+import { isDocsPath } from "../shared/docs.ts";
 import { unsubscribedPath, unsubscribePath } from "../shared/invitations.ts";
 import { signInPagePath, signInPath } from "../shared/shell.ts";
 
@@ -17,12 +18,15 @@ import { consentPath } from "./pages.ts";
 type Resolve = (pathname: string, query: string) => Promise<unknown>;
 
 const pagesWithoutSession: ReadonlySet<string> = new Set([
+  "/",
   consentPath,
   signInPagePath,
   unsubscribePath,
   unsubscribedPath,
   "/404",
 ]);
+
+const isPublic = (path: string) => pagesWithoutSession.has(path) || isDocsPath(path);
 
 export const nonceInterceptor: HandlerInterceptor = async (next) => {
   const page = tryGetContext()?.get("page");
@@ -48,7 +52,7 @@ export const sessionInterceptor =
     const page = tryGetContext()?.get("page");
     if (!page || page.signedIn) return next();
     const request = parseRouterRequest(getRequest());
-    if (request?.type !== "route" || pagesWithoutSession.has(request.path)) return next();
+    if (request?.type !== "route" || isPublic(request.path)) return next();
     if ((await resolve(request.path, request.query ?? "")) === null) return next();
 
     const query = request.query ? `?${request.query}` : "";

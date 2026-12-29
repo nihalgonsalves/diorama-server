@@ -21,24 +21,26 @@ const styles = {
     fontSize: "text-xs",
     lineHeight: "text-xs",
   }),
-  rows: css({
-    padding: "0",
-    margin: "0",
-    listStyle: "none",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "border-secondary",
-    borderRadius: "lg",
-  }),
-  row: css({
-    padding: "4",
-    "&:not(:last-child)": {
-      borderBottomWidth: "regular",
-      borderBottomStyle: "solid",
-      borderBottomColor: "border-secondary",
-    },
-  }),
 };
+
+export const cardRowsStyle = css({
+  padding: "0",
+  margin: "0",
+  listStyle: "none",
+  borderWidth: "regular",
+  borderStyle: "solid",
+  borderColor: "border-secondary",
+  borderRadius: "lg",
+});
+
+export const cardRowStyle = css({
+  padding: "4",
+  "&:not(:last-child)": {
+    borderBottomWidth: "regular",
+    borderBottomStyle: "solid",
+    borderBottomColor: "border-secondary",
+  },
+});
 
 export const Section = ({
   heading,
@@ -70,9 +72,9 @@ export const Section = ({
 };
 
 export const CardRows = ({ children }: { children: ReactNode }) => (
-  <ul className={styles.rows}>{children}</ul>
+  <ul className={cardRowsStyle}>{children}</ul>
 );
 
 export const CardRow = ({ children }: { children: ReactNode }) => (
-  <li className={styles.row}>{children}</li>
+  <li className={cardRowStyle}>{children}</li>
 );

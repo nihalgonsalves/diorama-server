@@ -25,3 +25,7 @@ export type ConnectedApp = {
   firstConnectedAt: string;
   lastRefreshedAt: string;
 };
+
+export const connectedAppNames = (apps: Pick<ConnectedApp, "name">[]) => [
+  ...new Set(apps.map(({ name }) => clientLabel(name))),
+];

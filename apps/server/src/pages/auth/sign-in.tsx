@@ -5,8 +5,8 @@ import { css, cx } from "#styled-system/css";
 import { flex, hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
-import { linkPreview, versionedImagePath } from "../../assets/app-images.ts";
 import { KeepFragment } from "../../components/keep-fragment.tsx";
+import { LinkPreview } from "../../components/link-preview.tsx";
 import { ProviderLogo } from "../../components/provider-logo.tsx";
 import { ClientInHeading, UnverifiedPill } from "../../components/sign-in-card.tsx";
 import { SignInLayout } from "../../components/sign-in-layout.tsx";
@@ -75,21 +75,6 @@ const Header = ({ choices, reason }: SignInProps) => {
   }
 };
 
-const PreviewOfEveryLink = async () => {
-  const { appName, publicUrl } = pageContext();
-  const image = new URL(await versionedImagePath(linkPreview), publicUrl);
-  return (
-    <>
-      <meta property="og:type" content="website" />
-      <meta property="og:title" content={appName} />
-      <meta property="og:image" content={image.href} />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="630" />
-      <meta name="twitter:card" content="summary_large_image" />
-    </>
-  );
-};
-
 export default function SignInPage() {
   const { nonce, signIn } = pageContext();
   if (!signIn) {
@@ -99,7 +84,7 @@ export default function SignInPage() {
   const { choices, reason } = signIn;
   return (
     <SignInLayout title="Sign in">
-      <PreviewOfEveryLink />
+      <LinkPreview />
       <KeepFragment nonce={nonce} />
       {reason.type === "just-signed-out" && (
         <p className={styles.signedOut}>

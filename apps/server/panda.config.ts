@@ -91,6 +91,7 @@ const button = defineRecipe({
   },
   variants: {
     size: {
+      large: { paddingBlock: "2", paddingInline: "6", fontSize: "text-lg", lineHeight: "text-lg" },
       icon: {
         justifyContent: "center",
         minWidth: "8",
@@ -167,12 +168,18 @@ export default defineConfig({
   globalCss: {
     // Components set their own `display`, which would otherwise show hidden elements.
     "[hidden]": { display: "none !important" },
-    ":root:has([data-app-page])": stableScrollbar,
+    ":root:has([data-app-page])": { ...stableScrollbar, scrollPaddingTop: "[3.5rem]" },
+    // Keeps the sticky top bar beneath dialogs, which render outside the page.
+    "[data-app-page]": { isolation: "isolate" },
     body: {
       color: "text-primary",
       fontFamily: "sans",
       fontSize: "text-sm",
       lineHeight: "text-sm",
+    },
+    // On the body, because dialogs render outside the page's element.
+    "body:has([data-home-page])": {
+      fontFamily: "['Bricolage Grotesque Variable', {fonts.sans}]",
     },
   },
   conditions: {
@@ -184,6 +191,8 @@ export default defineConfig({
   theme: {
     keyframes: {
       appear: { from: { opacity: "0" } },
+      standUp: { from: { transform: "scaleY(0)" } },
+      rise: { from: { opacity: "0", transform: "translateY(0.4em)" } },
       spin: { to: { rotate: "360deg" } },
     },
     tokens,

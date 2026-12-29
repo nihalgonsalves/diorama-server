@@ -13,6 +13,7 @@ const fixedSettings = new Set([
   "TRUSTED_PROXY_HOPS",
   "PAGE_SOURCES",
   "DIORAMA_LOCATION",
+  "COMMIT_SHA",
 ]);
 const secretName = /SECRET|PROVIDER_CONFIG/;
 

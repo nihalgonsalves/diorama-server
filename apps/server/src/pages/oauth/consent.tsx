@@ -87,7 +87,7 @@ const BrowserNotice = ({
 };
 
 export default async function ConsentPage() {
-  const { appName, consent, data } = pageContext();
+  const { appName, privacyUrl, consent, data } = pageContext();
   if (!consent) {
     requestNotFound();
     return null;
@@ -120,6 +120,16 @@ export default async function ConsentPage() {
             </>
           )}
           .
+          {privacyUrl !== undefined && (
+            <>
+              {" "}
+              See {appName}’s{" "}
+              <a href={privacyUrl} target="_blank" rel="noopener noreferrer">
+                privacy policy
+              </a>
+              .
+            </>
+          )}
         </>
       }
     >

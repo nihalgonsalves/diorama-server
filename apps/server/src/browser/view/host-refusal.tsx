@@ -7,7 +7,7 @@ import { button } from "#styled-system/recipes";
 
 import { iconStyle } from "../../shared/icon.ts";
 import { noticeStyle } from "../../shared/notice.ts";
-import { CopyAddress } from "../copy-address.tsx";
+import { CopyField } from "../copy-field.tsx";
 
 import { app, openHostLink } from "./app.ts";
 import { displayModeAtom, viewStore } from "./state.ts";
@@ -95,7 +95,7 @@ export const HostRefusalNotice = ({ onResize }: { onResize?: (height: number) =>
             <p role="alert" className={styles.message}>
               {messageOf(refusal)}
             </p>
-            {refusal.type === "link" && <CopyAddress key={refusal.url} address={refusal.url} />}
+            {refusal.type === "link" && <CopyField key={refusal.url} value={refusal.url} />}
           </div>
           <button
             type="button"

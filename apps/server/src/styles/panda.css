@@ -1,4 +1,4 @@
-@layer reset, base, tokens, recipes, utilities;
+@layer theme, reset, base, tokens, components, recipes, utilities;
 
 /* Josh Comeau's custom CSS reset: https://www.joshwcomeau.com/css/custom-css-reset/ */
 @layer reset {

@@ -1,0 +1,30 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+:root {
+  --color-fd-background: var(--color-background-primary);
+  --color-fd-foreground: var(--color-text-primary);
+  --color-fd-muted: var(--color-background-secondary);
+  --color-fd-muted-foreground: var(--color-text-secondary);
+  --color-fd-popover: var(--color-background-primary);
+  --color-fd-popover-foreground: var(--color-text-primary);
+  --color-fd-card: var(--color-background-secondary);
+  --color-fd-card-foreground: var(--color-text-primary);
+  --color-fd-border: var(--color-border-primary);
+  --color-fd-primary: var(--color-text-info);
+  --color-fd-primary-foreground: var(--color-background-primary);
+  --color-fd-secondary: var(--color-background-secondary);
+  --color-fd-secondary-foreground: var(--color-text-primary);
+  --color-fd-accent: var(--color-background-tertiary);
+  --color-fd-accent-foreground: var(--color-text-primary);
+  --color-fd-ring: var(--color-ring-primary);
+  --color-fd-overlay: var(--color-overlay);
+}
+
+/* Replaces Base UI's style tag, which the policy refuses. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}

@@ -8,7 +8,6 @@ const surface = {
   background: "background-primary",
   color: "text-primary",
   boxShadow: "lg",
-  fontFamily: "sans",
   fontSize: "text-sm",
   lineHeight: "text-sm",
 } as const;

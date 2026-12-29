@@ -51,6 +51,13 @@ export const bootstrapResultSchema = z.object({
   title: z.string(),
 });
 
+export const firstDioramaScopeSchema = z.enum(["direct", "owned"]);
+
+export const firstDioramaProgressSchema = z.object({
+  connected_apps: z.array(z.string()),
+  has_dioramas: z.boolean(),
+});
+
 const procedure = oc.errors({ UNAUTHORIZED: {}, NOT_FOUND: {}, FORBIDDEN: {} });
 
 export const changedDioramaSchema = z.object({ diorama: dioramaSummarySchema });
@@ -305,6 +312,12 @@ export const apiContract = {
         successStatus: 204,
       })
       .input(clearPrivateAreaInputSchema),
+  },
+  firstDiorama: {
+    progress: procedure
+      .route({ method: "GET", path: "/first-diorama" })
+      .input(z.object({ scope: firstDioramaScopeSchema }))
+      .output(firstDioramaProgressSchema),
   },
   /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
   connectedApps: {

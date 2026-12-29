@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { generateSecret, verifyPkceS256 } from "@diorama-server/core/crypto/secrets";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { z } from "zod";
 
 import { githubIssuer } from "../src/oauth/github.ts";
@@ -47,14 +48,25 @@ export const startFakeGitHub = async ({
   const authorizations: z.infer<typeof authorizeSchema>[] = [];
   let signedInId: number | undefined;
 
+  const personIdFor = (login: string) => {
+    const known = people.values().find((person) => person.login === login);
+    if (known) return known.id;
+    const [id = 0] = crypto.getRandomValues(new Uint32Array(1));
+    const emails = [{ email: `${login}@example.com`, primary: true, verified: true }];
+    people.set(id, { id, login, emails, emailScope: "granted" });
+    return id;
+  };
+
   const app = new Hono();
 
   app.get("/login/oauth/authorize", (c) => {
     const request = authorizeSchema.parse(c.req.query());
-    if (signedInId === undefined || request.client_id !== clientId) return c.text("Refused", 400);
+    const login = getCookie(c, "login");
+    const personId = login === undefined ? signedInId : personIdFor(login);
+    if (personId === undefined || request.client_id !== clientId) return c.text("Refused", 400);
     authorizations.push(request);
     const code = generateSecret();
-    codes.set(code, { ...request, personId: signedInId });
+    codes.set(code, { ...request, personId });
     const callback = new URL(request.redirect_uri);
     callback.search = new URLSearchParams({
       code,

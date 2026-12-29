@@ -1,6 +1,8 @@
 import { workerFiles } from "@diorama-server/storage-sqlite/worker-files";
 import { pandacss } from "@pandacss/vite";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig } from "waku/config";
 
 // Read by `waku dev` alone: the built server reads its configuration in src/config.ts.
@@ -28,6 +30,8 @@ export default defineConfig({
       },
     },
     plugins: [
+      fumadocsMdx({ macro: { include: ["src/docs/source.ts"] } }),
+      tailwindcss(),
       pandacss({ transform: true }),
       // Replaces Waku's own React plugin. The compiler only runs in the browser's environment.
       react({ compiler: true }),
