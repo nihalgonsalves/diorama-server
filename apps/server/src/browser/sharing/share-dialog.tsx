@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { hasRole, type SharedRole } from "@diorama-server/core/auth/roles";
+import { type GuestRole, hasRole, type SharedRole } from "@diorama-server/core/auth/roles";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { onlineManager, useMutation } from "@tanstack/react-query";
 import { Building2, Check, Lock, X } from "lucide-react";
@@ -8,6 +8,7 @@ import {
   type RefObject,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -19,7 +20,7 @@ import { button } from "#styled-system/recipes";
 
 import { dialogStyles } from "../../shared/dialog.ts";
 import { iconStyle } from "../../shared/icon.ts";
-import type { AccessSubject, DioramaSharing } from "../../shared/sharing.ts";
+import type { AccessSubject, DioramaSharing, Guest, Person } from "../../shared/sharing.ts";
 import { writeAppLink } from "../clipboard.ts";
 import { notify } from "../toasts.tsx";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
@@ -27,12 +28,21 @@ import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { roleOf } from "./access-changes.ts";
 import { AddPeople, usePersonSearch } from "./add-people.tsx";
-import { ChoiceMenu, RoleMenu } from "./choice-menu.tsx";
+import {
+  ChoiceMenu,
+  type ChoiceMenuProps,
+  guestRoleOptions,
+  RoleMenu,
+  sharedRoleOptions,
+} from "./choice-menu.tsx";
 import { hintStyle, touchTarget } from "./dialog-styles.ts";
+import { InvitationList } from "./invitation-list.tsx";
 import { Note } from "./note.tsx";
 import { Avatar, PersonLabel, spokenName } from "./person-label.tsx";
 import { roleText } from "./role-text.ts";
 import { everyone, type Status, useAccessChanges } from "./use-access-changes.tsx";
+import { type Invitations, useInvitations } from "./use-invitations.ts";
+import { UserData } from "./user-data.tsx";
 
 const styles = {
   ...dialogStyles,
@@ -71,6 +81,8 @@ const styles = {
     },
   }),
   person: hstack({ gap: "3", paddingBlock: "2" }),
+  guests: css({ flexShrink: "0" }),
+  guestList: css({ listStyle: "none", maxHeight: "[12rem]", overflowY: "auto" }),
   owner: css({
     flexShrink: "0",
     paddingInlineEnd: "[calc(token(spacing.4) + token(spacing.1))]",
@@ -124,7 +136,7 @@ const isOnlineNow = () => onlineManager.isOnline();
 const linkHint = (sharing: DioramaSharing, orgName: string) =>
   roleOf(sharing, everyone)
     ? `The link works for everyone at ${orgName}.`
-    : sharing.entries.length > 0
+    : sharing.entries.length + sharing.guests.length > 0
       ? "The link only works for people with access."
       : "The link only works for you.";
 
@@ -142,16 +154,22 @@ const peopleIn = ({ entries }: DioramaSharing, addedIds: readonly string[]): Per
 
 const roleMenuIn = (row: Element | null | undefined) => row?.querySelector("button");
 
-const PersonRow = ({
-  entry: { subject, role },
+const PersonRow = <Role extends SharedRole>({
+  person,
+  role,
+  detail,
+  options,
   disabled,
   fieldRef,
   onChange,
 }: {
-  entry: PersonEntry;
+  person: Person;
+  detail?: string | undefined;
+  role: Role;
+  options: ChoiceMenuProps<Role>["options"];
   disabled: boolean;
   fieldRef: RefObject<HTMLTextAreaElement | null>;
-  onChange: (to: SharedRole | undefined) => void;
+  onChange: (to: Role | undefined) => void;
 }) => {
   const row = useRef<HTMLLIElement>(null);
   const nextFocus = () =>
@@ -169,10 +187,11 @@ const PersonRow = ({
   );
   return (
     <li ref={row} className={styles.person}>
-      <PersonLabel person={subject} />
+      <PersonLabel person={person} detail={detail} />
       <RoleMenu
-        label={`Role for ${spokenName(subject)}`}
+        label={`Role for ${spokenName(person)}`}
         value={role}
+        options={options}
         disabled={disabled}
         onChange={onChange}
         removal={{
@@ -216,7 +235,9 @@ const PeopleList = ({
         {people.map((entry) => (
           <PersonRow
             key={entry.subject.user_id}
-            entry={entry}
+            person={entry.subject}
+            role={entry.role}
+            options={sharedRoleOptions}
             disabled={disabled}
             fieldRef={fieldRef}
             onChange={(to) => {
@@ -226,6 +247,48 @@ const PeopleList = ({
         ))}
       </ul>
     </>
+  );
+};
+
+const invitedAs = ({ email, invited_email: invited }: Guest) =>
+  invited === undefined || invited.toLowerCase() === email?.toLowerCase()
+    ? undefined
+    : `Invited as ${withVisibleCharacters(invited)}`;
+
+const GuestList = ({
+  guests,
+  disabled,
+  fieldRef,
+  onChange,
+}: {
+  guests: readonly Guest[];
+  disabled: boolean;
+  fieldRef: RefObject<HTMLTextAreaElement | null>;
+  onChange: (userId: Guest["user_id"], to: GuestRole | undefined) => void;
+}) => {
+  const headingId = useId();
+  return (
+    <section className={styles.guests}>
+      <h3 id={headingId} className={styles.count}>
+        Guests from outside your organization
+      </h3>
+      <ul aria-labelledby={headingId} className={styles.guestList}>
+        {guests.map((guest) => (
+          <PersonRow
+            key={guest.user_id}
+            person={guest}
+            detail={invitedAs(guest)}
+            role={guest.role}
+            options={guestRoleOptions}
+            disabled={disabled}
+            fieldRef={fieldRef}
+            onChange={(to) => {
+              onChange(guest.user_id, to);
+            }}
+          />
+        ))}
+      </ul>
+    </section>
   );
 };
 
@@ -273,6 +336,7 @@ const GeneralAccess = ({
           <RoleMenu
             label={`Role for everyone at ${orgName}`}
             value={role}
+            options={sharedRoleOptions}
             disabled={disabled}
             onChange={onChange}
           />
@@ -283,15 +347,40 @@ const GeneralAccess = ({
 };
 
 const CurrentAccess = ({
+  dioramaId,
   orgName,
   disabled,
+  onChangeGuest,
+  invitations,
   ...list
-}: Parameters<typeof PeopleList>[0] & { orgName: string }) => {
+}: Parameters<typeof PeopleList>[0] & {
+  dioramaId: TypeId<"dio">;
+  orgName: string;
+  onChangeGuest: Parameters<typeof GuestList>[0]["onChange"];
+  invitations: Invitations;
+}) => {
   const guard = useStolenClickGuard();
   const isDisabled = guard === "waiting" || disabled;
   return (
     <>
       <PeopleList {...list} disabled={isDisabled} />
+      {list.sharing.guests.length > 0 && (
+        <GuestList
+          guests={list.sharing.guests}
+          disabled={isDisabled}
+          fieldRef={list.fieldRef}
+          onChange={onChangeGuest}
+        />
+      )}
+      {list.sharing.invitations.length > 0 && (
+        <InvitationList
+          dioramaId={dioramaId}
+          pending={list.sharing.invitations}
+          invitations={invitations}
+          disabled={isDisabled}
+          fieldRef={list.fieldRef}
+        />
+      )}
       {list.sharing.org_kind === "team" && (
         <GeneralAccess
           sharing={list.sharing}
@@ -352,9 +441,21 @@ export const ShareDialog = ({
   const field = useRef<HTMLTextAreaElement>(null);
   const isOnline = useSyncExternalStore(subscribeToOnline, isOnlineNow, () => true);
   const search = usePersonSearch();
-  const { list, refusal, sharing, addedIds, isSaving, status, setStatus, changeRole, add } =
-    useAccessChanges(dioramaId);
-  const disabled = !isOnline || isSaving || search.isPending;
+  const {
+    list,
+    refusal,
+    sharing,
+    addedIds,
+    isSaving,
+    status,
+    setStatus,
+    changeRole,
+    changeGuest,
+    add,
+    show,
+  } = useAccessChanges(dioramaId);
+  const invitations = useInvitations(dioramaId, show);
+  const disabled = !isOnline || isSaving || search.isPending || invitations.isChanging;
 
   const body = (): ReactNode => {
     if (refusal !== undefined) {
@@ -388,7 +489,11 @@ export const ShareDialog = ({
       );
     }
     const orgName = withVisibleCharacters(sharing?.org_name ?? "");
-    const shownStatus = isOnline ? status : offlineStatus;
+    const shownStatus = !isOnline
+      ? offlineStatus
+      : invitations.isSending
+        ? { text: "Sending…" }
+        : status;
     return (
       <>
         <AddPeople
@@ -398,6 +503,7 @@ export const ShareDialog = ({
           disabled={disabled || !sharing}
           fieldRef={field}
           onAdd={add}
+          invitations={invitations}
           onRefused={() => {
             list.refetch().catch(console.error);
           }}
@@ -405,12 +511,22 @@ export const ShareDialog = ({
         {sharing ? (
           <>
             <CurrentAccess
+              dioramaId={dioramaId}
               sharing={sharing}
               addedIds={addedIds}
               orgName={orgName}
               disabled={disabled}
               fieldRef={field}
               onChangeRole={changeRole}
+              onChangeGuest={changeGuest}
+              invitations={invitations}
+            />
+            <UserData
+              dioramaId={dioramaId}
+              disabled={!isOnline}
+              onCleared={() => {
+                setStatus({ text: "User data deleted." });
+              }}
             />
             <div className={styles.footer}>
               <div className={styles.status}>

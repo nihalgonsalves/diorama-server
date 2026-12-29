@@ -6,17 +6,21 @@ import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
 import { and, eq, sql } from "drizzle-orm";
 
-import { readAccessFacts, readDataRules } from "./access.ts";
-import { displayNamesOf, withAuthorNames } from "./author-names.ts";
+import { readAccessFacts, readDataRules, recheckAccess } from "./access.ts";
+import { displayNamesOf, namePrivateAreas, withAuthorNames } from "./author-names.ts";
 import { recordChange } from "./changes.ts";
 import { recordContributor } from "./contributors.ts";
 import { maxQueries, selectQuery } from "./data-queries.ts";
 import {
   deleteOldWrites,
   fitsPersonalLimit,
+  isAtSeq,
   orgDataBytes,
+  preparePrivateAreaClear,
+  readAuthorUsage,
   readDocument,
   readDocuments,
+  readPrivateUsage,
   readRecentWrites,
   readUsage,
   upsertDocument,
@@ -24,13 +28,7 @@ import {
 } from "./data-rows.ts";
 import { commitIf, type Database, type Queries, readNow, retryWhileStale } from "./database.ts";
 import { existsIn, isAmong, isTrue, oneRow } from "./expressions.ts";
-import {
-  dioramaVersions,
-  liveDioramas,
-  pageData,
-  pageDataWrites,
-  pageDocuments,
-} from "./schema.ts";
+import { dioramaVersions, liveDioramas, pageDataWrites, pageDocuments } from "./schema.ts";
 
 const fitsOrgLimit = (orgId: string, addedBytes: number) => {
   if (addedBytes <= 0) return undefined;
@@ -89,7 +87,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
             readUsage(db, dioramaId),
           ]);
           // Read these after `seq`, so that the commit refuses them if a write changes them.
-          const [[version], recentWrites, documents, at] = await Promise.all([
+          const [[version], recentWrites, documents, lastWrittenByAuthor, at] = await Promise.all([
             db
               .select({ id: dioramaVersions.id, dataRules: dioramaVersions.dataRules })
               .from(liveDioramas)
@@ -101,6 +99,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
               dioramaId,
               batch.writes.map(({ path }) => path),
             ),
+            readAuthorUsage(db, dioramaId, authorId),
             readNow(db),
           ]);
           if (!facts || !version) return notFound;
@@ -114,6 +113,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
             recentWrites,
             current: documents,
             usage,
+            lastWrittenByAuthor,
             version: seq + 1,
             at,
           });
@@ -136,7 +136,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
                 liveDioramas,
                 and(eq(liveDioramas.id, dioramaId), eq(liveDioramas.currentVersionId, version.id)),
               ),
-              sql`coalesce((select ${pageData.seq} from ${pageData} where ${pageData.dioramaId} = ${dioramaId}), 0) = ${seq}`,
+              isAtSeq(dioramaId, seq),
             ),
             upsertUsage(db, dioramaId, { seq: nextSeq, ...nextUsage }),
             recordContributor(db, { dioramaId, userId: authorId, kind: "data" }),
@@ -161,5 +161,29 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
         },
       );
     },
+
+    listPrivateAreas: async ({ dioramaId, diorama }) =>
+      namePrivateAreas(db, diorama, await readPrivateUsage(db, dioramaId)),
+
+    clearPrivateArea: async (access, userId) =>
+      retryWhileStale(async () => {
+        const { dioramaId } = access;
+        const { current, isUnchanged } = await recheckAccess(db, access);
+        if (current.outcome !== "allowed") return current;
+        const clear = await preparePrivateAreaClear(db, dioramaId, userId);
+        if (clear.type === "empty") return { outcome: "cleared" as const };
+        const { expectedSeq, statements } = clear;
+        const committed = await commitIf(
+          db,
+          and(isUnchanged, isAtSeq(dioramaId, expectedSeq)),
+          ...statements,
+          recordChange(db, {
+            dioramaId,
+            topic: "data",
+            change: { seq: expectedSeq + 1, paths: null },
+          }),
+        );
+        return committed.type === "refused" ? "stale" : { outcome: "cleared" as const };
+      }),
   };
 };

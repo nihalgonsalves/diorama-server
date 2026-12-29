@@ -2,7 +2,7 @@ import type { CommentEventStore } from "@diorama-server/core/events/comment-even
 import { and, asc, eq, gt, gte, isNull, lte, min, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "./database.ts";
-import { commentFeeds, comments } from "./schema.ts";
+import { commentFeeds, comments, dioramas, orgs } from "./schema.ts";
 
 export const createPostgresCommentEventStore = (db: Database): CommentEventStore => {
   const head: CommentEventStore["head"] = async ({ dioramaId }) => {
@@ -32,6 +32,7 @@ export const createPostgresCommentEventStore = (db: Database): CommentEventStore
           seq: comments.seq,
           commentId: comments.id,
           dioramaId: comments.dioramaId,
+          orgSlug: orgs.slug,
           threadId: comments.threadId,
           versionId: comments.versionId,
           authorId: comments.authorId,
@@ -39,6 +40,8 @@ export const createPostgresCommentEventStore = (db: Database): CommentEventStore
           createdAt: comments.createdAt,
         })
         .from(comments)
+        .innerJoin(dioramas, eq(dioramas.id, comments.dioramaId))
+        .innerJoin(orgs, eq(orgs.id, dioramas.orgId))
         .where(
           and(
             eq(comments.dioramaId, access.dioramaId),

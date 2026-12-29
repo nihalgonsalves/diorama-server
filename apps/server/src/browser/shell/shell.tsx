@@ -309,7 +309,7 @@ export const Shell = ({ config, account }: { config: ShellConfig; account: React
         start={
           <HomeCrumbs
             appName={config.appName}
-            orgSlug={config.orgSlug}
+            orgSlug={config.homeOrgSlug}
             title={title}
             notLatest={isBehindLatest(shownVersion)}
             showHistory={showHistory}
@@ -326,6 +326,7 @@ export const Shell = ({ config, account }: { config: ShellConfig; account: React
               lostAccess ? undefined : (
                 <AppDioramaMenu
                   orgSlug={config.orgSlug}
+                  homeOrgSlug={config.homeOrgSlug}
                   id={config.dioramaId}
                   role={role}
                   owner={config.owner}

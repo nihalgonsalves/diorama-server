@@ -4,6 +4,7 @@ import { authorize, type DioramaAccess, notFound } from "../../auth/authorizatio
 import type { Principal } from "../../auth/principal.ts";
 import type { CommentStore } from "../../comments/comment-store.ts";
 import { unresolvableThread } from "../../comments/resolvable-threads.ts";
+import { type DioramaLocation, locationOf } from "../../content/file-store.ts";
 import { utf8 } from "../../crypto/encoding.ts";
 import { typeId } from "../../type-ids.ts";
 import { manifestPath, parseManifest } from "../diorama-manifest.ts";
@@ -78,9 +79,6 @@ const conflictWith = (diorama: Diorama, baseVersionId: string) =>
     ? undefined
     : { outcome: "conflict" as const, currentVersionId: diorama.currentVersion.id };
 
-const dioramaIdOf = (target: PublishTarget) =>
-  target.kind === "create" ? target.id : target.access.dioramaId;
-
 export const createPublishing = ({
   principal,
   dioramas,
@@ -94,14 +92,18 @@ export const createPublishing = ({
   accessLookup: AccessLookup;
   storedFiles: StoredFiles;
 }) => {
+  const newLocation = (id: string) => locationOf({ id, orgId: principal.orgId });
+  const targetLocation = (target: PublishTarget) =>
+    target.kind === "create" ? newLocation(target.id) : locationOf(target.access.diorama);
+
   const publishedText = async (
-    dioramaId: string,
+    location: DioramaLocation,
     publishFiles: readonly PublishFile[],
     path: string,
   ) => {
     const file = publishFiles.find((candidate) => candidate.path === path);
     if (!file) return undefined;
-    return "content" in file ? utf8.decode(file.content) : readText(dioramaId, versionFile(file));
+    return "content" in file ? utf8.decode(file.content) : readText(location, versionFile(file));
   };
 
   const publishableAt = async (dioramaId: string, baseVersionId: string) => {
@@ -156,6 +158,7 @@ export const createPublishing = ({
     target: PublishTarget,
     contents: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
   ) => {
+    const location = targetLocation(target);
     const held =
       target.kind === "create"
         ? new Set<string>()
@@ -163,12 +166,11 @@ export const createPublishing = ({
     const toUpload = [...contents].filter(([sha256]) => !held.has(sha256));
     const reserved = await reserveStorage(
       dioramas,
-      principal.orgId,
-      dioramaIdOf(target),
+      location,
       toUpload.map(([sha256, content]) => ({ sha256, size: content.byteLength })),
     );
     if (reserved.outcome === "storage-full") return storageFull;
-    await uploadContents(dioramaIdOf(target), toUpload);
+    await uploadContents(location, toUpload);
     return { outcome: "stored" as const };
   };
 
@@ -177,10 +179,10 @@ export const createPublishing = ({
     newFiles: PublishFile[],
     draft?: ExpectedDraft,
   ): Promise<PublishResult> => {
-    const dioramaId = dioramaIdOf(target);
+    const location = targetLocation(target);
     const [manifestText, html] = await Promise.all([
-      publishedText(dioramaId, newFiles, manifestPath),
-      publishedText(dioramaId, newFiles, entryPath),
+      publishedText(location, newFiles, manifestPath),
+      publishedText(location, newFiles, entryPath),
     ]);
     const manifest = manifestText === undefined ? undefined : parseManifest(manifestText);
     if (manifest?.outcome === "invalid") return manifest;
@@ -207,7 +209,7 @@ export const createPublishing = ({
         diorama: {
           ...created.diorama,
           pinned: false,
-          member: { userId: principal.id, sharedRoles: [] },
+          standing: { kind: "member", userId: principal.id, sharedRoles: [] },
           ownerName: undefined,
           visibility: "private",
           hasOwnEntry: false,
@@ -295,7 +297,7 @@ export const createPublishing = ({
       const base = await replacing(dioramaId, baseVersionId, resolves);
       if (base.outcome !== "replacing") return base;
       const changed = await applyChanges(base.target.baseFiles, fileChanges, async (file) =>
-        readText(dioramaId, file),
+        readText(locationOf(base.target.access.diorama), file),
       );
       return changed.outcome === "changed" ? publishFiles(base.target, changed.files) : changed;
     },
@@ -337,7 +339,7 @@ export const createPublishing = ({
       const access = await getAllowed(dioramaId, "publish");
       if (access.outcome !== "allowed") return access;
       const baseFiles = await currentFiles(access);
-      const entry = await textFileIn(access.dioramaId, baseFiles, entryPath);
+      const entry = await textFileIn(locationOf(access.diorama), baseFiles, entryPath);
       if (entry.outcome !== "read") return invalid("The current version's index.html isn't text");
       const content = utf8.encode(rewritePageDetails(entry.text, { title, description }));
       return publishFiles(
@@ -368,7 +370,7 @@ export const createPublishing = ({
         versionId ?? source.diorama.currentVersion.id,
       );
       if (!sourceFiles) return notFound;
-      const entry = await textFileIn(source.dioramaId, sourceFiles, entryPath);
+      const entry = await textFileIn(locationOf(source.diorama), sourceFiles, entryPath);
       const copied =
         details === undefined || entry.outcome !== "read"
           ? sourceFiles
@@ -378,9 +380,14 @@ export const createPublishing = ({
       const id = randomUUIDv7();
       const publish = await reserveValidPublish(copied);
       if (publish.outcome === "invalid") return publish;
-      const reserved = await reserveStorage(dioramas, principal.orgId, id, sourceFiles);
+      const location = newLocation(id);
+      const reserved = await reserveStorage(dioramas, location, sourceFiles);
       if (reserved.outcome === "storage-full") return storageFull;
-      await copyContents(source.dioramaId, id, new Set(sourceFiles.map((file) => file.sha256)));
+      await copyContents(
+        locationOf(source.diorama),
+        location,
+        new Set(sourceFiles.map((file) => file.sha256)),
+      );
       return storeAndPublish({ kind: "create", id, copiedFrom: source }, copied);
     },
   };

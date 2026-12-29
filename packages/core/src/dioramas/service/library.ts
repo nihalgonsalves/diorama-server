@@ -1,7 +1,7 @@
 import { authorize, notFound } from "../../auth/authorization.ts";
 import type { DioramaAction } from "../../auth/diorama-actions.ts";
 import type { Principal } from "../../auth/principal.ts";
-import type { OrgFileStore } from "../../content/file-store.ts";
+import { type FileStore, locationOf } from "../../content/file-store.ts";
 import type { DioramaStore, ListScope } from "../diorama-store.ts";
 import { deletePurgedFiles } from "../file-deletions.ts";
 
@@ -22,7 +22,7 @@ export const createLibrary = ({
 }: {
   principal: Principal;
   dioramas: DioramaStore;
-  files: OrgFileStore;
+  files: FileStore;
   accessLookup: AccessLookup;
 }) => {
   const getAllowedDeleted = async <Action extends DioramaAction>(id: string, action: Action) =>
@@ -127,7 +127,10 @@ export const createLibrary = ({
       if (access.outcome !== "allowed") return access;
       const purged = await dioramas.purgeDiorama(access);
       if (purged.outcome !== "purged") return purged;
-      const fileErrors = await deletePurgedFiles({ dioramas, files }, access.dioramaId).then(
+      const fileErrors = await deletePurgedFiles(
+        { dioramas, files },
+        locationOf(access.diorama),
+      ).then(
         (): unknown[] => [],
         (error: unknown) => [error],
       );

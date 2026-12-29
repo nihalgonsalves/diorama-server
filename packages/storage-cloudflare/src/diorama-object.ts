@@ -13,8 +13,11 @@ import { createD1Client } from "@diorama-server/storage-sqlite/d1";
 import { countSearchedElements, selectQuery } from "@diorama-server/storage-sqlite/data-queries";
 import {
   deleteOldWrites,
+  preparePrivateAreaClear,
+  readAuthorUsage,
   readDocument,
   readDocuments,
+  readPrivateUsage,
   readRecentWrites,
   readUsage,
   upsertDocument,
@@ -44,10 +47,12 @@ const createTables = `
   CREATE TABLE page_data_writes (diorama_id text NOT NULL, seq integer NOT NULL, at integer DEFAULT ${now} NOT NULL, author_id text NOT NULL, writes integer NOT NULL, PRIMARY KEY (diorama_id, seq));
   CREATE TABLE page_documents (diorama_id text NOT NULL, path text NOT NULL, collection text NOT NULL, data text NOT NULL, version integer NOT NULL, bytes integer NOT NULL, created_by text NOT NULL, updated_by text NOT NULL, created_at integer DEFAULT ${now} NOT NULL, updated_at integer DEFAULT ${now} NOT NULL, PRIMARY KEY (diorama_id, path));
   CREATE INDEX page_documents_collection_path ON page_documents (diorama_id, collection, path);
+  CREATE INDEX page_documents_updated_by_bytes ON page_documents (diorama_id, updated_by, bytes);
 `;
 
 const noData = {
   usage: { seq: 0, documents: 0, bytes: 0 },
+  lastWrittenByAuthor: { documents: 0, bytes: 0 },
   recentWrites: { all: 0, author: 0 },
   current: new Map(),
 };
@@ -119,12 +124,13 @@ export class Diorama extends DurableObject<Env> {
   async #readWriteState(dioramaId: string, authorId: string, batch: WriteBatch) {
     if (!this.#hasTables) return noData;
     const paths = batch.writes.map(({ path }) => path);
-    const [usage, recentWrites, current] = await Promise.all([
+    const [usage, lastWrittenByAuthor, recentWrites, current] = await Promise.all([
       readUsage(this.local, dioramaId),
+      readAuthorUsage(this.local, dioramaId, authorId),
       readRecentWrites(this.local, dioramaId, authorId),
       readDocuments(this.local, dioramaId, paths),
     ]);
-    return { usage, recentWrites, current };
+    return { usage, lastWrittenByAuthor, recentWrites, current };
   }
 
   #storedSeq() {
@@ -160,6 +166,7 @@ export class Diorama extends DurableObject<Env> {
 
     const {
       usage: before,
+      lastWrittenByAuthor,
       recentWrites,
       current,
     } = await this.#readWriteState(dioramaId, authorId, batch);
@@ -168,6 +175,7 @@ export class Diorama extends DurableObject<Env> {
       recentWrites,
       current,
       usage,
+      lastWrittenByAuthor,
       version: seq + 1,
       at: Temporal.Now.instant().round("millisecond"),
     });
@@ -211,18 +219,58 @@ export class Diorama extends DurableObject<Env> {
       });
     }
     const isCountedTooHigh = committed === "stale" ? grows : after.bytes < usage.bytes;
-    if (isCountedTooHigh) {
-      try {
-        const { documents, bytes } = await this.#readUsage(dioramaId);
-        await settleUsage(this.d1, dioramaId, { documents, bytes });
-      } catch (error) {
-        logger.error("Lowering an org's data usage failed. The next write corrects it", {
-          dioramaId,
-          error,
-        });
-      }
-    }
+    if (isCountedTooHigh) await this.#lowerOrgUsage(dioramaId);
     return committed === "stale" ? "stale" : { outcome: "written", version };
+  }
+
+  async #lowerOrgUsage(dioramaId: string) {
+    try {
+      const { documents, bytes } = await this.#readUsage(dioramaId);
+      await settleUsage(this.d1, dioramaId, { documents, bytes });
+    } catch (error) {
+      logger.error("Lowering an org's data usage failed. The next write corrects it", {
+        dioramaId,
+        error,
+      });
+    }
+  }
+
+  async #mayManageData(dioramaId: string, principal: Principal) {
+    const access = await this.readAccess(dioramaId, principal);
+    return (
+      access.outcome === "allowed" &&
+      authorize(principal, "manage_page_data", access.diorama).outcome === "allowed"
+    );
+  }
+
+  async #listPrivateAreas(dioramaId: string, principal: Principal) {
+    const isReadable = (await this.#mayManageData(dioramaId, principal)) && this.#hasTables;
+    return { areas: isReadable ? await readPrivateUsage(this.local, dioramaId) : [] };
+  }
+
+  async #attemptClear(dioramaId: string, principal: Principal, userId: string) {
+    const epoch = this.#epoch;
+    const isAllowed = await this.#mayManageData(dioramaId, principal);
+    if (this.#epoch !== epoch) return "stale";
+    if (!isAllowed) return notFound;
+    if (!this.#hasTables) return { outcome: "cleared" as const };
+    const clear = await preparePrivateAreaClear(this.local, dioramaId, userId);
+    if (clear.type === "empty") {
+      await this.#lowerOrgUsage(dioramaId);
+      return { outcome: "cleared" as const };
+    }
+    const { expectedSeq: seq } = clear;
+    const statements = clear.statements.map((statement) => statement.toSQL());
+    if (this.#commitAt({ epoch, seq }, statements) === "stale") return "stale";
+    this.#broadcast({ topic: "data", change: { seq: seq + 1, paths: null } });
+    await this.#lowerOrgUsage(dioramaId);
+    return { outcome: "cleared" as const };
+  }
+
+  async #clearPrivateArea(dioramaId: string, principal: Principal, userId: string) {
+    return this.#writes.run("all", async () =>
+      retryWhileStale(async () => this.#attemptClear(dioramaId, principal, userId)),
+    );
   }
 
   async #write(dioramaId: string, principal: Principal, batch: WriteBatch) {
@@ -270,13 +318,20 @@ export class Diorama extends DurableObject<Env> {
   }
 
   #answerers(dioramaId: string) {
-    const { get, query, write, changed, purge } = objectOperations;
+    const { get, query, write, listPrivateAreas, clearPrivateArea, changed, purge } =
+      objectOperations;
     return [
       answerer(get, async ({ principal, path }) => this.#get(dioramaId, principal, path)),
       answerer(query, async ({ principal, query: wanted, maxBytes }) =>
         this.#query(dioramaId, principal, wanted, maxBytes),
       ),
       answerer(write, async ({ principal, batch }) => this.#write(dioramaId, principal, batch)),
+      answerer(listPrivateAreas, async ({ principal }) =>
+        this.#listPrivateAreas(dioramaId, principal),
+      ),
+      answerer(clearPrivateArea, async ({ principal, userId }) =>
+        this.#clearPrivateArea(dioramaId, principal, userId),
+      ),
       answerer(changed, async ({ topics }) => {
         this.#changed(topics);
         return null;

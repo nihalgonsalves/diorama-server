@@ -4,6 +4,7 @@ export type CommentEvent = {
   seq: number;
   commentId: string;
   dioramaId: string;
+  orgSlug: string;
   threadId: string | undefined;
   versionId: string;
   authorId: string;

@@ -3,7 +3,7 @@ import { Header, Pax } from "tar/core";
 import { byPath } from "../dioramas/diorama-paths.ts";
 import type { VersionFile } from "../dioramas/diorama-store.ts";
 
-import { type OrgFileStore, streamStored } from "./file-store.ts";
+import { type DioramaLocation, type FileStore, streamStored } from "./file-store.ts";
 
 const blockSize = 512;
 const endOfArchiveBytes = 2 * blockSize;
@@ -102,8 +102,8 @@ export const versionArchive = (files: readonly VersionFile[], createdAt: Tempora
 };
 
 export const storedVersionArchive = (
-  store: OrgFileStore,
-  dioramaId: string,
+  store: FileStore,
+  location: DioramaLocation,
   files: readonly VersionFile[],
   createdAt: Temporal.Instant,
 ) => {
@@ -111,6 +111,6 @@ export const storedVersionArchive = (
   return {
     size: archive.size,
     openBody: async () =>
-      archive.stream(async (file) => streamStored(store, dioramaId, file.sha256)),
+      archive.stream(async (file) => streamStored(store, location, file.sha256)),
   };
 };

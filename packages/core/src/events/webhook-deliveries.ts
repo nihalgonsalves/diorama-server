@@ -42,9 +42,12 @@ const retryDelays = [{ seconds: 5 }, { seconds: 30 }, { minutes: 2 }, { minutes:
   Temporal.Duration.from(delay),
 );
 
-/** Queue consumers and alarms limit a job's run time, and other jobs must get a turn. */
 const maxDeliveriesPerJob = 20;
-const maxJobTime = Temporal.Duration.from({ seconds: 30 });
+
+/** Workers stop a job after 30 seconds, and the last delivery can take 10. */
+const maxJobTime = Temporal.Duration.from({ seconds: 15 });
+
+const maxSubscriptionsPerJob = 5;
 
 const capacityDelay = Temporal.Duration.from({ seconds: 5 });
 
@@ -221,7 +224,15 @@ export const createWebhookDeliveries = ({
         await deliver(job.subscriptionId);
         return;
       }
-      await scheduleAll(await subscriptions.listForDiorama(job.dioramaId));
+      const subscriptionIds = await subscriptions.listForDiorama(job.dioramaId);
+      const settled = await Promise.allSettled([
+        ...subscriptionIds.slice(0, maxSubscriptionsPerJob).map(deliver),
+        scheduleAll(subscriptionIds.slice(maxSubscriptionsPerJob)),
+      ]);
+      const errors = settled
+        .filter((result) => result.status === "rejected")
+        .map(({ reason }): unknown => reason);
+      if (errors.length > 0) throw new AggregateError(errors, "Some deliveries failed");
     },
 
     sweep: async () => {

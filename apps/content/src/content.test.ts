@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import { contentLifetimes, createContentReader } from "@diorama-server/core/content/content-access";
 import {
@@ -55,7 +57,7 @@ import {
 import { s3EnvSchema } from "@diorama-server/storage-s3/config";
 import { createS3FileStore } from "@diorama-server/storage-s3/file-store";
 import { useFreshStorage } from "@diorama-server/storage-tests/test-storage";
-import { beforeAll, describe, expect, inject, it } from "vitest";
+import { beforeAll, describe, expect, inject, it, vi } from "vitest";
 import * as z from "zod/mini";
 
 import { createContentApp } from "./app.ts";
@@ -63,6 +65,7 @@ import { assetBuildParam, createBrowserAssets } from "./browser-assets.ts";
 import { parseConfig } from "./config.ts";
 import { createGrantCookieSealer } from "./grant-cookie.ts";
 import { containmentHeaders, dioramaPagePolicy } from "./headers.ts";
+import { createMemoryRequestLimiter } from "./request-limiter.ts";
 
 const storage = useFreshStorage();
 
@@ -273,6 +276,7 @@ const createApp = (
     data,
     changes: storage().contentServer.changes,
     healthChecks: createHealthChecks(pingDatabase),
+    requestLimiter: createMemoryRequestLimiter(),
   });
 
 const failToQuery = async () => Promise.reject(new Error("The database is down"));
@@ -1147,6 +1151,119 @@ describe("the content server", () => {
     await expect((await waiting).json()).resolves.toMatchObject({ outcome: "read" });
     await Promise.all(unread.slice(1).map(async ({ body }) => body?.cancel()));
   });
+
+  it("a page's requests are limited, allowed or refused, apart from other people and dioramas", async () => {
+    const limitedApp = createApp();
+    const [diorama, other] = await Promise.all([
+      publish(alice, { "index.html": "page" }),
+      publish(alice, { "index.html": "page" }),
+    ]);
+    const [{ cookie }, { cookie: otherCookie }] = await Promise.all([
+      signInToDiorama(alice, diorama),
+      signInToDiorama(alice, other),
+    ]);
+    const bobsCookie = asCookie(
+      await createGrantCookieSealer([contentSecret]).seal({
+        ...grantFor(bob, inShell(await signInToApp(bob)), diorama),
+        ...issued(0),
+      }),
+    );
+    const statusOf = async (shown: Diorama, path: string, as: string, init?: RequestInit) => {
+      const { host, href } = new URL(path, hosts.versionOrigin(versionOf(shown)));
+      const headers = {
+        host,
+        cookie: as,
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+      };
+      const response = await limitedApp.request(href, { headers, ...init });
+      await response.body?.cancel();
+      return response.status;
+    };
+    const statusesOf = async (count: number, path: string, init?: RequestInit) =>
+      new Set(
+        await Promise.all(
+          Array.from({ length: count }, async () => statusOf(diorama, path, cookie, init)),
+        ),
+      );
+    const query = { method: "POST", body: JSON.stringify({ collection: "notes" }) };
+
+    await expect(statusesOf(200, "/index.html")).resolves.toStrictEqual(new Set([200]));
+    await dioramasFor(alice).delete(diorama.id);
+    await expect(statusesOf(150, "/index.html")).resolves.toStrictEqual(new Set([404]));
+    await expect(statusesOf(150, dataEndpoints.query, query)).resolves.toStrictEqual(
+      new Set([404]),
+    );
+
+    for (const path of ["/index.html", dataEndpoints.me, dataEndpoints.watch, versionsEndpoint]) {
+      expect([path, await statusOf(diorama, path, cookie)]).toStrictEqual([path, 429]);
+    }
+    await expect(statusOf(diorama, dataEndpoints.query, cookie, query)).resolves.toBe(429);
+    await expect(statusOf(diorama, "/index.html", bobsCookie)).resolves.toBe(404);
+    await expect(statusOf(other, "/index.html", otherCookie)).resolves.toBe(200);
+  });
+
+  it("streams that nobody reads free their places when their grant expires", async () => {
+    const diorama = await publish(alice, {
+      "index.html": "page",
+      "diorama.json": notesRules("viewer"),
+    });
+    const sessionIdHash = await signInToApp(alice);
+    const host = new URL(hosts.versionOrigin(versionOf(diorama))).host;
+    const headersFor = async (lifetime: Temporal.Duration) => {
+      const issuedAt = Temporal.Now.instant();
+      const sealed = await createGrantCookieSealer([contentSecret]).seal({
+        ...grantFor(alice, inShell(sessionIdHash), diorama),
+        issuedAt,
+        expiresAt: issuedAt.add(lifetime),
+      });
+      return {
+        host,
+        cookie: asCookie(sealed),
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+      };
+    };
+    const shortLived = await headersFor(Temporal.Duration.from({ seconds: 4 }));
+    const lasting = await headersFor(contentLifetimes.grant);
+    const target = encodeURIComponent(JSON.stringify({ query: { collection: "notes" } }));
+    const watch = async (headers: Record<string, string>) =>
+      app.request(`https://${host}${dataEndpoints.watch}?target=${target}`, { headers });
+
+    const unread = await Promise.all(Array.from({ length: 50 }, async () => watch(shortLived)));
+    expect(new Set(unread.map(({ status }) => status))).toStrictEqual(new Set([200]));
+    for (const text of ["one", "two", "three"]) {
+      const written = await app.request(`https://${host}${dataEndpoints.write}`, {
+        method: "POST",
+        headers: lasting,
+        body: JSON.stringify(note(text)),
+      });
+      expect(written.status).toBe(200);
+      await setTimeout(200);
+    }
+    expect((await watch(lasting)).status).toBe(429);
+
+    await vi.waitFor(
+      async () => {
+        const reopened = await watch(lasting);
+        await reopened.body?.cancel();
+        expect(reopened.status).toBe(200);
+      },
+      { timeout: 6000, interval: 200 },
+    );
+  }, 15_000);
+
+  it("a quiet stream sends keep-alives, which show when its page has left", async () => {
+    const page = await openPage();
+    const { body } = await page.watch();
+    if (!body) throw new Error("The stream has no body");
+    let received = "";
+    for await (const text of body.pipeThrough(new TextDecoderStream())) {
+      received += text;
+      if (received.includes(": keep-alive\n\n")) break;
+    }
+    expect(received).toMatch(/^event: snapshot\n/);
+  }, 10_000);
 
   it("page data follows a lowered role, and watches that had the old one end", async () => {
     const diorama = await publish(alice, {

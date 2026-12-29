@@ -266,19 +266,21 @@ describe("listing agrees with authorize", () => {
       createTestOrg(storage()),
       createTestOrg(storage()),
     ]);
-    const [someone, member, leaver, outsider] = await Promise.all([
+    const [someone, member, leaver, guest, outsider] = await Promise.all([
       signIn(orgId, "someone"),
       signIn(orgId, "member"),
       signIn(orgId, "leaver"),
+      signIn(otherOrgId, "guest"),
       signIn(otherOrgId, "outsider"),
     ]);
-    Object.assign(people, { member, leaver, outsider });
+    Object.assign(people, { member, leaver, guest, outsider });
 
     const combinations = [someone, member, leaver].flatMap((owner) =>
       sharedRoles.flatMap((ownRole) =>
         sharedRoles.flatMap((everyoneRole) =>
           [false, true].flatMap((archived) =>
             [false, true].map((deleted) => ({
+              guestRole: ownRole === "editor" ? undefined : ownRole,
               owner,
               ownRole,
               everyoneRole,
@@ -290,7 +292,7 @@ describe("listing agrees with authorize", () => {
       ),
     );
     await Promise.all(
-      combinations.map(async ({ owner, ownRole, everyoneRole, archived, deleted }) => {
+      combinations.map(async ({ owner, ownRole, guestRole, everyoneRole, archived, deleted }) => {
         const { id } = await publishTestPage(storage(), owner);
         dioramaIds.push(id);
         const now = Temporal.Now.instant();
@@ -307,16 +309,26 @@ describe("listing agrees with authorize", () => {
           role === undefined ? [] : [{ dioramaId: id, orgId, subject, userId, role }],
         );
         if (entries.length > 0) await storage().rows.insert("dioramaAccess", ...entries);
+        if (guestRole !== undefined) {
+          await storage().rows.insert(
+            "guestAccess",
+            ...[member, leaver, guest].map(({ id: userId }) => ({
+              dioramaId: id,
+              userId,
+              role: guestRole,
+            })),
+          );
+        }
         await storage().rows.insert(
           "dioramaPins",
-          ...[member, leaver].map(({ id: userId }) => ({ dioramaId: id, userId })),
+          ...[member, leaver, guest].map(({ id: userId }) => ({ dioramaId: id, userId })),
         );
       }),
     );
     await endMembership(storage(), orgUserOf(leaver));
   });
 
-  it.each(["member", "leaver", "outsider"])("for the %s", async (name) => {
+  it.each(["member", "leaver", "guest", "outsider"])("for the %s", async (name) => {
     const person = people[name];
     if (!person) throw new Error(`Nobody is the ${name}`);
     const store = storage().dioramas;
@@ -327,11 +339,11 @@ describe("listing agrees with authorize", () => {
     const readable = live.filter(
       (diorama) => authorize(person, "read", diorama).outcome === "allowed",
     );
-    const ownEntries = new Set(
-      (await storage().rows.find("dioramaAccess", { subject: "person", userId: person.id })).map(
-        (entry) => entry["dioramaId"],
-      ),
-    );
+    const entries =
+      name === "guest"
+        ? await storage().rows.find("guestAccess", { userId: person.id })
+        : await storage().rows.find("dioramaAccess", { subject: "person", userId: person.id });
+    const ownEntries = new Set(entries.map((entry) => entry["dioramaId"]));
     const isIn: Record<ListScope, (diorama: { ownerId: string; id: string }) => boolean> = {
       direct: ({ ownerId, id }) => ownerId === person.id || ownEntries.has(id),
       owned: ({ ownerId }) => ownerId === person.id,
@@ -345,7 +357,7 @@ describe("listing agrees with authorize", () => {
           .filter((diorama) => isIn[scope](diorama) && diorama.archived === archived),
       );
 
-    expect(readable.length > 0).toBe(name === "member");
+    expect(readable.length > 0).toBe(name === "member" || name === "guest");
     for (const archived of [false, true]) {
       for (const scope of listScopes) {
         expect(ids(await listed(scope, archived)), scope).toStrictEqual(expected(scope, archived));

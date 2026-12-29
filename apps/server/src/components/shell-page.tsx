@@ -22,7 +22,12 @@ const styles = {
   }),
 };
 
-export const ShellPage = async (props: { id: string; versionId?: string; query: string }) => {
+export const ShellPage = async (props: {
+  slug: string;
+  id: string;
+  versionId?: string;
+  query: string;
+}) => {
   const { query, ...params } = props;
   const { appName, principal, data, respondWith } = signedInPageContext();
   const found = await data.shell(principal, { params, query });

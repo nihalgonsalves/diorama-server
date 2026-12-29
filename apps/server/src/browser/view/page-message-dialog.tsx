@@ -4,6 +4,7 @@ import { Fragment, type ReactNode, useState } from "react";
 
 import { css } from "#styled-system/css";
 
+import { locale } from "../../shared/locale.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { splitLongBlanks, withVisibleCharacters } from "../visible-characters.ts";
@@ -90,7 +91,7 @@ const HeldMessageDialog = ({ message }: { message: HeldMessage }) => {
           ),
         )}
       </section>
-      {text.length.toLocaleString()} characters.
+      {text.length.toLocaleString(locale)} characters.
       {!seenToEnd && " Scroll to the end of the message to send it."}
     </ConfirmDialog>
   );

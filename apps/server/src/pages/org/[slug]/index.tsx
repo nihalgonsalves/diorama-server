@@ -1,4 +1,4 @@
-import { viewerPath } from "@diorama-server/core/orgs/org-paths";
+import { orgSlugIn, viewerPath } from "@diorama-server/core/orgs/org-paths";
 import { getContext } from "hono/context-storage";
 import { getCookie } from "hono/cookie";
 import type { PageProps } from "waku/router";
@@ -27,6 +27,7 @@ const IndexThumbnail = ({ diorama, className }: ThumbnailProps) => (
 export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const { principal, data, respondWith } = signedInPageContext();
   const { orgSlug } = principal;
+  const orgSlugOf = ({ url }: { url: string }) => orgSlugIn(new URL(url).pathname) ?? orgSlug;
   const [listed, org] = await Promise.all([data.index(principal, query), data.orgOf(principal)]);
   const orgName = withVisibleCharacters(org.name);
   const scopes = scopesIn(org);
@@ -70,7 +71,11 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
           now={Temporal.Now.instant()}
           renderLink={({ to, className, children }) => (
             <Link
-              to={"diorama" in to ? viewerPath(orgSlug, to.diorama.id) : nextPageHref(to.cursor)}
+              to={
+                "diorama" in to
+                  ? viewerPath(orgSlugOf(to.diorama), to.diorama.id)
+                  : nextPageHref(to.cursor)
+              }
               className={className}
             >
               {children}
@@ -79,7 +84,8 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
 
           renderMenu={(diorama) => (
             <AppDioramaMenu
-              orgSlug={orgSlug}
+              orgSlug={orgSlugOf(diorama)}
+              homeOrgSlug={orgSlug}
               id={diorama.id}
               role={diorama.role}
               owner={diorama.owner}

@@ -87,7 +87,7 @@ describe("orgs are isolated from each other", () => {
     ] as const) {
       const { dioramas } = actingAs(principal);
       await expect(dioramas.list({ limit: 10 })).resolves.toMatchObject({
-        dioramas: [{ id: own.live.id, orgId: principal.orgId }],
+        dioramas: [{ id: own.live.id, orgId: principal.orgId, orgSlug: principal.orgSlug }],
         pinnedDioramas: [{ id: own.live.id }],
       });
       await expect(dioramas.list({ limit: 10, query: "plan" })).resolves.toMatchObject({

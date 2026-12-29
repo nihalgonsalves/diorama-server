@@ -5,6 +5,7 @@ const prefixes = {
   upload: "diorama_upl_",
   download: "diorama_dl_",
   browserLink: "diorama_bl_",
+  invitation: "diorama_inv_",
 } as const;
 
 export type TokenKind = keyof typeof prefixes;

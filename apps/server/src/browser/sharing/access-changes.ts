@@ -1,4 +1,4 @@
-import type { SharedRole } from "@diorama-server/core/auth/roles";
+import type { GuestRole, SharedRole } from "@diorama-server/core/auth/roles";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { isDefinedError, safe } from "@orpc/client";
 
@@ -13,6 +13,8 @@ export const subjectOf = ({ user_id, name, email }: Person): AccessSubject => ({
   name,
   email,
 });
+
+export type GuestChange = { userId: TypeId<"usr">; to: GuestRole | undefined };
 
 const keyOf = (subject: AccessSubject) =>
   subject.kind === "person" ? subject.user_id : subject.kind;
@@ -32,10 +34,21 @@ export const withChanges = (
   return { ...sharing, entries: [...entries.values()] };
 };
 
+export const withGuestChange = (
+  sharing: DioramaSharing,
+  { userId, to: role }: GuestChange,
+): DioramaSharing => ({
+  ...sharing,
+  guests: sharing.guests.flatMap((shown) => {
+    if (shown.user_id !== userId) return [shown];
+    return role === undefined ? [] : [{ ...shown, role }];
+  }),
+});
+
 export type SaveResult =
   | { outcome: "saved"; sharing: DioramaSharing }
   | { outcome: "changed-elsewhere"; sharing: DioramaSharing }
-  | { outcome: "not-members"; userIds: readonly string[] };
+  | { outcome: "not-members"; people: readonly Person[] };
 
 export const saveChanges = async (
   dioramaId: TypeId<"dio">,
@@ -54,7 +67,30 @@ export const saveChanges = async (
     return { outcome: "changed-elsewhere", sharing: error.data };
   }
   if (isDefinedError(error) && error.code === "NOT_MEMBERS") {
-    return { outcome: "not-members", userIds: error.data.user_ids };
+    const { user_ids } = error.data;
+    return {
+      outcome: "not-members",
+      people: changes.flatMap(({ subject }) =>
+        subject.kind === "person" && user_ids.includes(subject.user_id) ? [subject] : [],
+      ),
+    };
+  }
+  throw error;
+};
+
+export const saveGuestChange = async (
+  dioramaId: TypeId<"dio">,
+  { userId: user_id, to: role }: GuestChange,
+): Promise<SaveResult> => {
+  const input = { diorama_id: dioramaId, user_id };
+  const { error, data } = await safe(
+    role === undefined
+      ? apiClient.sharing.removeGuest(input)
+      : apiClient.sharing.setGuestRole({ ...input, role }),
+  );
+  if (data) return { outcome: "saved", sharing: data };
+  if (isDefinedError(error) && error.code === "CONFLICT") {
+    return { outcome: "changed-elsewhere", sharing: error.data };
   }
   throw error;
 };

@@ -5,6 +5,8 @@ export const orgPath = (orgSlug: string) => `/org/${orgSlug}` as const;
 
 export const orgSlugIn = (path: string) => /^\/org\/([^/?#]+)/.exec(path)?.[1];
 
+export const isDioramaPath = (path: string) => /^\/org\/[^/?#]+\/dioramas\//.test(path);
+
 export const deletedPath = (orgSlug: string) => `${orgPath(orgSlug)}/deleted` as const;
 
 export const versionSuffix = (versionId: TypeId<"ver"> | undefined, dioramaPagePath?: string) => {

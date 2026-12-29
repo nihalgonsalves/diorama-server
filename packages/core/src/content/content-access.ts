@@ -21,7 +21,7 @@ import type {
   VersionGrant,
   VersionRef,
 } from "./content-store.ts";
-import type { ByteRange, FileStore } from "./file-store.ts";
+import { type ByteRange, type DioramaLocation, type FileStore, locationOf } from "./file-store.ts";
 import { storedVersionArchive } from "./version-archive.ts";
 
 export const contentLifetimes = {
@@ -234,12 +234,12 @@ export const createContentReader = ({
   content: ContentStore;
   files: FileStore;
 }) => {
-  const servedFrom = (orgId: string, dioramaId: string, file: VersionFile) => ({
+  const servedFrom = (location: DioramaLocation, file: VersionFile) => ({
     file,
-    openBody: async (range?: ByteRange) => files.inOrg(orgId).stream(dioramaId, file.sha256, range),
+    openBody: async (range?: ByteRange) => files.stream(location, file.sha256, range),
   });
   const served = (access: DioramaAccess<"read">, file: VersionFile) =>
-    servedFrom(access.diorama.orgId, access.dioramaId, file);
+    servedFrom(locationOf(access.diorama), file);
 
   const resolveVersion = async (grant: VersionGrant, path: string) => {
     const access = allowedToRead(await content.resolveFile(grant, path));
@@ -253,7 +253,8 @@ export const createContentReader = ({
     return (
       draft && {
         currentVersionId: undefined,
-        served: draft.file && servedFrom(draft.orgId, grant.dioramaId, draft.file),
+        served:
+          draft.file && servedFrom({ orgId: draft.orgId, dioramaId: grant.dioramaId }, draft.file),
       }
     );
   };
@@ -325,12 +326,7 @@ export const createContentReader = ({
       const { versionId, files: versionFiles, createdAt } = access.diorama;
       return {
         versionId,
-        ...storedVersionArchive(
-          files.inOrg(access.diorama.orgId),
-          access.dioramaId,
-          versionFiles,
-          createdAt,
-        ),
+        ...storedVersionArchive(files, locationOf(access.diorama), versionFiles, createdAt),
       };
     },
   };

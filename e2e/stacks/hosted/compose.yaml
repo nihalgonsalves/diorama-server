@@ -3,6 +3,10 @@ services:
   server:
     environment:
       ORG_MODE: hosted
+      EMAIL_FROM: dioramas@example.com
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
       ORG_GROUP: !reset null
       ORG_ADMIN_CLAIM: !reset null
       ORG_ADMIN_VALUES: !reset null
@@ -17,6 +21,11 @@ services:
           },
           { "type": "github", "clientId": "diorama-e2e", "clientSecret": "unused" }
         ]
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:${E2E_MAILPIT_PORT}:8025"
 
   dex:
     volumes:

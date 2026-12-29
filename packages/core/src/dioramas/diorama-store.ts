@@ -1,11 +1,12 @@
 import type {
   DioramaAccess,
-  DioramaMember,
   AuthorizedDiorama,
   NotFound,
   Refusal,
+  Standing,
 } from "../auth/authorization.ts";
 import type { Principal } from "../auth/principal.ts";
+import type { DioramaLocation } from "../content/file-store.ts";
 import type { DataRules } from "../data/data-rules.ts";
 
 import type { PageMetadata } from "./page-metadata.ts";
@@ -27,6 +28,7 @@ export type PublishedVersion = DioramaVersion & { publisher: Contributor };
 export type Diorama = {
   id: string;
   orgId: string;
+  orgSlug: string;
   ownerId: string;
   currentVersion: DioramaVersion;
   updatedAt: Temporal.Instant;
@@ -40,7 +42,7 @@ export const visibilities = ["private", "people", "everyone"] as const;
 export type Visibility = (typeof visibilities)[number];
 
 export type DioramaForMember = Diorama & {
-  member: DioramaMember | undefined;
+  standing: Standing | undefined;
   ownerName: string | undefined;
   visibility: Visibility;
   hasOwnEntry: boolean;
@@ -57,12 +59,12 @@ export type VersionFile = {
 
 export type StoredContent = Pick<VersionFile, "sha256" | "size">;
 
-export type StoredFile = { orgId: string; dioramaId: string; sha256: string };
+export type StoredFile = DioramaLocation & { sha256: string };
 
 export type DeletionLease = { id: string; files: StoredFile[] };
 
 /**
- * `shared` is what the person has an entry of their own for, and `direct` adds what they own.
+ * `shared` is what the person has an entry of their own for or is a guest on, and `direct` adds what they own.
  * `everyone` is what only their org's entry lets them read.
  */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
@@ -133,8 +135,7 @@ export type DioramaStore = {
    * `being-deleted` can leave some files reserved, so retry them all.
    */
   tryReserveStorage: (
-    orgId: string,
-    dioramaId: string,
+    location: DioramaLocation,
     contents: readonly StoredContent[],
   ) => Promise<
     { outcome: "reserved" } | { outcome: "being-deleted" } | { outcome: "storage-full" }
@@ -187,10 +188,7 @@ export type DioramaStore = {
    */
   endDeletionLease: (lease: DeletionLease, deleted: readonly StoredFile[]) => Promise<void>;
   /** Purged dioramas queued for at least `queuedFor`, oldest first. Each goes to the back of the queue. */
-  takeFilesToDelete: (
-    queuedFor: Temporal.Duration,
-    limit: number,
-  ) => Promise<{ orgId: string; dioramaId: string }[]>;
+  takeFilesToDelete: (queuedFor: Temporal.Duration, limit: number) => Promise<DioramaLocation[]>;
   releaseStorage: (dioramaId: string) => Promise<void>;
   dequeueFileDeletion: (dioramaId: string) => Promise<void>;
 };

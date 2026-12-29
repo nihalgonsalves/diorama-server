@@ -2,6 +2,7 @@ import type { Query, WriteBatch } from "@diorama-server/protocol/data";
 
 import { authorize, notFound } from "../auth/authorization.ts";
 import type { Principal } from "../auth/principal.ts";
+import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
 import type { DataAccess } from "./data-rules.ts";
@@ -20,6 +21,7 @@ export const createDataService = ({
   });
 
   return (principal: Principal) => {
+    const getAllowed = dioramaAuthorizer(dioramas, principal);
     const withAccess = async <T>(dioramaId: string, run: (access: DataAccess) => Promise<T>) => {
       const diorama = await dioramas.getDataRules(dioramaId, principal);
       const access = authorize(principal, "read", diorama);
@@ -39,6 +41,20 @@ export const createDataService = ({
         ),
       write: async (dioramaId: string, batch: WriteBatch) =>
         withAccess(dioramaId, async (access) => data.write(access, batch)),
+
+      listPrivateAreas: async (dioramaId: string) => {
+        const access = await getAllowed(dioramaId, "manage_page_data");
+        if (access.outcome !== "allowed") return access;
+        const areas = await data.listPrivateAreas(access);
+        return {
+          outcome: "listed" as const,
+          areas: areas.filter(({ userId }) => userId !== principal.id),
+        };
+      },
+      clearPrivateArea: async (dioramaId: string, userId: string) => {
+        const access = await getAllowed(dioramaId, "manage_page_data");
+        return access.outcome === "allowed" ? data.clearPrivateArea(access, userId) : access;
+      },
     };
   };
 };

@@ -39,7 +39,7 @@ export const registerReadTools = (
   { config, principal, oauthGrantId, dioramas, viewerResources }: DioramaToolsContext,
 ) => {
   const withFiles = dioramaWithFilesFor(config, principal);
-  const versionUrl = versionUrlFor(config, principal);
+  const versionUrl = versionUrlFor(config);
 
   server.registerTool(
     "list_versions",
@@ -58,7 +58,7 @@ export const registerReadTools = (
       const history = versionHistoryFor(principal, listed);
       const linkedVersion = (version: PublishedVersionEntry) => ({
         ...version,
-        url: versionUrl(history.diorama_id, version.id),
+        url: versionUrl(listed.diorama, version.id),
       });
       return succeeded(linkedVersionHistorySchema, {
         ...history,

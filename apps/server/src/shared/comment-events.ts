@@ -54,7 +54,7 @@ const authorOf = (principal: Pick<OrgMember, "id">, { authorId, byAgent }: Comme
 
 export const occurrenceFor = (
   { publicUrl }: { publicUrl: URL },
-  principal: Pick<OrgMember, "id" | "orgSlug">,
+  principal: Pick<OrgMember, "id">,
   event: CommentEvent,
 ): EventOccurrence => {
   const dioramaId = typeId("dio", event.dioramaId);
@@ -69,7 +69,7 @@ export const occurrenceFor = (
       thread_id: typeId("cmt", event.threadId ?? event.commentId),
       version_id: typeId("ver", event.versionId),
       from: authorOf(principal, event),
-      diorama_url: new URL(viewerPath(principal.orgSlug, dioramaId), publicUrl).href,
+      diorama_url: new URL(viewerPath(event.orgSlug, dioramaId), publicUrl).href,
     },
   };
 };

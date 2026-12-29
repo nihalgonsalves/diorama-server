@@ -182,6 +182,19 @@ CREATE TABLE "drafts" (
 	"expires_at" timestamp with time zone NOT NULL
 );
 
+CREATE TABLE "email_counts" (
+	"counts" text,
+	"subject" text,
+	"window_start" timestamp with time zone DEFAULT now() NOT NULL,
+	"count" integer NOT NULL,
+	CONSTRAINT "email_counts_pkey" PRIMARY KEY("counts","subject")
+);
+
+CREATE TABLE "email_opt_outs" (
+	"folded_email" text PRIMARY KEY,
+	"opted_out_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE "event_subscriptions" (
 	"id" text PRIMARY KEY,
 	"user_id" uuid NOT NULL,
@@ -218,6 +231,31 @@ CREATE TABLE "grants" (
 	"rotated_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL
+);
+
+CREATE TABLE "guest_access" (
+	"diorama_id" uuid,
+	"user_id" uuid,
+	"role" text NOT NULL,
+	"invited_email" text,
+	"granted_by" uuid,
+	"granted_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "guest_access_pkey" PRIMARY KEY("diorama_id","user_id"),
+	CONSTRAINT "guest_access_role" CHECK ("role" in ('viewer', 'commenter'))
+);
+
+CREATE TABLE "invitations" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
+	"token_hash" text NOT NULL UNIQUE,
+	"diorama_id" uuid NOT NULL,
+	"email" text NOT NULL,
+	"folded_email" text NOT NULL,
+	"role" text NOT NULL,
+	"invited_by" uuid NOT NULL,
+	"sent_at" timestamp with time zone,
+	"expires_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "invitations_diorama_id_folded_email_unique" UNIQUE("diorama_id","folded_email"),
+	CONSTRAINT "invitations_role" CHECK ("role" in ('viewer', 'commenter'))
 );
 
 CREATE TABLE "membership_groups" (
@@ -371,8 +409,11 @@ CREATE INDEX "event_subscriptions_next_attempt_at_index" ON "event_subscriptions
 CREATE INDEX "grants_user_id_created_at_index" ON "grants" ("user_id","created_at");
 CREATE INDEX "grants_issuer_subject_index" ON "grants" ("issuer","subject");
 CREATE INDEX "grants_expires_at_index" ON "grants" ("expires_at");
+CREATE INDEX "guest_access_user_id_diorama_id_index" ON "guest_access" ("user_id","diorama_id");
+CREATE INDEX "invitations_expires_at_index" ON "invitations" ("expires_at");
 CREATE INDEX "memberships_org_id_index" ON "memberships" ("org_id");
 CREATE INDEX "page_documents_diorama_id_collection_path_index" ON "page_documents" ("diorama_id","collection","path");
+CREATE INDEX "page_documents_diorama_id_updated_by_bytes_index" ON "page_documents" ("diorama_id","updated_by","bytes");
 CREATE INDEX "pending_consents_user_id_index" ON "pending_consents" ("user_id");
 CREATE INDEX "pending_consents_session_id_hash_index" ON "pending_consents" ("session_id_hash");
 CREATE INDEX "stored_files_org_id_index" ON "stored_files" ("org_id");
@@ -419,6 +460,11 @@ ALTER TABLE "event_subscriptions" ADD CONSTRAINT "event_subscriptions_diorama_id
 ALTER TABLE "event_subscriptions" ADD CONSTRAINT "event_subscriptions_2z9EIUXeXHpJ_fkey" FOREIGN KEY ("user_id","org_id") REFERENCES "memberships"("user_id","org_id") ON DELETE CASCADE;
 ALTER TABLE "grants" ADD CONSTRAINT "grants_user_id_org_id_memberships_user_id_org_id_fkey" FOREIGN KEY ("user_id","org_id") REFERENCES "memberships"("user_id","org_id") ON DELETE CASCADE;
 ALTER TABLE "grants" ADD CONSTRAINT "grants_issuer_subject_accounts_issuer_subject_fkey" FOREIGN KEY ("issuer","subject") REFERENCES "accounts"("issuer","subject") ON DELETE CASCADE;
+ALTER TABLE "guest_access" ADD CONSTRAINT "guest_access_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
+ALTER TABLE "guest_access" ADD CONSTRAINT "guest_access_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
+ALTER TABLE "guest_access" ADD CONSTRAINT "guest_access_granted_by_users_id_fkey" FOREIGN KEY ("granted_by") REFERENCES "users"("id") ON DELETE SET NULL;
+ALTER TABLE "invitations" ADD CONSTRAINT "invitations_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
+ALTER TABLE "invitations" ADD CONSTRAINT "invitations_invited_by_users_id_fkey" FOREIGN KEY ("invited_by") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "membership_groups" ADD CONSTRAINT "membership_groups_F068DaKRJLI9_fkey" FOREIGN KEY ("user_id","org_id") REFERENCES "memberships"("user_id","org_id") ON DELETE CASCADE;
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id");

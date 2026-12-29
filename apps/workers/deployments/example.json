@@ -11,6 +11,7 @@
   "pageSources": "{}",
   "oauthRequestsPerMinute": 300,
   "oauthRateLimitNamespace": "1001",
+  "contentRateLimitNamespace": "1002",
   "appSettings": {
     "ORG_MODE": "single",
     "ORG_NAME": "Example",

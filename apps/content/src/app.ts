@@ -18,6 +18,7 @@ import {
   openVersionPath,
 } from "@diorama-server/core/content/content-hosts";
 import type { ContentGrant, VersionRef } from "@diorama-server/core/content/content-store";
+import { contentRequestLimit } from "@diorama-server/core/content/request-limit";
 import { archiveFormat } from "@diorama-server/core/content/version-archive";
 import { generateSecret, hashSecret } from "@diorama-server/core/crypto/secrets";
 import type { DataStore } from "@diorama-server/core/data/data-store";
@@ -63,6 +64,7 @@ import {
 import { logger } from "./logger.ts";
 import { messagePage } from "./message-page.ts";
 import { returnPathOf, withReturnPath } from "./paths.ts";
+import type { RequestLimiter } from "./request-limiter.ts";
 import { methodAllowed, notFound, refuseHead, serveBody, serveFile, servePage } from "./serve.ts";
 import { addVersionsRoute } from "./versions-route.ts";
 
@@ -127,6 +129,7 @@ export const createContentApp = ({
   data,
   changes,
   healthChecks,
+  requestLimiter,
 }: {
   config: Config;
   reader: ContentReader;
@@ -135,6 +138,7 @@ export const createContentApp = ({
   data: DataStore;
   changes: ChangeFeed;
   healthChecks: HealthChecks;
+  requestLimiter: RequestLimiter;
 }) => {
   const hosts = createContentHosts(config);
   const pagePolicy = dioramaPagePolicy(config.pageSources);
@@ -195,6 +199,15 @@ export const createContentApp = ({
     const cookie = getCookie(c, grantCookieName);
     return cookie === undefined ? undefined : grants.open(cookie);
   };
+
+  dioramaHost.use(async (c, next) => {
+    const grant = await grantFor(c);
+    if (!grant) return next();
+    const { success } = await requestLimiter.limit({ key: `${grant.userId}:${grant.dioramaId}` });
+    if (success) return next();
+    c.header("retry-after", String(contentRequestLimit.periodSeconds));
+    return c.text("Too many requests", 429);
+  });
 
   // Ahead of the file routes' method and fetch metadata checks: they check their own.
   const openStreams = createGrantLimiter(maxOpenStreams);

@@ -6,8 +6,16 @@ import type { VersionEntry } from "./diorama-tools.ts";
 
 export const loginPath = "/auth/login";
 
-export const signInPath = (returnTo: string, provider?: string) =>
-  `${loginPath}?${new URLSearchParams({ return_to: returnTo, ...(provider !== undefined && { provider }) }).toString()}`;
+export const signInPath = (
+  returnTo: string,
+  provider?: string,
+  account: "any" | "ask-which" = "any",
+) =>
+  `${loginPath}?${new URLSearchParams({
+    return_to: returnTo,
+    ...(provider !== undefined && { provider }),
+    ...(account !== "any" && { account }),
+  }).toString()}`;
 
 export const pageSignInPath = "/sign-in";
 
@@ -17,6 +25,7 @@ export const signInFromPagePath = (returnTo: string) =>
 export type ShellConfig = {
   appName: string;
   orgSlug: string;
+  homeOrgSlug: string;
   role: Role;
   owner: string;
   sharedWithYou: boolean;

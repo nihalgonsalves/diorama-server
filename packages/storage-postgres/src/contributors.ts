@@ -17,8 +17,8 @@ const contributorSchema = z.object({
 const unidentified: Contributor = { id: undefined, name: undefined };
 
 /** Read in the statement that reads the content, so content never shows without its contributors. */
-export const contentContributorsOf = (dioramaId: PgColumn | string) => {
-  const contributor = sql`json_build_object('id', ${dioramaContributors.userId}, 'name', ${nameOfUser(dioramaContributors.userId)})`;
+export const contentContributorsOf = (dioramaId: PgColumn | string, viewerOrgId: string) => {
+  const contributor = sql`json_build_object('id', ${dioramaContributors.userId}, 'name', ${nameOfUser(dioramaContributors.userId, viewerOrgId)})`;
   const contributors = new QueryBuilder()
     .select({
       all: sql`coalesce(json_agg(${contributor} order by ${dioramaContributors.userId}), '[]')`,
@@ -30,11 +30,15 @@ export const contentContributorsOf = (dioramaId: PgColumn | string) => {
   return sql`${contributors}`.mapWith((value: unknown) => z.array(contributorSchema).parse(value));
 };
 
-export const listContributors = async (db: Database, dioramaId: string): Promise<Contributor[]> => {
+export const listContributors = async (
+  db: Database,
+  dioramaId: string,
+  viewerOrgId: string,
+): Promise<Contributor[]> => {
   const rows = await db
     .select({
       id: dioramaContributors.userId,
-      name: nameOfUser(dioramaContributors.userId),
+      name: nameOfUser(dioramaContributors.userId, viewerOrgId),
       hasContent: sql<boolean>`bool_or(${dioramaContributors.kind} = 'content')`,
     })
     .from(dioramaContributors)

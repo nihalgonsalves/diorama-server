@@ -7,7 +7,6 @@ import type { DeliveryJob } from "@diorama-server/core/events/delivery-scheduler
 import { runJobAndLogFailure } from "@diorama-server/telemetry/spans";
 import { unstable_createServerEntryAdapter as createServerEntryAdapter } from "waku/adapter-builders";
 
-import { logger } from "../logger.ts";
 import { type AppBindings, startedApp } from "../workers-app.ts";
 
 /** Must match a cron trigger in apps/workers/src/workers.ts. */
@@ -45,19 +44,20 @@ export const platformAdapter = createServerEntryAdapter(
             ? runJobAndLogFailure("sweep comment events", deliveries.sweep)
             : deleteExpired());
         },
-        queue: async ({ messages }: MessageBatch<DeliveryJob>, env: AppBindings) => {
-          const { deliveries } = await startedApp(env, processRequest);
-          await Promise.all(
-            messages.map(async (message) => {
-              try {
-                await deliveries.handle(message.body);
-                message.ack();
-              } catch (error) {
-                logger.error("Delivering comment events failed", { error });
-                message.retry();
-              }
-            }),
-          );
+        /** Returns at once, because the queue adds no consumers during a batch. The sweep repeats failed jobs. */
+        queue: (
+          { messages }: MessageBatch<DeliveryJob>,
+          env: AppBindings,
+          ctx: ExecutionContext,
+        ) => {
+          for (const { body: job } of messages) {
+            ctx.waitUntil(
+              runJobAndLogFailure("deliver comment events", async () => {
+                const { deliveries } = await startedApp(env, processRequest);
+                await deliveries.handle(job);
+              }),
+            );
+          }
         },
       },
     };

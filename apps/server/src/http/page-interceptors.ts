@@ -1,4 +1,4 @@
-import { orgSlugIn } from "@diorama-server/core/orgs/org-paths";
+import { isDioramaPath, orgSlugIn } from "@diorama-server/core/orgs/org-paths";
 import { tryGetContext } from "hono/context-storage";
 import {
   getRequest,
@@ -10,6 +10,7 @@ import {
 } from "waku/router/server";
 
 import { signedOutPath } from "../auth/session.ts";
+import { unsubscribedPath, unsubscribePath } from "../shared/invitations.ts";
 import { loginPath, signInFromPagePath } from "../shared/shell.ts";
 
 import { consentPath } from "./pages.ts";
@@ -20,6 +21,8 @@ const pagesWithoutSession: ReadonlySet<string> = new Set([
   signedOutPath,
   consentPath,
   loginPath,
+  unsubscribePath,
+  unsubscribedPath,
   "/404",
 ]);
 
@@ -34,7 +37,8 @@ export const orgInterceptor: HandlerInterceptor = async (next) => {
   const principal = tryGetContext()?.get("page").signedIn?.principal;
   if (!principal) return next();
   const request = parseRouterRequest(getRequest());
-  const orgSlug = request?.type === "route" ? orgSlugIn(request.path) : undefined;
+  const orgSlug =
+    request?.type === "route" && !isDioramaPath(request.path) ? orgSlugIn(request.path) : undefined;
   if (orgSlug !== undefined && orgSlug !== principal.orgSlug) requestNotFound();
   return next();
 };

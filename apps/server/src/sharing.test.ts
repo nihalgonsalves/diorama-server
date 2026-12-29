@@ -33,6 +33,7 @@ import {
   startDraftOutputSchema,
   versionHistorySchema,
 } from "./shared/diorama-tools.ts";
+import { privateAreaListSchema } from "./shared/private-areas.ts";
 import { dioramaSharingSchema, foundPeopleSchema } from "./shared/sharing.ts";
 import { thumbnailPath } from "./shared/thumbnails.ts";
 
@@ -237,6 +238,44 @@ describe("a shared diorama", () => {
       }
     },
   );
+
+  it("only the owner lists and clears what others keep private in its page data", async () => {
+    const { id } = await publishAs(alice, [personWith("editor", bob.principal)]);
+    const bobId = typeId("usr", bob.principal.id);
+    const path = `data/users/${bobId}/note`;
+    const written = await callTool(bob.client, "write_data", {
+      diorama_id: id,
+      writes: [{ op: "set", path, data: { text: "Secret" }, ifVersion: null }],
+    });
+    expect(written.isError, firstText(written)).toBeFalsy();
+
+    const areas = `/api/dioramas/${id}/private-areas`;
+    for (const [person, status] of [
+      [bob, 403],
+      [carol, 404],
+    ] as const) {
+      expect((await person.request("GET", areas)).status).toBe(status);
+      expect((await person.request("DELETE", `${areas}/${bobId}`)).status).toBe(status);
+    }
+
+    const list = async () => {
+      const response = await alice.request("GET", areas);
+      return privateAreaListSchema.parse(await response.json());
+    };
+    await expect(list()).resolves.toStrictEqual({
+      areas: [
+        {
+          user_id: bobId,
+          name: "Bob",
+          email: "bob@example.com",
+          documents: 1,
+          bytes: expect.any(Number) as unknown,
+        },
+      ],
+    });
+    expect((await alice.request("DELETE", `${areas}/${bobId}`)).status).toBe(204);
+    await expect(list()).resolves.toStrictEqual({ areas: [] });
+  });
 
   it("every reader opens, lists, copies and pins it", async () => {
     const diorama = await publishAs(alice, [personWith("viewer", bob.principal)]);

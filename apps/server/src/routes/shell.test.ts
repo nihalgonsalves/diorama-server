@@ -72,10 +72,15 @@ describe("viewing a diorama", () => {
 
     const shellFor = async (
       id: string,
-      { versionId, query = "" }: { versionId?: string; query?: string } = {},
+      {
+        slug = principal.orgSlug,
+        versionId,
+        query = "",
+      }: { slug?: string; versionId?: string; query?: string } = {},
     ) =>
       findShell(principal, {
         params: {
+          slug,
           id,
           versionId,
         },
@@ -243,7 +248,7 @@ describe("viewing a diorama", () => {
     expect(signedOut.headers.get("location")).toContain("/auth/login?return_to=");
   });
 
-  it("a version's own host leads back to its page in the signed-in person's org", async () => {
+  it("a version's own host leads back to its page", async () => {
     const alice = await signIn("alice@example.com");
     const diorama = await publishPage(alice.dioramas, "page");
     const path = `${openVersionPath(versionOf(diorama))}?path=%2Fdocs%2F`;
@@ -264,7 +269,7 @@ describe("viewing a diorama", () => {
     expect(signedOut.headers.get("location")).toBe(appUrl(signInPath(path)).href);
   });
 
-  it("other users, unknown dioramas and other dioramas' versions look the same", async () => {
+  it("other users, unknown dioramas, wrong org slugs and other dioramas' versions look the same", async () => {
     const alice = await signIn("alice@example.com");
     const bob = await signIn("bob@example.com");
     const diorama = await publishPage(alice.dioramas, "page");
@@ -275,6 +280,12 @@ describe("viewing a diorama", () => {
     for (const id of [typeId("dio", crypto.randomUUID()), diorama.id, "not-an-id"]) {
       await expect(alice.shellFor(id)).resolves.toStrictEqual(notFound);
     }
+
+    await expect(
+      alice.shellFor(typeId("dio", diorama.id), { slug: "another-org" }),
+    ).resolves.toStrictEqual(notFound);
+    const versionPath = appUrl(openVersionPath(versionOf(diorama)));
+    expect((await bob.browse(versionPath)).response.status).toBe(404);
 
     const binding_hash = hashSecret(generateSecret());
     expect((await bob.startViewing(diorama, { binding_hash })).status).toBe(404);

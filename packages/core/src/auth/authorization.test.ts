@@ -11,7 +11,7 @@ const diorama = {
   id: "a1",
   orgId: alice.orgId,
   ownerId: alice.id,
-  member: { userId: alice.id, sharedRoles: [] },
+  standing: { kind: "member" as const, userId: alice.id, sharedRoles: [] },
 };
 
 const requiresPublish = (access: DioramaAccess<"publish"> | undefined) => access?.action;

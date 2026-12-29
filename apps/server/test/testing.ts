@@ -2,6 +2,7 @@ import { orgMemberSchema } from "@diorama-server/core/auth/principal";
 import { sha256Hex } from "@diorama-server/core/crypto/digest";
 import { utf8 } from "@diorama-server/core/crypto/encoding";
 import type { DioramaService } from "@diorama-server/core/dioramas/diorama-service";
+import type { EmailSender } from "@diorama-server/core/email/email-sender";
 import type { WebhookSender } from "@diorama-server/core/events/webhook-sender";
 import { createHealthChecks } from "@diorama-server/core/http/health-checks";
 import { jsonCodec } from "@diorama-server/core/json-codec";
@@ -30,6 +31,7 @@ import { z } from "zod";
 import { createMode } from "../src/app-dependencies.ts";
 import { createApp } from "../src/app.ts";
 import { parseConfig } from "../src/config.ts";
+import { createInvitationSender } from "../src/email/invitation-email.ts";
 import type { PageRenderer } from "../src/http/pages.ts";
 import { createIdentityProviders } from "../src/oauth/providers.ts";
 import { undiciTransport } from "../src/oauth/undici-transport.ts";
@@ -68,6 +70,7 @@ export const testEnv = {
 export const hostedTestEnv = (...providers: object[]) => ({
   ...envOfEachMode,
   ORG_MODE: "hosted",
+  EMAIL_FROM: "dioramas@example.com",
   HOSTED_PROVIDER_CONFIG: JSON.stringify(providers),
 });
 
@@ -260,6 +263,7 @@ export const startServer = async (
   appConfig: typeof config = config,
   upstream?: UpstreamIdentityProvider,
   sendWebhook?: WebhookSender,
+  sendEmail?: EmailSender,
 ): Promise<typeof fetch> => {
   const stores = createPostgresStores(getDb());
   const deliveries = createInProcessScheduler();
@@ -271,6 +275,7 @@ export const startServer = async (
       appConfig,
       () => sendWebhook ?? senderOver(undiciTransport(undefined)),
     ),
+    sendInvitation: sendEmail && createInvitationSender({ config: appConfig, sendEmail }),
   });
   startedDeliveries.use(deliveries.start(services.webhookDeliveries));
   const mode = await createMode(
@@ -288,6 +293,7 @@ export const startServer = async (
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    invitations: stores.invitations,
     ...services,
     fetchClientMetadata,
     healthChecks: createHealthChecks(async () => pingDatabase(getDb())),

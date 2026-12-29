@@ -12,6 +12,7 @@ import { createBrowserAssets } from "./browser-assets.ts";
 import { loadConfig } from "./config.ts";
 import { createGrantCookieSealer } from "./grant-cookie.ts";
 import { logger } from "./logger.ts";
+import { createMemoryRequestLimiter } from "./request-limiter.ts";
 import { answerUnreadableRequests } from "./unreadable-requests.ts";
 
 const config = loadConfig();
@@ -30,6 +31,7 @@ const app = createContentApp({
   data: stores.data,
   changes: stores.changes,
   healthChecks: createHealthChecks(ping),
+  requestLimiter: createMemoryRequestLimiter(),
 });
 
 const server = serve({ fetch: app.fetch, port: config.port }, () => {

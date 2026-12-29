@@ -1,9 +1,9 @@
-import { and, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
-import { now } from "./expressions.ts";
-import { dioramaVersions, grants, memberships, users } from "./schema.ts";
+import { existsIn, now } from "./expressions.ts";
+import { dioramaVersions, grants, guestAccess, memberships, orgs, users } from "./schema.ts";
 
 const milliseconds = (duration: Temporal.Duration) => sql`${duration.total("milliseconds")}`;
 
@@ -54,10 +54,31 @@ export const sameMembership = (
   membership: MembershipColumns,
 ) => and(eq(row.userId, membership.userId), eq(row.orgId, membership.orgId));
 
-export const nameOfUser = (userId: SQLiteColumn) => {
-  const name = sql`(select coalesce(${users.name}, ${users.email}) from ${users} where ${users.id} = ${userId})`;
+export const isGuestRow = (dioramaId: SQLiteColumn | string, userId: SQLiteColumn | string) =>
+  and(eq(guestAccess.dioramaId, dioramaId), eq(guestAccess.userId, userId));
+
+const isInOrg = (orgId: string) =>
+  existsIn(memberships, sameMembership(memberships, { userId: users.id, orgId }));
+
+const emailIf = (isVisible: SQL | undefined) =>
+  sql`case when ${isVisible} then ${users.email} end`.mapWith((value: unknown) =>
+    z.string().nullable().parse(value),
+  );
+
+export const emailWithin = (viewerOrgId: string) => emailIf(isInOrg(viewerOrgId));
+
+export const emailForOwnerOf = (diorama: { id: string; orgId: string }) =>
+  emailIf(or(isInOrg(diorama.orgId), existsIn(guestAccess, isGuestRow(diorama.id, users.id))));
+
+export const nameOfUser = (userId: SQLiteColumn, viewerOrgId: string) => {
+  const name = sql`(select coalesce(${users.name}, ${emailWithin(viewerOrgId)}) from ${users} where ${users.id} = ${userId})`;
   // Drizzle leaves out the tables of columns directly in a selection, so the query goes one down.
   return sql`${name}`.mapWith((value: unknown) => z.string().nullable().parse(value));
+};
+
+export const slugOfOrg = (orgId: SQLiteColumn) => {
+  const slug = sql`(select ${orgs.slug} from ${orgs} where ${orgs.id} = ${orgId})`;
+  return sql`${slug}`.mapWith(String);
 };
 
 export const liveGrantOf = (token: MembershipColumns & { grantId: SQLiteColumn | string }) =>

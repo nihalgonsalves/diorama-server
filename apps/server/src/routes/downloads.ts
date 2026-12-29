@@ -47,9 +47,8 @@ export const createDownloadRoutes = ({
     ),
     async (c) => {
       const { orgSlug, dioramaId, versionId } = c.req.valid("param");
-      if (orgSlug !== c.var.principal.orgSlug) return c.notFound();
       const archive = await dioramasFor(c.var.principal).archive(dioramaId, versionId);
-      if (!archive) return c.notFound();
+      if (archive?.orgSlug !== orgSlug) return c.notFound();
       c.header("cache-control", "private, no-cache");
       c.header("content-disposition", attachmentFor(archive.title));
       return serveBody(c, {

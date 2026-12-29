@@ -469,3 +469,56 @@ test(
     expect((await shellPage.goto(`${dioramaOrigin(diorama.id)}/`))?.status()).toBe(404);
   },
 );
+
+test(
+  "the owner deletes a viewer's user data, and the viewer's open page shows it",
+  { tag: "@framed-page" },
+  async ({ page, browser, mcp, share }) => {
+    const [owner] = await Promise.all([mcp(alice), mcp(bob)]);
+    const title = `Private ${crypto.randomUUID()}`;
+    const diorama = await publish(
+      owner,
+      `<!doctype html>
+<output>Loading</output>
+<button>Save</button>
+<script type="module">
+  const db = await diorama.use("data");
+  const note = db.doc("data/users/" + db.user.id + "/note");
+  note.onSnapshot(({ exists }) => {
+    document.querySelector("output").textContent = exists ? "Saved" : "Nothing saved";
+  });
+  document.querySelector("button").onclick = () => note.set({ text: "Secret" }, { ifVersion: null });
+</script>`,
+      title,
+    );
+    await share(diorama.id, { people: { [bob]: "viewer" } });
+    await using viewerContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const viewerPage = await viewerContext.newPage();
+    await openSignedIn(viewerPage, diorama.url, bob);
+    const viewed = viewerPage.frameLocator("#page");
+    await viewed.getByRole("button", { name: "Save" }).click();
+    await expect(viewed.getByRole("status")).toHaveText("Saved");
+
+    await openSignedIn(page, diorama.url, alice);
+    const dialog = await openShareDialog(page, title);
+    await dialog.getByText("User data", { exact: true }).click();
+    await expect(
+      dialog.getByRole("list", { name: "People with user data" }).getByRole("listitem"),
+    ).toContainText("1 document");
+    await dialog.getByRole("button", { name: /^Delete user data of Bob/ }).click();
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Permanently delete Bob’s page data?",
+    });
+    const confirm = confirmation.getByRole("button", { name: "Delete", exact: true });
+    await page.context().setOffline(true);
+    await confirm.click();
+    await expect(confirmation.getByText("Deleting failed. Try again.")).toBeVisible();
+    await page.context().setOffline(false);
+    await expect(viewed.getByRole("status")).toHaveText("Saved");
+    await confirm.click();
+
+    await expect(viewed.getByRole("status")).toHaveText("Nothing saved");
+    await expectStatus(dialog, "User data deleted.");
+    await expect(dialog.getByText("User data", { exact: true })).toBeHidden();
+  },
+);

@@ -28,6 +28,7 @@ import {
   lt,
   lte,
   ne,
+  not,
   notInArray,
   or,
   type SQL,
@@ -43,13 +44,13 @@ import {
   isEntryOf,
   isEveryoneEntry,
   isMember,
-  memberOf,
+  standingOf,
   lockMembers,
   readDataRules,
   recheckAccess,
 } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
-import { ago, countInWindow, nameOfUser, expiresIn } from "./columns.ts";
+import { ago, countInWindow, nameOfUser, sameMembership, slugOfOrg, expiresIn } from "./columns.ts";
 import { resolveThreads } from "./comment-store.ts";
 import {
   contentContributorsOf,
@@ -59,7 +60,7 @@ import {
 } from "./contributors.ts";
 import type { Database, Transaction } from "./database.ts";
 import { deleteDraft, lockDraftAt } from "./draft-store.ts";
-import { now } from "./expressions.ts";
+import { existsIn, now } from "./expressions.ts";
 import {
   dioramaAccess,
   dioramaFilesToDelete,
@@ -68,6 +69,9 @@ import {
   dioramaVersions,
   draftFiles,
   drafts,
+  guestAccess,
+  invitations,
+  memberships,
   orgPublishes,
   storedFiles,
   users,
@@ -78,21 +82,22 @@ import { isNotBeingDeleted, isPersonal, reserveStorageIn } from "./storage-reser
 const dioramaRowColumns = {
   id: dioramas.id,
   orgId: dioramas.orgId,
+  orgSlug: slugOfOrg(dioramas.orgId),
   ownerId: dioramas.ownerId,
   updatedAt: dioramas.updatedAt,
   archivedAt: dioramas.archivedAt,
   deletedAt: dioramas.deletedAt,
 };
 
-const versionRowColumns = {
+const versionColumnsFor = (viewerOrgId: string) => ({
   id: dioramaVersions.id,
   number: dioramaVersions.number,
   createdAt: dioramaVersions.createdAt,
-  contentContributors: contentContributorsOf(dioramaVersions.dioramaId),
+  contentContributors: contentContributorsOf(dioramaVersions.dioramaId, viewerOrgId),
   title: dioramaVersions.title,
   description: dioramaVersions.description,
   thumbnailPath: dioramaVersions.thumbnailPath,
-};
+});
 
 export const fileColumns = {
   path: versionFiles.path,
@@ -110,10 +115,13 @@ const searchableText = new QueryBuilder()
   .where(eq(dioramaVersions.id, dioramas.currentVersionId));
 const containing = (term: string) => `%${term.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;
 
-type DioramaRow = Pick<typeof dioramas.$inferSelect, keyof typeof dioramaRowColumns>;
+type DioramaRow = Pick<
+  typeof dioramas.$inferSelect,
+  Exclude<keyof typeof dioramaRowColumns, "orgSlug">
+> & { orgSlug: string };
 type VersionRow = Pick<
   typeof dioramaVersions.$inferSelect,
-  Exclude<keyof typeof versionRowColumns, "contentContributors">
+  Exclude<keyof ReturnType<typeof versionColumnsFor>, "contentContributors">
 > & { contentContributors: Contributor[] };
 
 const isLiveDiorama = isNull(dioramas.deletedAt);
@@ -125,9 +133,9 @@ const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | unde
   db
     .select({
       diorama: dioramaRowColumns,
-      version: versionRowColumns,
+      version: versionColumnsFor(principal.orgId),
       pinnedAt: dioramaPins.pinnedAt,
-      member: memberOf(dioramas, principal.id),
+      standing: standingOf(dioramas, principal.id),
       ownerName: sql<
         string | null
       >`(select ${users.name} from ${users} where ${users.id} = ${dioramas.ownerId})`,
@@ -154,6 +162,24 @@ const idsOfEntries = (db: Database, { orgId }: Principal, isMatch: SQL | undefin
 const inOrgOf = (principal: Principal) =>
   and(eq(dioramas.orgId, principal.orgId), isMember(principal));
 
+const isOpenToGuest = (db: Database, principal: Principal) =>
+  and(
+    ne(dioramas.orgId, principal.orgId),
+    inArray(
+      dioramas.id,
+      db
+        .select({ dioramaId: guestAccess.dioramaId })
+        .from(guestAccess)
+        .where(eq(guestAccess.userId, principal.id)),
+    ),
+    not(
+      existsIn(
+        memberships,
+        sameMembership(memberships, { userId: principal.id, orgId: dioramas.orgId }),
+      ),
+    ),
+  );
+
 /** `authorize`'s rules for reading, as conditions that an index can answer. */
 const readableThrough = (db: Database, principal: Principal) => {
   const inOrg = inOrgOf(principal);
@@ -162,6 +188,7 @@ const readableThrough = (db: Database, principal: Principal) => {
   return {
     ownership: and(inOrg, eq(dioramas.ownerId, principal.id)),
     ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), ne(dioramas.ownerId, principal.id)),
+    guest: isOpenToGuest(db, principal),
     onlyEveryonesEntry: and(
       inOrg,
       inArray(dioramas.id, everyonesEntries),
@@ -172,17 +199,15 @@ const readableThrough = (db: Database, principal: Principal) => {
 };
 
 const isReadable = (db: Database, principal: Principal) =>
-  and(
-    inOrgOf(principal),
-    or(
-      eq(dioramas.ownerId, principal.id),
-      exists(
-        db
-          .select({ shared: sql`1` })
-          .from(dioramaAccess)
-          .where(areEntriesFor(dioramas.id, principal.id)),
+  or(
+    and(
+      inOrgOf(principal),
+      or(
+        eq(dioramas.ownerId, principal.id),
+        existsIn(dioramaAccess, areEntriesFor(dioramas.id, principal.id)),
       ),
     ),
+    isOpenToGuest(db, principal),
   );
 
 /** Each condition is its own query, so that each can use its own index. */
@@ -298,10 +323,14 @@ const insertVersion = async (
     dataRules: DataRules;
   },
   files: VersionFile[],
+  viewerOrgId: string,
 ) => {
   const { dioramaId, createdBy: userId } = version;
   await recordContributor(tx, { dioramaId, userId, kind: "content" });
-  const [inserted] = await tx.insert(dioramaVersions).values(version).returning(versionRowColumns);
+  const [inserted] = await tx
+    .insert(dioramaVersions)
+    .values(version)
+    .returning(versionColumnsFor(viewerOrgId));
   if (!inserted) throw new Error("Inserting a version returned no row");
   await tx.insert(versionFiles).values(files.map((file) => ({ versionId: version.id, ...file })));
   return inserted;
@@ -331,14 +360,15 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
 
   getDataRules: async (id, principal) => readDataRules(db, id, principal),
 
-  listContributors: async ({ dioramaId }) => listContributors(db, dioramaId),
+  listContributors: async ({ dioramaId, principal }) =>
+    listContributors(db, dioramaId, principal.orgId),
 
   listVisibleTo: async (principal, { limit, after, terms, archived, scope }) => {
-    const { ownership, ownEntry, onlyEveryonesEntry } = readableThrough(db, principal);
+    const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
     const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
-      direct: [ownership, ownEntry],
+      direct: [ownership, ownEntry, guest],
       owned: [ownership],
-      shared: [ownEntry],
+      shared: [ownEntry, guest],
       everyone: [onlyEveryonesEntry],
     };
     const page = newestIds(
@@ -389,22 +419,22 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       );
   },
 
-  getVersion: async ({ dioramaId }, versionId) => {
+  getVersion: async ({ dioramaId, principal }, versionId) => {
     const [row] = await db
-      .select(versionRowColumns)
+      .select(versionColumnsFor(principal.orgId))
       .from(dioramaVersions)
       .where(and(eq(dioramaVersions.id, versionId), eq(dioramaVersions.dioramaId, dioramaId)))
       .limit(1);
     return row && versionFromRow(row);
   },
 
-  listVersions: async ({ dioramaId }, { limit, before }) => {
+  listVersions: async ({ dioramaId, principal }, { limit, before }) => {
     const rows = await db
       .select({
-        ...versionRowColumns,
-        contentContributors: contentContributorsOf(dioramaId),
+        ...versionColumnsFor(principal.orgId),
+        contentContributors: contentContributorsOf(dioramaId, principal.orgId),
         publisherId: dioramaVersions.createdBy,
-        publisherName: nameOfUser(dioramaVersions.createdBy),
+        publisherName: nameOfUser(dioramaVersions.createdBy, principal.orgId),
       })
       .from(dioramaVersions)
       .where(
@@ -451,8 +481,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     return { outcome: reserved.length > 0 ? "reserved" : "limited" };
   },
 
-  tryReserveStorage: async (orgId, dioramaId, files) =>
-    reserveStorageIn(db, orgId, dioramaId, files),
+  tryReserveStorage: async (location, files) => reserveStorageIn(db, location, files),
 
   createDiorama: async ({ id, orgId, ownerId, page, dataRules, files, copiedFrom, draft }) =>
     db.transaction(async (tx) => {
@@ -478,6 +507,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         tx,
         { id: versionId, dioramaId: id, number: 1, createdBy: ownerId, dataRules, ...page },
         files,
+        orgId,
       );
       if (draft) await deleteDraft(tx, draft);
       return { outcome: "created", diorama: dioramaFromRows(diorama, version) };
@@ -525,6 +555,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
           ...page,
         },
         files,
+        principal.orgId,
       );
 
       if (resolves) await resolveThreads(tx, resolves.access, resolves.threadIds);
@@ -652,6 +683,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         .where(liveDiorama(dioramaId))
         .returning({ id: dioramas.id });
       if (deleted.length === 0) return notFound;
+      await tx.delete(invitations).where(eq(invitations.dioramaId, dioramaId));
       // Watchers read again, and find it missing.
       await notifyChange(tx, dioramaId, "comments", {});
       await notifyChange(tx, dioramaId, "versions", {});

@@ -27,13 +27,13 @@ export const publishFailure = (
 
 export const publishResultsFor = (config: Config, principal: OrgMember) => {
   const withFiles = dioramaWithFilesFor(config, principal);
-  const versionUrl = versionUrlFor(config, principal);
+  const versionUrl = versionUrlFor(config);
 
   const publishedOutput = (result: Published): z.infer<typeof linkedPublishedSchema> => {
     const opened = withFiles(result);
     return {
       ...opened,
-      version_url: versionUrl(opened.diorama.id, opened.diorama.current_version.id),
+      version_url: versionUrl(result.diorama, opened.diorama.current_version.id),
       changed_paths: result.changedPaths.toSorted(),
       removed_paths: result.removedPaths.toSorted(),
       ...(result.warnings.length === 0 ? {} : { warnings: result.warnings }),

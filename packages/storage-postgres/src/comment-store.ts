@@ -23,14 +23,14 @@ import { alias } from "drizzle-orm/pg-core";
 
 import { recheckAccess } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
-import { versionOf } from "./columns.ts";
+import { emailWithin, versionOf } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
 import { now, valueFor } from "./expressions.ts";
 import { dioramaVersions, commentFeeds, comments, users } from "./schema.ts";
 
 const threads = alias(comments, "threads");
 
-const selectComments = (db: Database) =>
+const selectComments = (db: Database, viewerOrgId: string) =>
   db
     .select({
       id: comments.id,
@@ -40,7 +40,7 @@ const selectComments = (db: Database) =>
       threadId: comments.threadId,
       authorId: users.id,
       authorName: users.name,
-      authorEmail: users.email,
+      authorEmail: emailWithin(viewerOrgId),
       agent: comments.agent,
       viaApp: comments.viaApp,
       body: comments.body,
@@ -134,7 +134,7 @@ const refsOf = async (
 export const createPostgresCommentStore = (db: Database): CommentStore => ({
   getRefs: async (ids) => refsOf(db, ids),
 
-  listForDiorama: async ({ dioramaId }, { versionId, unresolvedOnly }) => {
+  listForDiorama: async ({ dioramaId, principal }, { versionId, unresolvedOnly }) => {
     const conditions: (SQL | undefined)[] = [
       eq(comments.dioramaId, dioramaId),
       versionId === undefined ? undefined : eq(comments.versionId, versionId),
@@ -142,7 +142,7 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
         ? sql`coalesce(${threads.resolvedAt}, ${comments.resolvedAt}) is null`
         : undefined,
     ];
-    const rows = await selectComments(db)
+    const rows = await selectComments(db, principal.orgId)
       .where(and(...conditions))
       .orderBy(asc(comments.createdAt), asc(comments.id));
     return rows.map(commentFromRow);

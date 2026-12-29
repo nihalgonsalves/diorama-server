@@ -46,6 +46,7 @@ export const hostedModeEnvSchema = z
   .object({
     ORG_MODE: z.literal("hosted"),
     NODE_ENV: z.string().optional(),
+    EMAIL_FROM: z.email(),
     HOSTED_PROVIDER_CONFIG: hostedProviders,
     ORG_EMAIL_DOMAINS: singleModeOnly,
     ORG_GROUP: singleModeOnly,
@@ -62,9 +63,10 @@ export const hostedModeEnvSchema = z
       path: ["HOSTED_PROVIDER_CONFIG"],
     },
   )
-  .transform(({ HOSTED_PROVIDER_CONFIG }) => ({
+  .transform(({ HOSTED_PROVIDER_CONFIG, EMAIL_FROM }) => ({
     mode: {
       kind: "hosted" as const,
       providers: HOSTED_PROVIDER_CONFIG.map(settingsFrom),
+      emailAddress: EMAIL_FROM,
     },
   }));

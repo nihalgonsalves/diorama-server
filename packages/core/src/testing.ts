@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { type AuthorizedDiorama, authorize } from "./auth/authorization.ts";
+import { type AuthorizedDiorama, authorize, type Standing } from "./auth/authorization.ts";
 import type { DioramaAction } from "./auth/diorama-actions.ts";
 import {
   type OrgMember,
@@ -14,13 +14,14 @@ import {
 } from "./auth/principal.ts";
 import type { SharedRole } from "./auth/roles.ts";
 import type { VersionGrant } from "./content/content-store.ts";
-import type { FileStore, OrgFileStore } from "./content/file-store.ts";
+import type { DioramaLocation, FileStore } from "./content/file-store.ts";
 import { sha256Hex } from "./crypto/digest.ts";
 import type { DataRules } from "./data/data-rules.ts";
 import type { DeliveryScheduler } from "./events/delivery-scheduler.ts";
 import type { WebhookPorts } from "./events/webhook-deliveries.ts";
 import type { Org } from "./orgs/org-store.ts";
 import { createServices } from "./services.ts";
+import type { SendInvitation } from "./sharing/invitation-service.ts";
 import type { AccessEntry } from "./sharing/sharing-store.ts";
 import type { Stores } from "./stores.ts";
 
@@ -34,7 +35,10 @@ export type TestTable =
   | "dioramas"
   | "drafts"
   | "eventSubscriptions"
+  | "emailCounts"
   | "grants"
+  | "guestAccess"
+  | "invitations"
   | "memberships"
   | "orgPublishes"
   | "orgs"
@@ -143,21 +147,30 @@ export const issueCredentials = async (...credentials: Parameters<typeof credent
   return [created, ...(await Promise.allSettled(others.map(async (issue) => issue())))];
 };
 
+export const accessWith = <
+  Action extends DioramaAction,
+  Diorama extends Omit<AuthorizedDiorama, "standing">,
+>(
+  principal: Principal,
+  action: Action,
+  diorama: Diorama,
+  standing: Standing,
+) => {
+  const access = authorize(principal, action, { ...diorama, standing });
+  if (access.outcome !== "allowed") throw new Error(`Not allowed to ${action}`);
+  return access;
+};
+
 /** As if `sharedRoles` had just been read for `principal`, whatever the database holds now. */
 export const accessTo = <
   Action extends DioramaAction,
-  Diorama extends Omit<AuthorizedDiorama, "member">,
+  Diorama extends Omit<AuthorizedDiorama, "standing">,
 >(
   principal: Principal,
   action: Action,
   diorama: Diorama,
   sharedRoles: SharedRole[] = [],
-) => {
-  const member = { userId: principal.id, sharedRoles };
-  const access = authorize(principal, action, { ...diorama, member });
-  if (access.outcome !== "allowed") throw new Error(`Not allowed to ${action}`);
-  return access;
-};
+) => accessWith(principal, action, diorama, { kind: "member", userId: principal.id, sharedRoles });
 
 export const discardDeliveries: DeliveryScheduler = { schedule: async () => undefined };
 
@@ -172,22 +185,25 @@ export const discardWebhooks: WebhookPorts = {
 };
 
 export const discardFiles: FileStore = {
-  inOrg: () => ({
-    put: async () => undefined,
-    putStream: async () => ({ outcome: "stored" }),
-    stream: async () => undefined,
-    copy: async () => undefined,
-    delete: async () => undefined,
-    deleteDiorama: async () => undefined,
-  }),
+  put: async () => undefined,
+  putStream: async () => ({ outcome: "stored" }),
+  stream: async () => undefined,
+  copy: async () => undefined,
+  delete: async () => undefined,
+  deleteDiorama: async () => undefined,
 };
 
-export const createTestServices = (stores: Stores, files = discardFiles) =>
+export const createTestServices = (
+  stores: Stores,
+  files = discardFiles,
+  sendInvitation?: SendInvitation,
+) =>
   createServices({
     ...stores,
     files,
     deliveryScheduler: discardDeliveries,
     webhooks: discardWebhooks,
+    sendInvitation,
   });
 
 export const shareDiorama = async (
@@ -257,54 +273,52 @@ export const expireDraft = async ({ rows }: TestStorage, draftId: string) =>
     { expiresAt: Temporal.Now.instant().subtract({ seconds: 1 }) },
   );
 
+const memoryKeyOf = ({ orgId, dioramaId }: DioramaLocation, sha256: string) =>
+  `${orgId}/${dioramaId}/${sha256}`;
+
 export const createMemoryFileStore = () => {
   const objects = new Map<string, Uint8Array>();
   const puts: string[] = [];
   const failingDeletes = new Set<string>();
-  const inOrg = (orgId: string): OrgFileStore => {
-    const keyOf = (dioramaId: string, sha256: string) => `${orgId}/${dioramaId}/${sha256}`;
-    const orgStore: OrgFileStore = {
-      put: async (dioramaId, sha256, content) => {
-        puts.push(keyOf(dioramaId, sha256));
-        objects.set(keyOf(dioramaId, sha256), content);
-      },
-      putStream: async (dioramaId, sha256, body, size) => {
-        const content = new Uint8Array(await new Response(body).arrayBuffer());
-        if ((await sha256Hex(content)) !== sha256 || content.byteLength !== size) {
-          return { outcome: "mismatch" };
-        }
-        await orgStore.put(dioramaId, sha256, content);
-        return { outcome: "stored" };
-      },
-      stream: async (dioramaId, sha256) => {
-        const content = objects.get(keyOf(dioramaId, sha256));
-        return (
-          content &&
-          new ReadableStream<Uint8Array>({
-            start: (controller) => {
-              controller.enqueue(content);
-              controller.close();
-            },
-          })
-        );
-      },
-      copy: async (fromDioramaId, toDioramaId, sha256) => {
-        const content = objects.get(keyOf(fromDioramaId, sha256));
-        if (content) objects.set(keyOf(toDioramaId, sha256), content);
-      },
-      delete: async (dioramaId, sha256) => {
-        if (failingDeletes.has(dioramaId)) throw new Error("Storage is down");
-        objects.delete(keyOf(dioramaId, sha256));
-      },
-      deleteDiorama: async (dioramaId) => {
-        if (failingDeletes.has(dioramaId)) throw new Error("Storage is down");
-        for (const key of objects.keys())
-          if (key.startsWith(keyOf(dioramaId, ""))) objects.delete(key);
-      },
-    };
-    return orgStore;
+  const store: FileStore = {
+    put: async (location, sha256, content) => {
+      puts.push(memoryKeyOf(location, sha256));
+      objects.set(memoryKeyOf(location, sha256), content);
+    },
+    putStream: async (location, sha256, body, size) => {
+      const content = new Uint8Array(await new Response(body).arrayBuffer());
+      if ((await sha256Hex(content)) !== sha256 || content.byteLength !== size) {
+        return { outcome: "mismatch" };
+      }
+      await store.put(location, sha256, content);
+      return { outcome: "stored" };
+    },
+    stream: async (location, sha256) => {
+      const content = objects.get(memoryKeyOf(location, sha256));
+      return (
+        content &&
+        new ReadableStream<Uint8Array>({
+          start: (controller) => {
+            controller.enqueue(content);
+            controller.close();
+          },
+        })
+      );
+    },
+    copy: async (from, to, sha256) => {
+      const content = objects.get(memoryKeyOf(from, sha256));
+      if (content) objects.set(memoryKeyOf(to, sha256), content);
+    },
+    delete: async (location, sha256) => {
+      if (failingDeletes.has(location.dioramaId)) throw new Error("Storage is down");
+      objects.delete(memoryKeyOf(location, sha256));
+    },
+    deleteDiorama: async (location) => {
+      if (failingDeletes.has(location.dioramaId)) throw new Error("Storage is down");
+      for (const key of objects.keys())
+        if (key.startsWith(memoryKeyOf(location, ""))) objects.delete(key);
+    },
   };
-  const store: FileStore = { inOrg };
   const count = (dioramaId: string) =>
     [...objects.keys()].filter((key) => key.includes(`/${dioramaId}/`)).length;
   const holds = (dioramaId: string) => count(dioramaId) > 0;

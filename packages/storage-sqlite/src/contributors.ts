@@ -20,8 +20,8 @@ const contributorsJson = jsonCodec(z.array(contributorSchema));
 const unidentified: Contributor = { id: undefined, name: undefined };
 
 /** Read in the statement that reads the content, so content never shows without its contributors. */
-export const contentContributorsOf = (dioramaId: SQLiteColumn | string) => {
-  const contributor = sql`json_object('id', ${dioramaContributors.userId}, 'name', ${nameOfUser(dioramaContributors.userId)})`;
+export const contentContributorsOf = (dioramaId: SQLiteColumn | string, viewerOrgId: string) => {
+  const contributor = sql`json_object('id', ${dioramaContributors.userId}, 'name', ${nameOfUser(dioramaContributors.userId, viewerOrgId)})`;
   const contributors = new QueryBuilder()
     .select({
       all: sql`json_group_array(${contributor} order by ${dioramaContributors.userId})`,
@@ -33,11 +33,15 @@ export const contentContributorsOf = (dioramaId: SQLiteColumn | string) => {
   return sql`${contributors}`.mapWith((value: unknown) => contributorsJson.parse(value));
 };
 
-export const listContributors = async (db: Database, dioramaId: string): Promise<Contributor[]> => {
+export const listContributors = async (
+  db: Database,
+  dioramaId: string,
+  viewerOrgId: string,
+): Promise<Contributor[]> => {
   const rows = await db
     .select({
       id: dioramaContributors.userId,
-      name: nameOfUser(dioramaContributors.userId),
+      name: nameOfUser(dioramaContributors.userId, viewerOrgId),
       hasContent: sql`max(${dioramaContributors.kind} = 'content')`.mapWith(Boolean),
     })
     .from(dioramaContributors)

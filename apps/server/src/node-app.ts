@@ -7,6 +7,7 @@ import { startTelemetry } from "@diorama-server/telemetry/start-telemetry";
 import { createAppDependencies } from "./app-dependencies.ts";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
+import { createSmtpSender } from "./email/smtp-sender.ts";
 import type { PageRenderer } from "./http/pages.ts";
 import { logger } from "./logger.ts";
 import { undiciTransport } from "./oauth/undici-transport.ts";
@@ -39,6 +40,7 @@ const connect = async () => {
       files: createS3FileStore(config.s3),
       deliveryScheduler: deliveries.scheduler,
       transport: undiciTransport(config.egressProxy),
+      sendEmail: config.email && createSmtpSender(config.email),
     });
     // So that a wrong provider setting fails the start.
     await Promise.all(dependencies.mode.providers.map(async ({ connect: reach }) => reach()));

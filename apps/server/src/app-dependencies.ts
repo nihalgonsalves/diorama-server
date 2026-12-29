@@ -1,5 +1,6 @@
 import type { FileStore } from "@diorama-server/core/content/file-store";
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
+import type { EmailSender } from "@diorama-server/core/email/email-sender";
 import type { DeliveryScheduler } from "@diorama-server/core/events/delivery-scheduler";
 import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import { createServices } from "@diorama-server/core/services";
@@ -7,6 +8,7 @@ import type { Stores } from "@diorama-server/core/stores";
 import { runJobAndLogFailure } from "@diorama-server/telemetry/spans";
 
 import type { Config, ModeConfig } from "./config.ts";
+import { createInvitationSender } from "./email/invitation-email.ts";
 import { createHostedMode } from "./modes/hosted/hosted-mode.ts";
 import type { Mode } from "./modes/mode.ts";
 import { createSingleMode } from "./modes/single/single-mode.ts";
@@ -37,18 +39,21 @@ export const createAppDependencies = async ({
   files,
   deliveryScheduler,
   transport,
+  sendEmail,
 }: {
   config: Config & { mode: ModeConfig };
   stores: Stores;
   files: FileStore;
   deliveryScheduler: DeliveryScheduler;
   transport: OutboundTransport;
+  sendEmail: EmailSender | undefined;
 }) => {
   const services = createServices({
     ...stores,
     files,
     deliveryScheduler,
     webhooks: createWebhookPorts(config, () => senderOver(transport)),
+    sendInvitation: sendEmail && createInvitationSender({ config, sendEmail }),
   });
 
   const deleteExpired = async () => {
@@ -57,6 +62,7 @@ export const createAppDependencies = async ({
       stores.sessions.deleteExpired(),
       stores.content.deleteExpired(),
       stores.drafts.deleteExpired(),
+      stores.invitations.deleteExpired(),
       stores.eventSubscriptions.deleteExpired(),
       deleteAbandonedFiles({ dioramas: stores.dioramas, files }).then((errors) => {
         if (errors.length > 0) throw new AggregateError(errors, "Deleting files failed");
@@ -80,6 +86,7 @@ export const createAppDependencies = async ({
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    invitations: stores.invitations,
     ...services,
     fetchClientMetadata: createSafeJsonFetcher({
       transport,

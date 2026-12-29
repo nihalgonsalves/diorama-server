@@ -1,4 +1,5 @@
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
+import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { StoredContent } from "@diorama-server/core/dioramas/diorama-store";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { eq, sql } from "drizzle-orm";
@@ -34,8 +35,7 @@ const countedFileBytes = async (tx: Transaction, orgId: string) => {
 
 const recordFiles = async (
   db: Database | Transaction,
-  orgId: string,
-  dioramaId: string,
+  { orgId, dioramaId }: DioramaLocation,
   contents: readonly StoredContent[],
 ) => {
   const reserved = await db
@@ -62,15 +62,14 @@ const personalReservations = createConcurrencyQueue(1);
 
 const reserveInPersonalOrg = async (
   db: Database,
-  orgId: string,
-  dioramaId: string,
+  location: DioramaLocation,
   contents: readonly StoredContent[],
 ) => {
   try {
     return await db.transaction(async (tx) => {
-      await lockUntilTransactionEnds(tx, "org-files", orgId);
-      const { outcome, grew } = await recordFiles(tx, orgId, dioramaId, contents);
-      if (grew && (await countedFileBytes(tx, orgId)) > personalOrgLimits.maxFileBytes) {
+      await lockUntilTransactionEnds(tx, "org-files", location.orgId);
+      const { outcome, grew } = await recordFiles(tx, location, contents);
+      if (grew && (await countedFileBytes(tx, location.orgId)) > personalOrgLimits.maxFileBytes) {
         throw new StorageFull();
       }
       return { outcome };
@@ -83,8 +82,7 @@ const reserveInPersonalOrg = async (
 
 export const reserveStorageIn = async (
   db: Database,
-  orgId: string,
-  dioramaId: string,
+  location: DioramaLocation,
   files: readonly StoredContent[],
 ) => {
   // Sorted, so concurrent publishes lock the same rows in the same order.
@@ -92,11 +90,11 @@ export const reserveStorageIn = async (
     (one, other) => (one.sha256 < other.sha256 ? -1 : 1),
   );
   if (contents.length === 0) return { outcome: "reserved" as const };
-  if (!(await isPersonal(db, orgId))) {
-    const { outcome } = await recordFiles(db, orgId, dioramaId, contents);
+  if (!(await isPersonal(db, location.orgId))) {
+    const { outcome } = await recordFiles(db, location, contents);
     return { outcome };
   }
-  return personalReservations.run(orgId, async () =>
-    reserveInPersonalOrg(db, orgId, dioramaId, contents),
+  return personalReservations.run(location.orgId, async () =>
+    reserveInPersonalOrg(db, location, contents),
   );
 };

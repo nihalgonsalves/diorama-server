@@ -22,7 +22,7 @@ export const ConfirmDialog = ({
 }: {
   open: boolean;
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
   error: string | undefined;
   isPending: boolean;
   confirmDisabled?: boolean;
@@ -39,12 +39,14 @@ export const ConfirmDialog = ({
     }}
   >
     <AlertDialog.Portal>
-      <AlertDialog.Backdrop className={styles.backdrop} />
+      <AlertDialog.Backdrop forceRender className={styles.backdrop} />
       <AlertDialog.Popup className={styles.dialog}>
         <AlertDialog.Title className={styles.title}>{title}</AlertDialog.Title>
-        <AlertDialog.Description render={<div />} className={styles.description}>
-          {children}
-        </AlertDialog.Description>
+        {children !== undefined && (
+          <AlertDialog.Description render={<div />} className={styles.description}>
+            {children}
+          </AlertDialog.Description>
+        )}
         <ErrorMessage message={error} />
         <div className={styles.actions}>
           <AlertDialog.Close className={button()} disabled={isPending}>

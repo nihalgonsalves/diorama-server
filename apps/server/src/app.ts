@@ -6,6 +6,7 @@ import type { HealthChecks } from "@diorama-server/core/http/health-checks";
 import { orgPath } from "@diorama-server/core/orgs/org-paths";
 import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
+import type { InvitationStore } from "@diorama-server/core/sharing/invitation-store";
 import { answerFailureWithoutLogging, logRequests } from "@diorama-server/logging/requests";
 import { returnPathFrom } from "@diorama-server/protocol/shell";
 import { traceRequests } from "@diorama-server/telemetry/trace-requests";
@@ -26,6 +27,7 @@ import { requireSameOrigin } from "./auth/same-origin.ts";
 import { createBrowserSessions, type SessionEnv } from "./auth/session.ts";
 import { createUpstreamLogin } from "./auth/upstream-login.ts";
 import type { Config } from "./config.ts";
+import { createUnsubscribeLinks } from "./email/unsubscribe-links.ts";
 import { createPages, type PageRenderer } from "./http/pages.ts";
 import { forwardedClientAddress, rateLimitKey } from "./http/rate-limit.ts";
 import { defaultSecurityHeaders } from "./http/security-headers.ts";
@@ -49,11 +51,14 @@ import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
 import { createIndexData } from "./routes/index-page.ts";
+import { createInvitationData } from "./routes/invitation-page.ts";
 import { createOpenRoutes } from "./routes/open.ts";
 import { createShellData } from "./routes/shell.ts";
 import { createSignInPage } from "./routes/sign-in-page.ts";
 import { createThumbnailRoutes } from "./routes/thumbnails.ts";
+import { createUnsubscribeRoutes } from "./routes/unsubscribe.ts";
 import { apiPrefix } from "./shared/api.ts";
+import { unsubscribePath } from "./shared/invitations.ts";
 import { signInPath } from "./shared/shell.ts";
 import { createViewRouter } from "./view-router.ts";
 
@@ -78,6 +83,8 @@ export const createApp = ({
   commentsFor,
   commentEventsFor,
   sharingFor,
+  invitationsFor,
+  invitations,
   dataFor,
   contentAccess,
   pageRenderer,
@@ -90,6 +97,7 @@ export const createApp = ({
   members: MemberStore;
   providerCheckStore: ProviderCheckStore;
   sessions: SessionStore;
+  invitations: InvitationStore;
   pageRenderer: PageRenderer;
   fetchClientMetadata: JsonFetcher;
   healthChecks: HealthChecks;
@@ -129,6 +137,7 @@ export const createApp = ({
     }),
   );
 
+  const unsubscribeLinks = createUnsubscribeLinks(config);
   const pages = createPages({
     config,
     renderer: pageRenderer,
@@ -138,6 +147,8 @@ export const createApp = ({
       deleted: createDeletedData({ dioramasFor }),
       connectedApps: createConnectedAppsData({ store, clientNames }),
       signedInBrowsers: createSignedInBrowsersData({ sessions }),
+      invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
+      unsubscribingEmail: unsubscribeLinks.emailIn,
       orgOf: async ({ orgId }) => orgs.getOrg(orgId),
     },
   });
@@ -187,9 +198,11 @@ export const createApp = ({
   app.use(contextStorage());
   // Before the same-origin check: drafts' files authenticate without cookies and refuse browsers outright.
   app.route("/", createDraftRoutes(draftAccess));
-  // Endpoints for MCP clients, which call cross-origin and authenticate without cookies.
+  // Endpoints for MCP clients and mail apps, which call cross-origin and authenticate without cookies.
   app.use(
-    requireSameOrigin({ except: ["/oauth/register", "/oauth/token", "/oauth/revoke", "/mcp"] }),
+    requireSameOrigin({
+      except: ["/oauth/register", "/oauth/token", "/oauth/revoke", "/mcp", unsubscribePath],
+    }),
   );
 
   app.on(
@@ -250,6 +263,8 @@ export const createApp = ({
       dioramasFor,
       commentsFor,
       sharingFor,
+      invitationsFor,
+      dataFor,
       oauthStore: store,
       sessionStore: sessions,
       viewRouter,
@@ -267,12 +282,18 @@ export const createApp = ({
     c.redirect(new URL(signInPath(returnPathFrom(new URL(c.req.url))), config.publicUrl), 303),
   );
   app.route("/", createDownloadRoutes({ requireSession: signInFirst, dioramasFor }));
-  app.route("/", createOpenRoutes({ config, requireSession: signInFirst, contentAccess }));
+  app.route(
+    "/",
+    createOpenRoutes({ config, requireSession: signInFirst, contentAccess, dioramasFor }),
+  );
   app.get("/", signInFirst, async (c) => {
     c.header("cache-control", "no-store");
     return c.redirect(orgPath(c.var.principal.orgSlug), 303);
   });
 
+  if (invitationsFor) {
+    app.route("/", createUnsubscribeRoutes({ unsubscribeLinks, invitations, pages }));
+  }
   app.route("/", createMcpEndpoint({ requireAuth, handler: mcpHandler }));
 
   // Waku renders it for paths without a page; requested by name, it would answer 200.

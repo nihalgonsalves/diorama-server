@@ -38,6 +38,7 @@ const documentSchema = z.object({
 });
 
 const forbiddenSchema = z.object({ outcome: z.literal("forbidden") });
+const notFoundSchema = z.object({ outcome: z.literal("not-found") });
 
 export const objectOperations = {
   get: operation(
@@ -75,7 +76,19 @@ export const objectOperations = {
       principal: principalSchema,
       batch: z.object({ writes: z.array(writeSchema) }),
     }),
-    z.union([writeResultSchema, z.object({ outcome: z.literal("not-found") })]),
+    z.union([writeResultSchema, notFoundSchema]),
+  ),
+  listPrivateAreas: operation(
+    "list-private-areas",
+    z.object({ principal: principalSchema }),
+    z.object({
+      areas: z.array(z.object({ userId: z.string(), documents: z.number(), bytes: z.number() })),
+    }),
+  ),
+  clearPrivateArea: operation(
+    "clear-private-area",
+    z.object({ principal: principalSchema, userId: z.string() }),
+    z.discriminatedUnion("outcome", [z.object({ outcome: z.literal("cleared") }), notFoundSchema]),
   ),
   changed: operation("changed", z.object({ topics: z.array(changeTopicSchema) }), z.null()),
   purge: operation("purge", z.null(), z.null()),

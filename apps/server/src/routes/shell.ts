@@ -16,7 +16,11 @@ import { ownerLabelFor, versionEntryFor } from "../mcp/summaries.ts";
 import { dioramaUuidSchema, versionUuidSchema } from "../shared/diorama-tools.ts";
 import type { ShellConfig } from "../shared/shell.ts";
 
-const paramsSchema = z.object({ id: dioramaUuidSchema, versionId: versionUuidSchema.optional() });
+const paramsSchema = z.object({
+  slug: z.string(),
+  id: dioramaUuidSchema,
+  versionId: versionUuidSchema.optional(),
+});
 const querySchema = z.object({ [returnPathParam]: z.optional(returnPathSchema) });
 
 export const createShellData = ({
@@ -31,28 +35,33 @@ export const createShellData = ({
 
   return async (
     principal: OrgMember,
-    { params, query }: { params: { id: string; versionId?: string | undefined }; query: string },
+    {
+      params,
+      query,
+    }: { params: { slug: string; id: string; versionId?: string | undefined }; query: string },
   ) => {
     const parsedParams = paramsSchema.safeParse(params);
     if (!parsedParams.success) return { outcome: "not-found" } as const;
     const parsedQuery = querySchema.safeParse(Object.fromEntries(new URLSearchParams(query)));
     if (!parsedQuery.success) return { outcome: "invalid" } as const;
 
-    const { id: dioramaId, versionId } = parsedParams.data;
+    const { slug, id: dioramaId, versionId } = parsedParams.data;
     const dioramas = dioramasFor(principal);
     const viewed = await dioramas.view(dioramaId, versionId);
     if (!viewed) {
       const deleted = await dioramas.getDeleted(dioramaId);
-      if (!deleted) return { outcome: "not-found" } as const;
+      if (deleted?.orgSlug !== slug) return { outcome: "not-found" } as const;
       return {
         outcome: "deleted",
         dioramaId: typeId("dio", dioramaId),
         title: displayTitle(deleted.currentVersion),
       } as const;
     }
+    if (viewed.diorama.orgSlug !== slug) return { outcome: "not-found" } as const;
     const shellConfig: ShellConfig = {
       appName: config.appName,
-      orgSlug: principal.orgSlug,
+      orgSlug: viewed.diorama.orgSlug,
+      homeOrgSlug: principal.orgSlug,
       role: viewed.role,
       owner: ownerLabelFor(principal, viewed.diorama),
       sharedWithYou: viewed.diorama.hasOwnEntry,
