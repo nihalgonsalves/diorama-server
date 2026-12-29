@@ -1,5 +1,4 @@
-# Its ports are its own, so it can run beside `pnpm dev`. e2e/src/stack.ts writes generated/ and then
-# starts the stack. It gives each worktree its own name and ports.
+# Its ports are its own, so it can run beside `pnpm dev`.
 name: ${E2E_NAME:-diorama-e2e}
 
 x-image: &image

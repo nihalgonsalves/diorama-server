@@ -35,13 +35,22 @@ const inlineScriptHashes = async (html: string) =>
     ),
   );
 
-const themeCss = async () => {
-  const tokens = await readFile(
-    new URL(import.meta.resolve("@diorama-server/design-tokens/theme.css")),
-    "utf8",
-  );
-  return `${pageStyleLayerOrder}\n@layer ${pageStyleLayers.theme} {\n${tokens}}\n`;
+const themeTokens = async () =>
+  readFile(new URL(import.meta.resolve("@diorama-server/design-tokens/theme.css")), "utf8");
+
+const readFromDisk = async () => {
+  const [frame, runtime, tokens] = await Promise.all([
+    builtFile("frame/index.html"),
+    builtFile("runtime/runtime.v1.js"),
+    themeTokens(),
+  ]);
+  return { frame, runtime, tokens };
 };
+
+type Sources = Awaited<ReturnType<typeof readFromDisk>>;
+
+const themeCss = (tokens: string) =>
+  `${pageStyleLayerOrder}\n@layer ${pageStyleLayers.theme} {\n${tokens}}\n`;
 
 /** Pages name the build, so a page and its subresources always match. */
 const asset = async (path: string, text: string, contentType: string) => {
@@ -58,12 +67,9 @@ const asset = async (path: string, text: string, contentType: string) => {
   };
 };
 
-const load = async () => {
-  const [frame, runtime, theme] = await Promise.all([
-    builtFile("frame/index.html"),
-    builtFile("runtime/runtime.v1.js"),
-    themeCss(),
-  ]);
+const load = async (readSources: () => Promise<Sources>) => {
+  const { frame, runtime, tokens } = await readSources();
+  const theme = themeCss(tokens);
   const [frameScriptHashes, runtimeAsset, themeAsset] = await Promise.all([
     inlineScriptHashes(frame),
     asset(contentEndpoints.runtime, runtime, "text/javascript; charset=utf-8"),
@@ -78,11 +84,17 @@ const load = async () => {
 
 type BrowserAssets = Awaited<ReturnType<typeof load>>;
 
-export const createBrowserAssets = ({ reload }: { reload: boolean }) => {
+export const createBrowserAssets = ({
+  reload,
+  readSources = readFromDisk,
+}: {
+  reload: boolean;
+  readSources?: () => Promise<Sources>;
+}) => {
   let loaded: Promise<BrowserAssets> | undefined;
   return async () => {
-    if (reload) return load();
-    loaded ??= load();
+    if (reload) return load(readSources);
+    loaded ??= load(readSources);
     return loaded;
   };
 };

@@ -27,16 +27,17 @@ import { parseSetCookie } from "set-cookie-parser";
 import { afterAll, expect, inject, vi } from "vitest";
 import { z } from "zod";
 
+import { createMode } from "../src/app-dependencies.ts";
 import { createApp } from "../src/app.ts";
 import { parseConfig } from "../src/config.ts";
 import type { PageRenderer } from "../src/http/pages.ts";
-import { createMode } from "../src/node-app.ts";
-import { connectProviders } from "../src/oauth/providers.ts";
+import { createIdentityProviders } from "../src/oauth/providers.ts";
+import { undiciTransport } from "../src/oauth/undici-transport.ts";
 import { discoverUpstream, type UpstreamIdentityProvider } from "../src/oauth/upstream.ts";
 import { sha256DigestCodec } from "../src/routes/drafts.ts";
 import type { startDraftOutputSchema } from "../src/shared/diorama-tools.ts";
 import { createInProcessScheduler } from "../src/webhooks/in-process-scheduler.ts";
-import { createWebhookPorts } from "../src/webhooks/ports.ts";
+import { createWebhookPorts, senderOver } from "../src/webhooks/ports.ts";
 
 const envOfEachMode = {
   NODE_ENV: "test",
@@ -266,13 +267,18 @@ export const startServer = async (
     ...stores,
     files: fileStore,
     deliveryScheduler: deliveries.scheduler,
-    webhooks: createWebhookPorts(appConfig, sendWebhook),
+    webhooks: createWebhookPorts(
+      appConfig,
+      () => sendWebhook ?? senderOver(undiciTransport(undefined)),
+    ),
   });
   startedDeliveries.use(deliveries.start(services.webhookDeliveries));
   const mode = await createMode(
     appConfig.mode,
     stores.orgs,
-    upstream ? [upstream] : await connectProviders(appConfig.publicUrl, appConfig.mode.providers),
+    upstream
+      ? [{ ...upstream, issues: () => "unknown", connect: async () => upstream }]
+      : createIdentityProviders(appConfig.publicUrl, appConfig.mode.providers),
   );
   const app = createApp({
     config: appConfig,

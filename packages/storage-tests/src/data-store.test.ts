@@ -26,7 +26,7 @@ import {
   type Query,
   type WriteBatch,
 } from "@diorama-server/protocol/data";
-import { expect, it, vi } from "vitest";
+import { expect, inject, it, vi } from "vitest";
 
 import { useFreshStorage } from "./test-storage.ts";
 
@@ -485,7 +485,8 @@ it("concurrent writes to a personal org's dioramas can't all fit in the same spa
   ]);
 });
 
-it("goes with its diorama", async () => {
+/** Durable Objects delete page data on a purge, not with the diorama's row: see `races.test.ts`. */
+it.skipIf(inject("storage") === "durable-object")("goes with its diorama", async () => {
   const { dioramaId, add } = await setup();
   await add("tasks/a");
   await storage().rows.delete("dioramas", { id: dioramaId });

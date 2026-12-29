@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "stack:up": "node src/stack.ts up",
+    "stack:workers": "node src/workers.ts",
     "stack:down": "node src/stack.ts down",
     "test": "playwright test",
     "seed": "node src/seed.ts"
@@ -14,6 +15,7 @@
     "@diorama-server/protocol": "workspace:*",
     "@diorama-server/sample-pages": "workspace:*",
     "@diorama-server/server": "workspace:*",
+    "@diorama-server/workers": "workspace:*",
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/core": "2.6.0",
     "@modelcontextprotocol/ext-apps": "2.2.0",

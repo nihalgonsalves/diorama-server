@@ -2,18 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
 import type { Refusal, TestRows, TestStorage, TestTable } from "@diorama-server/core/testing";
 import { and, eq, getColumns } from "drizzle-orm";
-import { readMigrationFiles } from "drizzle-orm/migrator";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll } from "vitest";
 
 import { authorizeContent } from "./content-authorizer.ts";
-import { createD1Client } from "./d1.ts";
-import { createDatabase, type Database, type Queries } from "./database.ts";
-import { migrateFileToLatest, migrationsFolder } from "./migrate.ts";
+import type { Database, Queries } from "./database.ts";
+import { migrateFileToLatest } from "./migrate.ts";
 import * as schema from "./schema.ts";
 import { openSqliteFile } from "./sqlite-file.ts";
 import { createSqliteStores } from "./stores.ts";
@@ -67,7 +63,7 @@ const refusalIn = (error: unknown): Refusal | undefined => {
 
 type OpenDatabase = { db: Database; queries?: Queries };
 
-const createTestStorage = (app: OpenDatabase, contentServer: OpenDatabase): TestStorage => {
+export const createTestStorage = (app: OpenDatabase, contentServer: OpenDatabase): TestStorage => {
   const { changes, content, data } = createSqliteStores(contentServer.db, contentServer);
   return {
     ...createSqliteStores(app.db, app),
@@ -82,18 +78,20 @@ const createTestStorage = (app: OpenDatabase, contentServer: OpenDatabase): Test
   };
 };
 
-const useStorage = (start: (closing: AsyncDisposableStack) => Promise<TestStorage>) => {
-  let storage: TestStorage | undefined;
+export const useStarted = <T extends object>(
+  start: (closing: AsyncDisposableStack) => Promise<T>,
+) => {
+  let started: T | undefined;
   const closing = new AsyncDisposableStack();
 
   beforeAll(async () => {
-    storage = await start(closing);
+    started = await start(closing);
   });
   afterAll(async () => closing.disposeAsync());
 
   return () => {
-    if (!storage) throw new Error("The test storage is only available inside tests");
-    return storage;
+    if (!started) throw new Error("The test storage is only available inside tests");
+    return started;
   };
 };
 
@@ -106,38 +104,11 @@ export const createMigratedFile = async (closing: AsyncDisposableStack) => {
 };
 
 export const useSqliteFileStorage = () =>
-  useStorage(async (closing) => {
+  useStarted(async (closing) => {
     const file = await createMigratedFile(closing);
     const app = openSqliteFile(file);
     closing.defer(app.close);
     const content = openSqliteFile(file, { authorizer: authorizeContent });
     closing.defer(content.close);
     return createTestStorage(app, content);
-  });
-
-const worker = {
-  name: "storage",
-  compatibilityDate: "2026-12-01",
-  env: { DB: { type: "d1", id: "diorama" } },
-  manifest: {
-    mainModule: "index.js",
-    modules: { "index.js": { type: "esm", contents: "export default {}" } },
-  },
-} as const;
-
-export const useD1Storage = () =>
-  useStorage(async (closing) => {
-    const miniflare = new Miniflare({ workers: [{ config: worker }] });
-    closing.defer(async () => miniflare.dispose());
-    const d1 = await miniflare.getD1Database("DB");
-    const migrations = readMigrationFiles({ migrationsFolder });
-    await d1.batch(migrations.flatMap(({ sql }) => sql.map((statement) => d1.prepare(statement))));
-    const client = createD1Client(d1);
-    // Miniflare refuses connections if there are too many at once.
-    const requests = createConcurrencyQueue(20);
-    const db = createDatabase({
-      read: async (statement) => requests.run("d1", async () => client.read(statement)),
-      batch: async (statements) => requests.run("d1", async () => client.batch(statements)),
-    });
-    return createTestStorage({ db }, { db });
   });

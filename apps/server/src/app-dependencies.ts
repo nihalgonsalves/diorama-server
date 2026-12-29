@@ -1,0 +1,94 @@
+import type { FileStore } from "@diorama-server/core/content/file-store";
+import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
+import type { DeliveryScheduler } from "@diorama-server/core/events/delivery-scheduler";
+import type { OrgStore } from "@diorama-server/core/orgs/org-store";
+import { createServices } from "@diorama-server/core/services";
+import type { Stores } from "@diorama-server/core/stores";
+import { runJobAndLogFailure } from "@diorama-server/telemetry/spans";
+
+import type { Config, ModeConfig } from "./config.ts";
+import { createHostedMode } from "./modes/hosted/hosted-mode.ts";
+import type { Mode } from "./modes/mode.ts";
+import { createSingleMode } from "./modes/single/single-mode.ts";
+import { createIdentityProviders, type IdentityProviders } from "./oauth/providers.ts";
+import { createSafeJsonFetcher, type OutboundTransport } from "./oauth/safe-fetch.ts";
+import { createWebhookPorts, senderOver } from "./webhooks/ports.ts";
+
+const admissionIn = async (config: ModeConfig, orgs: OrgStore) => {
+  switch (config.kind) {
+    case "single":
+      return createSingleMode(config, orgs);
+    case "hosted":
+      return createHostedMode(orgs);
+    default:
+      return config satisfies never;
+  }
+};
+
+export const createMode = async (
+  config: ModeConfig,
+  orgs: OrgStore,
+  providers: IdentityProviders,
+): Promise<Mode> => ({ ...(await admissionIn(config, orgs)), providers });
+
+export const createAppDependencies = async ({
+  config,
+  stores,
+  files,
+  deliveryScheduler,
+  transport,
+}: {
+  config: Config & { mode: ModeConfig };
+  stores: Stores;
+  files: FileStore;
+  deliveryScheduler: DeliveryScheduler;
+  transport: OutboundTransport;
+}) => {
+  const services = createServices({
+    ...stores,
+    files,
+    deliveryScheduler,
+    webhooks: createWebhookPorts(config, () => senderOver(transport)),
+  });
+
+  const deleteExpired = async () => {
+    const deletions = await Promise.allSettled([
+      stores.oauth.deleteExpired(),
+      stores.sessions.deleteExpired(),
+      stores.content.deleteExpired(),
+      stores.drafts.deleteExpired(),
+      stores.eventSubscriptions.deleteExpired(),
+      deleteAbandonedFiles({ dioramas: stores.dioramas, files }).then((errors) => {
+        if (errors.length > 0) throw new AggregateError(errors, "Deleting files failed");
+      }),
+    ]);
+    const errors = deletions.flatMap((deletion): unknown[] =>
+      deletion.status === "rejected" ? [deletion.reason] : [],
+    );
+    if (errors.length > 0) throw new AggregateError(errors, "Some deletions failed");
+  };
+
+  return {
+    config,
+    mode: await createMode(
+      config.mode,
+      stores.orgs,
+      createIdentityProviders(config.publicUrl, config.mode.providers),
+    ),
+    orgs: stores.orgs,
+    store: stores.oauth,
+    members: stores.members,
+    providerCheckStore: stores.providerChecks,
+    sessions: stores.sessions,
+    ...services,
+    fetchClientMetadata: createSafeJsonFetcher({
+      transport,
+      maxBytes: 5 * 1024,
+      timeoutMs: 5_000,
+      maxInFlight: 20,
+      maxInFlightPerHost: 10,
+      maxInFlightPerSentFor: 2,
+    }),
+    deleteExpired: async () => runJobAndLogFailure("delete expired entries", deleteExpired),
+  };
+};

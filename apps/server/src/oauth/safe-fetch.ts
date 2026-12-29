@@ -1,20 +1,37 @@
 import { isIP } from "node:net";
 
 import { createConcurrencyLimiter } from "@diorama-server/core/concurrency";
-import { Agent, type Dispatcher, ProxyAgent } from "undici";
+import { jsonCodec } from "@diorama-server/core/json-codec";
+import { z } from "zod";
 
-const isJsonMediaType = (contentType: string | string[] | undefined) =>
-  typeof contentType === "string" &&
-  /^application\/([\w.-]+\+)?json$/i.test(contentType.split(";")[0]?.trim() ?? "");
+const isJsonMediaType = (contentType: string | undefined) =>
+  /^application\/([\w.-]+\+)?json$/i.test(contentType?.split(";")[0]?.trim() ?? "");
+
+export type TransportRequest = {
+  url: URL;
+  method: "GET" | "POST";
+  headers: Record<string, string>;
+  body?: Uint8Array<ArrayBuffer>;
+};
+
+export type TransportResponse = {
+  status: number;
+  contentType: string | undefined;
+  text: () => Promise<string>;
+  discard: () => Promise<void>;
+};
+
+/** Never follows redirects. Which addresses it can reach is up to the platform or a proxy. */
+export type OutboundTransport = (limits: {
+  maxBytes: number;
+  timeoutMs: number;
+}) => (request: TransportRequest) => Promise<TransportResponse>;
 
 export type JsonFetcher = (url: URL, options: { sentFor: string }) => Promise<unknown>;
 
 export class FetchCapacityError extends Error {}
 
-type SafeRequest = {
-  method: "GET" | "POST";
-  headers: Record<string, string>;
-  body?: Uint8Array;
+type SafeRequest = Omit<TransportRequest, "url"> & {
   /** Who the request is for, so that one requester's slow hosts can't use up the capacity. */
   sentFor?: string | undefined;
 };
@@ -24,11 +41,9 @@ type SafeRequest = {
  * time and size, and capped in fetches in flight overall, per host and per requester. Over a cap
  * it fails fast with `FetchCapacityError` rather than queueing, so slow hosts can't tie up the
  * server.
- * Which addresses it may reach is up to `egressProxy` (for example Smokescreen); without one, it
- * connects directly, so only use that where the platform has no private network.
  */
 type SafeRequesterOptions = {
-  egressProxy: URL | undefined;
+  transport: OutboundTransport;
   maxBytes: number;
   timeoutMs: number;
   maxInFlight: number;
@@ -37,23 +52,14 @@ type SafeRequesterOptions = {
 };
 
 export const createSafeRequester = ({
-  egressProxy,
+  transport,
   maxBytes,
   timeoutMs,
   maxInFlight,
   maxInFlightPerHost,
   maxInFlightPerSentFor = Infinity,
 }: SafeRequesterOptions) => {
-  const limits = {
-    connect: { timeout: timeoutMs },
-    headersTimeout: timeoutMs,
-    bodyTimeout: timeoutMs,
-    maxResponseSize: maxBytes,
-  };
-  const dispatcher = egressProxy
-    ? new ProxyAgent({ ...limits, uri: egressProxy.href })
-    : new Agent(limits);
-
+  const send = transport({ maxBytes, timeoutMs });
   const inFlight = createConcurrencyLimiter(maxInFlight);
   const inFlightPerHost = createConcurrencyLimiter(maxInFlightPerHost);
   const inFlightPerSentFor = createConcurrencyLimiter(maxInFlightPerSentFor);
@@ -61,7 +67,7 @@ export const createSafeRequester = ({
   return async <Result>(
     url: URL,
     { sentFor, ...request }: SafeRequest,
-    read: (response: Dispatcher.ResponseData) => Promise<Result>,
+    read: (response: TransportResponse) => Promise<Result>,
   ): Promise<Result> => {
     if (
       url.protocol !== "https:" ||
@@ -82,13 +88,7 @@ export const createSafeRequester = ({
     if ([overall, forHost, forRequester].some((slot) => slot?.outcome === "at-capacity")) {
       throw new FetchCapacityError(`Too many fetches in flight; not fetching ${url.href}`);
     }
-    const response = await dispatcher.request({
-      origin: url.origin,
-      path: `${url.pathname}${url.search}`,
-      ...request,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    return await read(response);
+    return await read(await send({ url, ...request }));
   };
 };
 
@@ -100,12 +100,12 @@ export const createSafeJsonFetcher = (options: SafeRequesterOptions): JsonFetche
     request(
       url,
       { method: "GET", headers: { accept: "application/json" }, sentFor },
-      async ({ statusCode, headers, body }) => {
-        if (statusCode !== 200 || !isJsonMediaType(headers["content-type"])) {
-          await body.dump();
-          throw new Error(`Fetching ${url.href} returned ${statusCode}, not a JSON document`);
+      async ({ status, contentType, text, discard }) => {
+        if (status !== 200 || !isJsonMediaType(contentType)) {
+          await discard();
+          throw new Error(`Fetching ${url.href} returned ${status}, not a JSON document`);
         }
-        return body.json();
+        return jsonCodec(z.unknown()).decode(await text());
       },
     );
 };

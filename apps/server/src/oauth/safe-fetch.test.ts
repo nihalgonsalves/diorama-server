@@ -1,10 +1,11 @@
 import { describe, expect, inject, it } from "vitest";
 
 import { createSafeJsonFetcher, FetchCapacityError } from "./safe-fetch.ts";
+import { undiciTransport } from "./undici-transport.ts";
 
 describe("fetching untrusted URLs through the egress proxy", () => {
   const fetchJson = createSafeJsonFetcher({
-    egressProxy: new URL(inject("egressProxy")),
+    transport: undiciTransport(new URL(inject("egressProxy"))),
     maxBytes: 1024,
     timeoutMs: 5000,
     maxInFlight: 10,

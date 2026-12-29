@@ -1,6 +1,6 @@
 import { withoutLiterals } from "@diorama-server/core/sql-text";
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { DatabaseError } from "pg";
+import { DatabaseError } from "pg-protocol";
 
 const framesOf = ({ message, stack = "" }: Error) => {
   const messageStart = stack.indexOf(message);

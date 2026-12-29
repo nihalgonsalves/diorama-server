@@ -15,6 +15,7 @@
     "typecheck": "pnpm codegen && tsc --build",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "pnpm --filter @diorama-server/e2e test",
+    "test:e2e:workers": "pnpm --filter @diorama-server/workers build && E2E_STORAGE=workers pnpm test:e2e --project=chromium --project=hosted",
     "test:e2e:sqlite": "E2E_STORAGE=sqlite pnpm test:e2e --project=chromium --project=hosted",
     "lint": "pnpm run \"/^lint:.*$/\"",
     "format": "oxfmt",

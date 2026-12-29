@@ -17,6 +17,12 @@ export type GitHubProviderSettings = {
 
 export const githubIssuer = "https://github.com/login/oauth";
 
+const githubIdentity = {
+  id: "github",
+  name: "GitHub",
+  callbackPath: "/auth/callback/github",
+};
+
 const apiVersion = "2026-03-10";
 
 const userSchema = z.object({ id: z.int().positive(), login: z.string().min(1) });
@@ -33,8 +39,7 @@ export const createGitHubProvider = (
   publicUrl: URL,
   { webUrl, apiUrl, clientId, clientSecret }: GitHubProviderSettings,
 ): UpstreamIdentityProvider => {
-  const callbackPath = "/auth/callback/github";
-  const redirectUri = new URL(callbackPath, publicUrl).href;
+  const redirectUri = new URL(githubIdentity.callbackPath, publicUrl).href;
   const oauth = new oidc.Configuration(
     {
       issuer: githubIssuer,
@@ -96,9 +101,7 @@ export const createGitHubProvider = (
   };
 
   return {
-    id: "github",
-    name: "GitHub",
-    callbackPath,
+    ...githubIdentity,
     isIssuerOf: ({ issuer }) => issuer === githubIssuer,
 
     startLogin: async (state, options) => {

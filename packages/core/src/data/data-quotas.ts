@@ -10,3 +10,5 @@ export type DataUsage = { documents: number; bytes: number };
 export const exceedsQuota = (before: DataUsage, after: DataUsage) =>
   (after.documents > dataQuotas.maxDocuments && after.documents > before.documents) ||
   (after.bytes > dataQuotas.maxBytes && after.bytes > before.bytes);
+
+export const queryLimits = { perPerson: 2, maxBytes: 4 * 1024 * 1024 };

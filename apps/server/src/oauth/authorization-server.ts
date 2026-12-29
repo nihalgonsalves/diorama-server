@@ -53,18 +53,18 @@ const formActionSource = (redirectUri: string) => {
   return url.protocol === "http:" || url.protocol === "https:" ? url.origin : url.protocol;
 };
 
-const browserAfter = (
+const browserAfter = async (
   start: { type: "started" } | { type: "already-live"; principal: OrgMember },
   { principal }: SignedInMember,
   providerNameOf: UpstreamLogin["providerNameOf"],
-): ConsentBrowser => {
+): Promise<ConsentBrowser> => {
   if (start.type === "started") return { type: "just-signed-in" };
   return start.principal.id === principal.id
     ? { type: "already-signed-in" }
     : {
         type: "signed-in-as-another",
         principal: start.principal,
-        provider: providerNameOf(start.principal),
+        provider: await providerNameOf(start.principal),
       };
 };
 
@@ -298,6 +298,8 @@ export const createAuthorizationServer = ({
         return beginning.response;
       case "request-too-long":
         return redirectWithError(c, request, OAuthErrorCode.InvalidRequest);
+      case "provider-unavailable":
+        return redirectWithError(c, request, OAuthErrorCode.TemporarilyUnavailable);
       case "choice-needed":
         return pages.renderSignIn(c, {
           choices: beginning.choices,
@@ -337,7 +339,7 @@ export const createAuthorizationServer = ({
             client: await clientNames(request.clientId),
             returnsTo: { origin: redirectUrl.origin, isThisComputer: isLoopbackHttp(redirectUrl) },
             principal: member.principal,
-            provider: upstreamLogin.providerNameOf(member.principal),
+            provider: await upstreamLogin.providerNameOf(member.principal),
             account,
             browser,
           },
@@ -428,7 +430,7 @@ export const createAuthorizationServer = ({
       request,
       result,
       start.idHash,
-      browserAfter(start, result, upstreamLogin.providerNameOf),
+      await browserAfter(start, result, upstreamLogin.providerNameOf),
       result.account,
     );
     switch (asking.type) {

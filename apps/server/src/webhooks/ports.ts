@@ -4,15 +4,15 @@ import { z } from "zod";
 
 import { createSealer } from "../auth/sealer.ts";
 import type { Config } from "../config.ts";
-import { createSafeRequester } from "../oauth/safe-fetch.ts";
+import { createSafeRequester, type OutboundTransport } from "../oauth/safe-fetch.ts";
 import { webhookBodies } from "../shared/comment-events.ts";
 
 import { createWebhookSender } from "./sender.ts";
 
-const createSender = (egressProxy: URL | undefined) =>
+export const senderOver = (transport: OutboundTransport) =>
   createWebhookSender(
     createSafeRequester({
-      egressProxy,
+      transport,
       maxBytes: 5 * 1024,
       timeoutMs: 10_000,
       maxInFlight: 20,
@@ -22,8 +22,8 @@ const createSender = (egressProxy: URL | undefined) =>
   );
 
 export const createWebhookPorts = (
-  config: Pick<Config, "egressProxy" | "publicUrl" | "serverSecrets">,
-  sender?: WebhookSender,
+  config: Pick<Config, "publicUrl" | "serverSecrets">,
+  createSender: () => WebhookSender,
 ): WebhookPorts => {
   const sealer = createSealer(
     config.serverSecrets,
@@ -31,8 +31,8 @@ export const createWebhookPorts = (
     z.object({ secret: z.string() }),
   );
   return {
-    send: sender ?? createSender(config.egressProxy),
-    sendVerification: sender ?? createSender(config.egressProxy),
+    send: createSender(),
+    sendVerification: createSender(),
     secrets: {
       seal: async (subscriptionId, secret) => sealer.seal(subscriptionId, { secret }),
       open: async (subscriptionId, sealed) => {

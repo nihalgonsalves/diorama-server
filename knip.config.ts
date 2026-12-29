@@ -16,6 +16,8 @@ export const config: KnipConfig = {
         "src/pages.gen.ts",
         "src/browser/view/main.tsx",
         "waku.config.ts",
+        // Only the `#platform-adapter` alias in waku.config.ts names it.
+        "src/rsc/workers-adapter.ts",
         // Read by the view's build.
         "panda.view.config.ts",
       ],
@@ -24,6 +26,14 @@ export const config: KnipConfig = {
     },
     "apps/content": {
       entry: ["browser/frame/main.ts", "browser/runtime/index.ts"],
+    },
+    // workerd reads its entry exports.
+    "packages/storage-cloudflare": {
+      includeEntryExports: false,
+    },
+    "apps/workers": {
+      entry: ["*.config.ts"],
+      includeEntryExports: false,
     },
     // The pages are published as they are, not imported.
     "packages/sample-pages": {

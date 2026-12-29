@@ -16,6 +16,7 @@ export default defineConfig({
             "e2e/**",
             ".claude/**",
             "packages/storage-sqlite/**",
+            "packages/storage-cloudflare/**",
           ],
           setupFiles,
           provide: { storage: "postgres" },
@@ -34,14 +35,13 @@ export default defineConfig({
       },
       {
         test: {
-          name: "d1",
-          include: ["packages/storage-tests/**/*.test.ts"],
+          name: "durable-object",
+          include: ["packages/{storage-tests,storage-cloudflare}/src/**/*.test.ts"],
           setupFiles,
-          provide: { storage: "d1" },
-          // After the others: each file starts a server of its own.
+          provide: { storage: "durable-object" },
           sequence: { groupOrder: 1 },
           hookTimeout: 60_000,
-          testTimeout: 20_000,
+          testTimeout: 60_000,
         },
       },
     ],

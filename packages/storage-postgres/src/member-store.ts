@@ -64,12 +64,7 @@ const createUserWithAccount = async (
 };
 
 const createPersonalOrg = async (tx: Transaction) => {
-  const [org] = await tx
-    .insert(orgs)
-    .values({
-      ...newPersonalOrg(),
-    })
-    .returning({ id: orgs.id });
+  const [org] = await tx.insert(orgs).values(newPersonalOrg()).returning({ id: orgs.id });
   if (!org) throw new Error("Creating a personal org returned no row");
   return org.id;
 };

@@ -134,17 +134,14 @@ export const discoverUpstream = async (
   }: OidcProviderSettings,
 ): Promise<UpstreamIdentityProvider> => {
   const redirectUri = new URL(callbackPath, publicUrl).href;
-  const oidcConfig = await oidc.discovery(
-    issuer,
-    clientId,
-    clientSecret,
-    undefined,
-    allowInsecureHttp
-      ? // oxlint-disable-next-line typescript/no-deprecated -- deprecated only as a warning; needed for a plain-HTTP dev issuer
-        { execute: [oidc.allowInsecureRequests] }
-      : undefined,
-  );
-  oidcConfig.timeout = upstreamRequestTimeout.total("seconds");
+  const oidcConfig = await oidc.discovery(issuer, clientId, clientSecret, undefined, {
+    // The timeout also applies to requests after the discovery.
+    timeout: upstreamRequestTimeout.total("seconds"),
+    ...(allowInsecureHttp && {
+      // oxlint-disable-next-line typescript/no-deprecated -- deprecated only as a warning; needed for a plain-HTTP dev issuer
+      execute: [oidc.allowInsecureRequests],
+    }),
+  });
   const offlineAccess =
     wantedOfflineAccess === "never"
       ? ({ type: "unsupported" } as const)

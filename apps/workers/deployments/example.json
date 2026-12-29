@@ -1,0 +1,22 @@
+{
+  "namePrefix": "diorama",
+  "appUrl": "https://diorama.example",
+  "contentUrl": "https://diorama-pages.example",
+  "contentZone": "diorama-pages.example",
+  "databaseId": "00000000-0000-0000-0000-000000000000",
+  "objectLocation": "weur",
+  "files": {
+    "bucket": "diorama"
+  },
+  "pageSources": "{}",
+  "oauthRequestsPerMinute": 300,
+  "oauthRateLimitNamespace": "1001",
+  "appSettings": {
+    "ORG_MODE": "single",
+    "ORG_NAME": "Example",
+    "ORG_SLUG": "example",
+    "ORG_EMAIL_DOMAINS": "diorama.example",
+    "OIDC_ISSUER": "https://sign-in.example",
+    "OIDC_CLIENT_ID": "diorama"
+  }
+}

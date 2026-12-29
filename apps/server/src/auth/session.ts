@@ -24,7 +24,11 @@ import { browserLabel } from "./browser-label.ts";
 import { cookiePolicy } from "./cookies.ts";
 import type { SignInContinuation } from "./pending-login.ts";
 import type { ProviderChecks } from "./provider-checks.ts";
-import type { UpstreamLogin, UpstreamSignInResult } from "./upstream-login.ts";
+import {
+  providerUnavailable,
+  type UpstreamLogin,
+  type UpstreamSignInResult,
+} from "./upstream-login.ts";
 
 /** Only sign-in sets the cookie, but each use can extend the session. */
 const longestCookieLifetime = Temporal.Duration.from({ hours: 400 * 24 });
@@ -75,7 +79,8 @@ export const createBrowserSessions = ({
     const checkFrom = session.providerConfirmedAt.add(providerCheckInterval);
     const isCheckDue =
       session.canAskProvider && Temporal.Instant.compare(Temporal.Now.instant(), checkFrom) >= 0;
-    if (!isCheckDue && providerChecks.isFromConfiguredProvider(session.principal)) return session;
+    if (!isCheckDue && (await providerChecks.isFromConfiguredProvider(session.principal)))
+      return session;
 
     const standing = await providerChecks.check(session.principal, {
       confirmedWithin: providerCheckInterval,
@@ -223,6 +228,8 @@ export const createBrowserSessions = ({
           return beginning.response;
         case "request-too-long":
           return c.text("Invalid return_to.", 400);
+        case "provider-unavailable":
+          return providerUnavailable(c);
         case "choice-needed":
           return pages.renderSignIn(c, { choices: beginning.choices });
         default:

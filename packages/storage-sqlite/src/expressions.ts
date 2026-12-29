@@ -29,7 +29,7 @@ export const valueFor = <Column extends SQLiteColumn>(
   value: GetColumnData<Column>,
 ) => sql<GetColumnData<Column>>`${sql.param(value, column)}`.as(column.name);
 
-export const sumOrZero = (column: SQLiteColumn, filter?: SQL) =>
+export const sumOrZero = (column: SQLiteColumn | SQL, filter?: SQL) =>
   sql`coalesce(sum(${column})${filter ? sql` filter (where ${filter})` : sql``}, 0)`.mapWith(
     Number,
   );

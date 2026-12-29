@@ -70,10 +70,7 @@ const withFewIssues = (error: unknown) =>
     : error;
 
 export const createClientMetadataResolver = (fetchJson: JsonFetcher): ClientMetadataResolver => {
-  type CacheEntry = {
-    client: Promise<MetadataDocumentClient | undefined | typeof overCapacity>;
-    expiresAt: Temporal.Instant;
-  };
+  type CacheEntry = { client: MetadataDocumentClient | undefined; expiresAt: Temporal.Instant };
   const cache = new Map<string, CacheEntry>();
 
   const fetchClient = async (clientId: string, sentFor: string) => {
@@ -96,34 +93,33 @@ export const createClientMetadataResolver = (fetchJson: JsonFetcher): ClientMeta
     }
   };
 
-  const clientFrom = async (entry: CacheEntry) => {
-    const result = await entry.client;
-    return result === overCapacity ? undefined : result;
+  const unexpired = (clientId: string) => {
+    const entry = cache.get(clientId);
+    return entry && Temporal.Instant.compare(entry.expiresAt, Temporal.Now.instant()) > 0
+      ? entry
+      : undefined;
   };
 
   return async (clientId, { sentFor }) => {
     if (!clientIdUrlSchema.safeParse(clientId).success) return undefined;
-    const now = Temporal.Now.instant();
-    const cached = cache.get(clientId);
-    if (cached && Temporal.Instant.compare(cached.expiresAt, now) > 0) return clientFrom(cached);
+    const cached = unexpired(clientId);
+    if (cached) return cached.client;
 
-    const entry: CacheEntry = {
-      client: fetchClient(clientId, sentFor),
-      expiresAt: now.add(successTtl),
-    };
+    // Lookups don't share a fetch: on Workers, a request can't wait for another request's I/O.
+    const client = await fetchClient(clientId, sentFor);
+    if (client === overCapacity || client === undefined) {
+      const foundMeanwhile = unexpired(clientId)?.client;
+      if (foundMeanwhile || client === overCapacity) return foundMeanwhile;
+    }
     cache.delete(clientId);
-    cache.set(clientId, entry);
+    cache.set(clientId, {
+      client,
+      expiresAt: Temporal.Now.instant().add(client ? successTtl : failureTtl),
+    });
     if (cache.size > maxCachedClients) {
       const [oldest] = cache.keys();
       if (oldest !== undefined) cache.delete(oldest);
     }
-
-    const result = await entry.client;
-    if (result === overCapacity) {
-      if (cache.get(clientId) === entry) cache.delete(clientId);
-      return undefined;
-    }
-    if (!result) entry.expiresAt = now.add(failureTtl);
-    return result;
+    return client;
   };
 };

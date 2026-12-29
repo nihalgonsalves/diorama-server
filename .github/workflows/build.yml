@@ -76,6 +76,9 @@ jobs:
           - { storage: sqlite, project: chromium, shard: 1/2 }
           - { storage: sqlite, project: chromium, shard: 2/2 }
           - { storage: sqlite, project: hosted, shard: 1/1 }
+          - { storage: workers, project: chromium, shard: 1/2 }
+          - { storage: workers, project: chromium, shard: 2/2 }
+          - { storage: workers, project: hosted, shard: 1/1 }
     env:
       E2E_STORAGE: ${{ matrix.storage }}
       PROJECT: ${{ matrix.project }}
@@ -92,8 +95,11 @@ jobs:
         run: |
           browser=${PROJECT/hosted/chromium}
           pnpm --filter @diorama-server/e2e exec playwright install --with-deps "$browser"
+      - if: matrix.storage == 'workers'
+        run: pnpm --filter @diorama-server/workers build
       - run: pnpm test:e2e --project="$PROJECT" --shard="$SHARD"
       - name: Check that the servers exit cleanly when they are stopped
+        if: matrix.storage != 'workers'
         run: |
           mapfile -t containers < <(for service in server content; do
             docker ps --quiet --filter "label=com.docker.compose.service=$service"

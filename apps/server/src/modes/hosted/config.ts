@@ -1,5 +1,4 @@
-import { jsonCodec } from "@diorama-server/core/json-codec";
-import { httpUrlSchema } from "@diorama-server/core/urls";
+import { hostedProviders } from "@diorama-server/core/config/hosted-providers";
 import { z } from "zod";
 
 import { googleIssuer } from "../../oauth/id-token.ts";
@@ -12,18 +11,7 @@ const singleModeOnly = z
   })
   .optional();
 
-const providerShape = {
-  clientId: z.string().min(1),
-  clientSecret: z.string().min(1),
-  replacementUrl: httpUrlSchema().optional(),
-};
-
-const providerSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("google"), ...providerShape }),
-  z.strictObject({ type: z.literal("github"), ...providerShape }),
-]);
-
-const settingsFrom = (provider: z.output<typeof providerSchema>): ProviderSettings => {
+const settingsFrom = (provider: z.output<typeof hostedProviders>[number]): ProviderSettings => {
   const { clientId, clientSecret, replacementUrl } = provider;
   switch (provider.type) {
     case "google": {
@@ -58,19 +46,7 @@ export const hostedModeEnvSchema = z
   .object({
     ORG_MODE: z.literal("hosted"),
     NODE_ENV: z.string().optional(),
-    HOSTED_PROVIDER_CONFIG: jsonCodec(
-      z
-        .array(providerSchema)
-        .min(1)
-        .refine(
-          (providers) => new Set(providers.map(({ type }) => type)).size === providers.length,
-          {
-            error: "List each provider type at most once",
-          },
-        ),
-      // A JSON parse error can quote the client secrets.
-      { parserMessage: "hidden" },
-    ),
+    HOSTED_PROVIDER_CONFIG: hostedProviders,
     ORG_EMAIL_DOMAINS: singleModeOnly,
     ORG_GROUP: singleModeOnly,
     ORG_TRUST_ALL_USERS: singleModeOnly,

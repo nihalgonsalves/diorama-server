@@ -9,7 +9,13 @@ import { type TypeId, uuidFromTypeId } from "@diorama-server/core/type-ids";
 import { build } from "vite";
 import { z } from "zod";
 
-import { composeEnvironment, projects, type StackName, stackNames } from "./stack-checkout.ts";
+import {
+  composeEnvironment,
+  localDatabaseId,
+  projects,
+  type StackName,
+  stackNames,
+} from "./stack-checkout.ts";
 
 const stackOf = (name: StackName, callbackPath: string) => {
   const { ports } = projects[name];
@@ -110,8 +116,8 @@ const dexConfig = async (stack: (typeof stacks)[StackName]) =>
     await readFile(new URL("../../dev/dex/config.yaml", import.meta.url), "utf8"),
   )}${emailFinderLogins}`;
 
-const storage = z
-  .enum(["postgres", "sqlite"])
+export const storage = z
+  .enum(["postgres", "sqlite", "workers"])
   .default("postgres")
   .parse(process.env["E2E_STORAGE"]);
 
@@ -119,6 +125,7 @@ const composeFiles = (stack: StackName, usedStorage = storage) => [
   "single/compose.yaml",
   ...(stack === "hosted" ? ["hosted/compose.yaml"] : []),
   ...(usedStorage === "sqlite" ? ["single/compose.sqlite.yaml"] : []),
+  ...(usedStorage === "workers" ? ["single/compose.workers.yaml"] : []),
 ];
 
 const composeArgs = (files: string[], args: string[]) => [
@@ -155,8 +162,31 @@ const sqliteScript = `
   console.log(rows.map((row) => Object.values(row).join("|")).join("\\n"));
 `;
 
+const d1ResponseSchema = z.object({
+  result: z.tuple([z.object({ results: z.object({ rows: z.array(z.array(z.unknown())) }) })]),
+});
+
+const runSqlOnD1 = async (text: string, variables: Record<string, string>) => {
+  const params: string[] = [];
+  const sql = text.replaceAll(/:'(\w+)'/g, (_, name: string) => {
+    params.push(variables[name] ?? "");
+    return "?";
+  });
+  const origin = `http://localhost:${composeEnvironment("single").E2E_WORKERS_PORT}`;
+  const path = `/cdn-cgi/local/explorer/api/d1/database/${localDatabaseId}/raw`;
+  const response = await fetch(new URL(path, origin), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sql, params }),
+  });
+  if (!response.ok) throw new Error(`SQL failed: ${await response.text()}`);
+  const [{ results }] = d1ResponseSchema.parse(await response.json()).result;
+  return results.rows.map((row) => row.join("|")).join("\n");
+};
+
 /** One statement, with each variable as `:'name'`. */
 export const runSql = async (sql: string, variables: Record<string, string>) => {
+  if (storage === "workers") return runSqlOnD1(sql, variables);
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   const command =
     storage === "postgres"
@@ -208,7 +238,7 @@ const addPeopleWithUnsureEmails = async () => {
      ON CONFLICT DO NOTHING;`,
     emails,
   );
-  if (storage === "sqlite") {
+  if (storage !== "postgres") {
     await runSql("UPDATE users SET folded_email = lower(email) WHERE folded_email IS NULL;", {});
   }
   await runSql(

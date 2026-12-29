@@ -107,6 +107,12 @@
         "apps/server/src/rsc/node-build-enhancer.ts",
         "apps/server/src/pages/**",
         "apps/server/waku.config.ts",
+        "apps/content/src/workers-app.ts",
+        "packages/storage-cloudflare/src/worker.ts",
+        "packages/storage-cloudflare/src/testing-worker.ts",
+        "packages/storage-cloudflare/src/concurrency-testing-worker.ts",
+        "packages/storage-cloudflare/src/file-store-testing-worker.ts",
+        "e2e/workers/front.ts",
         "lint/oxlint-plugin.ts"
       ],
       "rules": {
@@ -117,11 +123,14 @@
       "files": [
         "apps/server/src/config.ts",
         "apps/server/waku.config.ts",
+        "apps/workers/cloudflare.config.ts",
+        "apps/workers/src/deploy.ts",
         "apps/content/src/config.ts",
         "packages/storage/src/migrate-command.ts",
         "e2e/playwright.config.ts",
         "e2e/src/stack.ts",
-        "e2e/src/stack-checkout.ts"
+        "e2e/src/stack-checkout.ts",
+        "e2e/src/workers.ts"
       ],
       "rules": {
         "node/no-process-env": "off"
@@ -130,7 +139,7 @@
     {
       "files": [
         "apps/server/src/config.ts",
-        "apps/server/src/node-app.ts",
+        "apps/server/src/app-dependencies.ts",
         "apps/server/test/testing.ts"
       ],
       "rules": {

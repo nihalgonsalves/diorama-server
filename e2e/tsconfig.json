@@ -3,13 +3,16 @@
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["src", "tests", "host", "*.ts"],
+  "include": ["src", "tests", "host", "workers", "*.ts"],
   "references": [
     {
       "path": "../packages/protocol"
     },
     {
       "path": "../apps/server/src/shared"
+    },
+    {
+      "path": "../apps/workers"
     },
     {
       "path": "../packages/sample-pages"

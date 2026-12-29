@@ -19,6 +19,9 @@
       "path": "../../packages/storage"
     },
     {
+      "path": "../../packages/storage-cloudflare"
+    },
+    {
       "path": "../../packages/storage-postgres"
     },
     {

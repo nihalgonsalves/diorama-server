@@ -10,11 +10,11 @@ import type { Config } from "../config.ts";
 import { keepOpener } from "../http/security-headers.ts";
 import { logger } from "../logger.ts";
 import type { AdmissionDecision, Mode } from "../modes/mode.ts";
+import { findIssuer, type IdentityProvider } from "../oauth/providers.ts";
 import {
   isAccountPromptRefusal,
   isOfflineAccessRefusal,
   loggableUpstreamError,
-  type UpstreamIdentityProvider,
   type UpstreamLoginChecks,
   type UpstreamLoginOptions,
 } from "../oauth/upstream.ts";
@@ -47,6 +47,7 @@ export type ProviderChoice = {
 export type SignInBeginning =
   | { type: "redirect"; response: Response }
   | { type: "request-too-long" }
+  | { type: "provider-unavailable" }
   | { type: "choice-needed"; choices: ProviderChoice[] };
 
 type ContinuationHandlers = {
@@ -59,6 +60,9 @@ type ContinuationHandlers = {
 
 const browserMismatch = (c: Context) =>
   c.text("This sign-in was started in another browser, or has expired.", 400);
+
+export const providerUnavailable = (c: Context) =>
+  c.text("The sign-in provider can't be reached. Try again later.", 503);
 
 const signInExpired = (c: Context) =>
   c.text("This sign-in has expired, or a newer one replaced it. Start again.", 400);
@@ -86,13 +90,15 @@ export const createUpstreamLogin = ({
     hasChoice && mode.providers.some(({ id }) => id === providerId);
 
   const beginAt = async (
-    provider: UpstreamIdentityProvider,
+    provider: IdentityProvider,
     c: Context,
     continuation: SignInContinuation,
     options: UpstreamLoginOptions,
   ): Promise<Exclude<SignInBeginning, { type: "choice-needed" }>> => {
     const loginId = generateSecret();
-    const login = await provider.startLogin(loginId, options);
+    const upstream = await provider.connect().catch(() => undefined);
+    if (!upstream) return { type: "provider-unavailable" };
+    const login = await upstream.startLogin(loginId, options);
     const sealing = await pendingLogins.seal(
       loginId,
       { providerId: provider.id, continuation, upstreamChecks: login.checks },
@@ -142,11 +148,13 @@ export const createUpstreamLogin = ({
     };
   };
 
-  const providerNameOf = (account: ProviderAccount) =>
-    mode.providers.find(({ isIssuerOf }) => isIssuerOf(account))?.name;
+  const providerNameOf = async (account: ProviderAccount) => {
+    const issuer = await findIssuer(mode.providers, account);
+    return issuer.type === "found" ? issuer.provider.name : undefined;
+  };
 
   const finish = async (
-    provider: UpstreamIdentityProvider,
+    provider: IdentityProvider,
     callbackUrl: URL,
     checks: UpstreamLoginChecks & { state: string },
     upstreamError: string | undefined,
@@ -168,14 +176,18 @@ export const createUpstreamLogin = ({
         : { outcome: "refused", upstreamError };
     }
     const signedInAt = await members.storeTimeNow();
-    const login = await provider.finishLogin(callbackUrl, checks).catch((error: unknown) => {
+    const finishLogin = async () => {
+      const upstream = await provider.connect();
+      return { ...(await upstream.finishLogin(callbackUrl, checks)), upstream };
+    };
+    const login = await finishLogin().catch((error: unknown) => {
       logger.error("Upstream sign-in failed", { error: loggableUpstreamError(error) });
       return undefined;
     });
     if (!login) return { outcome: "failed" };
     if (login.type === "offline-access-refused") return withoutOfflineAccess;
-    const { user, refreshToken } = login;
-    if (!provider.isIssuerOf(user.identity)) {
+    const { user, refreshToken, upstream } = login;
+    if (!upstream.isIssuerOf(user.identity)) {
       logger.error("A provider answered a sign-in with an account that it doesn't issue", {
         providerId: provider.id,
         issuer: user.identity.issuer,
@@ -246,6 +258,8 @@ export const createUpstreamLogin = ({
                   return beginning.response;
                 case "request-too-long":
                   return signInExpired(c);
+                case "provider-unavailable":
+                  return providerUnavailable(c);
                 default:
                   return beginning satisfies never;
               }

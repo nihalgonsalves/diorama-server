@@ -1,21 +1,24 @@
+import { useDurableObjectStorage } from "@diorama-server/storage-cloudflare/test-storage";
 import { usePostgresStorage } from "@diorama-server/storage-postgres/test-storage";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
 import { createS3FileStore } from "@diorama-server/storage-s3/file-store";
-import { useD1Storage, useSqliteFileStorage } from "@diorama-server/storage-sqlite/test-storage";
+import { useSqliteFileStorage } from "@diorama-server/storage-sqlite/test-storage";
 import { inject } from "vitest";
+
+import { useR2FileStore } from "./r2-file-store.ts";
 
 const useFreshPostgres = () => usePostgresStorage(useTestDatabase());
 
 const storages = {
   postgres: useFreshPostgres,
   sqlite: useSqliteFileStorage,
-  d1: useD1Storage,
+  "durable-object": useDurableObjectStorage,
 };
 
 /** In the storage of the Vitest project that runs the test. */
 export const useFreshStorage = () => storages[inject("storage")]();
 
-export const useFileStore = () => () =>
+const useS3FileStore = () => () =>
   createS3FileStore({
     endpoint: new URL(inject("s3Endpoint")),
     bucket: "diorama",
@@ -23,3 +26,11 @@ export const useFileStore = () => () =>
     accessKeyId: "diorama-dev",
     secretAccessKey: "diorama-dev-secret",
   });
+
+const fileStores = {
+  postgres: useS3FileStore,
+  sqlite: useS3FileStore,
+  "durable-object": useR2FileStore,
+};
+
+export const useFileStore = () => fileStores[inject("storage")]();

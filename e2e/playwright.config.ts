@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { stacks } from "./src/stack.ts";
+import { composeEnvironment, stackNames } from "./src/stack-checkout.ts";
+import { stacks, storage } from "./src/stack.ts";
 
 const browsers = [
   ["chromium", "Desktop Chrome"],
@@ -36,6 +37,16 @@ const framedPageTests = [
 
 const skipsFramedPages = (browser: string) => browser === "webkit" && process.platform === "linux";
 
+const workers = stackNames.map((name) => ({
+  name: `${name}-workers`,
+  command: `node src/workers.ts ${name}`,
+  // Also makes the app create its org, which the single stack's setup adds people to.
+  url: `http://localhost:${composeEnvironment(name).E2E_WORKERS_PORT}/.well-known/oauth-authorization-server`,
+  timeout: 120_000,
+  reuseExistingServer: process.env["CI"] === undefined,
+  gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 } as const,
+}));
+
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
@@ -52,6 +63,9 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     trace: "retain-on-failure",
   },
+  // Under Wrangler, a page that closes keeps its places in a person's 50 streams for about 15 s.
+  ...(storage === "workers" && { workers: 2 }),
+  webServer: storage === "workers" ? workers : [],
   // Each stack starts in a setup project, so only the stacks of the projects that run start.
   projects: [
     { name: "single-stack", testMatch: "single.setup.ts" },

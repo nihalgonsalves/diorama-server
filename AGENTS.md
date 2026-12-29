@@ -54,3 +54,17 @@ Like `runtime.v1`, any further runtime additions (themes, etc) should use versio
 ## Recency
 
 - Always look up latest GitHub Actions, package versions, container tags, etc. Do not rely on your knowledge.
+
+## Tooling
+
+### Cloudflare Local Explorer
+
+While the Workers e2e stacks run (`E2E_STORAGE=workers`), Wrangler's Explorer API gives access to
+their local Cloudflare services: D1, R2, Durable Objects and sent emails.
+
+In the main checkout, it is at <http://localhost:4106/cdn-cgi/local/explorer/api> for the single stack
+and <http://localhost:4206/cdn-cgi/local/explorer/api> for the hosted one. Worktrees use other ports:
+see `E2E_WORKERS_PORT` in `e2e/src/stack-checkout.ts`.
+
+Fetch the OpenAPI schema from that address to discover the available operations. Sent emails are at
+`/local/email/sending`.
