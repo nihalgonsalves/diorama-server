@@ -2,6 +2,7 @@ import type { ProviderAccount, SignIn } from "@diorama-server/core/auth/principa
 import { and, eq, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
+import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { instantOf } from "./columns.ts";
 import type { Transaction } from "./database.ts";
 import { clockTimestamp } from "./expressions.ts";
@@ -13,18 +14,13 @@ import {
   pendingConsents,
 } from "./schema.ts";
 
-const accountLockSeed = 2;
-
 export const ofAccount = (
   row: { issuer: PgColumn; subject: PgColumn },
   { issuer, subject }: { issuer: PgColumn | string; subject: PgColumn | string },
 ) => and(eq(row.issuer, issuer), eq(row.subject, subject));
 
 export const lockAccount = async (tx: Transaction, { issuer, subject }: ProviderAccount) => {
-  const lockName = JSON.stringify([issuer, subject]);
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${lockName}, ${accountLockSeed}))`,
-  );
+  await lockUntilTransactionEnds(tx, "account", JSON.stringify([issuer, subject]));
 };
 
 export const holdAccessUntilTransactionEnds = async (

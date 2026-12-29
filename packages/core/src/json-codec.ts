@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-export const jsonCodec = <T extends z.core.$ZodType>(schema: T) =>
+export const jsonCodec = <T extends z.core.$ZodType>(
+  schema: T,
+  { parserMessage }: { parserMessage: "shown" | "hidden" } = { parserMessage: "shown" },
+) =>
   z.codec(z.string(), schema, {
     decode: (json, ctx) => {
       try {
@@ -11,7 +14,8 @@ export const jsonCodec = <T extends z.core.$ZodType>(schema: T) =>
           code: "invalid_format",
           format: "json",
           input: json,
-          message: error instanceof Error ? error.message : "Invalid JSON",
+          message:
+            parserMessage === "shown" && error instanceof Error ? error.message : "Invalid JSON",
         });
         return z.NEVER;
       }

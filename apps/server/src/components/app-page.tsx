@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { css, cva } from "#styled-system/css";
 
+import { accountName } from "../auth/account-name.ts";
 import { pageContext } from "../http/page-context.ts";
 import { Breadcrumb } from "../shared/breadcrumb.tsx";
 import { documentTitle } from "../shared/document-title.ts";
@@ -46,10 +47,7 @@ const PageFrame = ({
 }) => (
   <div className={styles.page} data-app-page>
     <title>{title}</title>
-    <TopBar
-      start={breadcrumb}
-      end={principal && <Account name={principal.email ?? principal.subject} />}
-    />
+    <TopBar start={breadcrumb} end={principal && <Account name={accountName(principal)} />} />
     <main className={styles.main({ width })}>{children}</main>
   </div>
 );

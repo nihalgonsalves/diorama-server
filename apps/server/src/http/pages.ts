@@ -1,29 +1,37 @@
+import type { RecordedSignIn } from "@diorama-server/core/auth/member-store";
 import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
 import { createContentHosts } from "@diorama-server/core/content/content-hosts";
+import type { Org } from "@diorama-server/core/orgs/org-store";
 import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-error";
 import type { Context, MiddlewareHandler } from "hono";
 
 import type { OptionalSessionEnv } from "../auth/session.ts";
+import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData } from "../routes/index-page.ts";
 import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
+import { loginPath } from "../shared/shell.ts";
 import { thumbnailPrefix } from "../shared/thumbnails.ts";
 
 export type ConsentBrowser =
   | { type: "already-signed-in" }
   | { type: "just-signed-in" }
-  | { type: "signed-in-as-another"; principal: OrgMember };
+  | { type: "signed-in-as-another"; principal: OrgMember; provider: string | undefined };
 
 export type ConsentProps = {
   consentId: string;
   client: ClientName;
   returnsTo: { origin: string; isThisComputer: boolean };
   principal: OrgMember;
+  provider: string | undefined;
+  account: RecordedSignIn["account"];
   browser: ConsentBrowser;
 };
+
+export type SignInProps = { choices: ProviderChoice[]; connecting?: ClientName };
 
 export const consentPath = "/oauth/consent";
 export const otherAccountPath = "/oauth/other-account";
@@ -42,9 +50,10 @@ export type PageContext = {
     deleted: DeletedData;
     connectedApps: ConnectedAppsData;
     signedInBrowsers: SignedInBrowsersData;
-    orgNameOf: (principal: Principal) => Promise<string>;
+    orgOf: (principal: Principal) => Promise<Org>;
   };
   consent: ConsentProps | undefined;
+  signIn: SignInProps | undefined;
   /** For document responses only: client navigations show the page as it is. */
   respondWith: (status: 400) => void;
 };
@@ -98,6 +107,9 @@ const throwingLoggable =
     }
   };
 
+const pageAt = (c: Context, path: string) =>
+  new Request(new URL(path, c.req.url), { headers: c.req.raw.headers });
+
 export const createPages = ({
   config,
   renderer,
@@ -117,7 +129,7 @@ export const createPages = ({
     deleted: throwingLoggable(data.deleted),
     connectedApps: throwingLoggable(data.connectedApps),
     signedInBrowsers: throwingLoggable(data.signedInBrowsers),
-    orgNameOf: throwingLoggable(data.orgNameOf),
+    orgOf: throwingLoggable(data.orgOf),
   };
 
   const render = async (
@@ -126,10 +138,12 @@ export const createPages = ({
     {
       signedIn,
       consent,
+      signIn,
       formActions = [],
     }: {
       signedIn: SignedIn;
       consent?: ConsentProps;
+      signIn?: SignInProps;
       formActions?: readonly string[];
     },
   ) => {
@@ -143,6 +157,7 @@ export const createPages = ({
       signedIn,
       data: loggableData,
       consent,
+      signIn,
       respondWith: (status) => {
         documentStatus = status;
       },
@@ -169,12 +184,9 @@ export const createPages = ({
       c: Context,
       consent: ConsentProps,
       { formActions }: { formActions: readonly string[] },
-    ) =>
-      render(c, new Request(new URL(consentPath, c.req.url), { headers: c.req.raw.headers }), {
-        signedIn: undefined,
-        consent,
-        formActions,
-      }),
+    ) => render(c, pageAt(c, consentPath), { signedIn: undefined, consent, formActions }),
+    renderSignIn: async (c: Context, signIn: SignInProps) =>
+      render(c, pageAt(c, loginPath), { signedIn: undefined, signIn }),
   };
 };
 

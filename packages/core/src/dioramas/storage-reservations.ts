@@ -13,12 +13,12 @@ export const reserveStorage = async (
   ...reservation: Parameters<DioramaStore["tryReserveStorage"]>
 ) => {
   const givesUpAt = performance.now() + longestWait.total("milliseconds");
-  const reserve = async (): Promise<void> => {
+  const reserve = async (): Promise<{ outcome: "reserved" | "storage-full" }> => {
     const { outcome } = await dioramas.tryReserveStorage(...reservation);
-    if (outcome === "reserved") return;
+    if (outcome !== "being-deleted") return { outcome };
     if (performance.now() >= givesUpAt) throw new Error("A file is still being deleted");
     await sleep(retryAfterMs);
-    await reserve();
+    return reserve();
   };
-  await reserve();
+  return reserve();
 };

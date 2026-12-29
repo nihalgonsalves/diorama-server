@@ -2,6 +2,7 @@ import { roleSchema } from "@diorama-server/core/auth/roles";
 import { pageDetailCharacterLimits } from "@diorama-server/core/dioramas/diorama-limits";
 import { dioramaPathSchema } from "@diorama-server/core/dioramas/diorama-paths";
 import { listScopes, visibilities } from "@diorama-server/core/dioramas/diorama-store";
+import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { type TypeId, typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { httpUrlSchema } from "@diorama-server/core/urls";
 import { frameAncestorsUpTo, maxFrameAncestors } from "@diorama-server/protocol/frame-ancestors";
@@ -314,6 +315,7 @@ export const revertedSchema = linkedPublishedSchema.extend({
 export const listDioramasOutputSchema = z.object({
   query: searchQuerySchema.optional().describe("The words searched for, which next_cursor keeps."),
   scope: listScopeSchema,
+  org_kind: z.enum(orgKinds),
   archived: z.literal(true).optional().describe("Only archived dioramas are listed."),
   dioramas: z.array(dioramaSummarySchema),
   pinned_dioramas: z

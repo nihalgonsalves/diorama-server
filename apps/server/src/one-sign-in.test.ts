@@ -14,6 +14,7 @@ import {
   createTestOAuthClient,
   createUpstream,
   letTimePass,
+  oidcSettingsOf,
   requestAuthorization,
   startServer,
   submitLogin,
@@ -132,7 +133,7 @@ describe("a person who is signed in to the app connects an MCP client", () => {
 
     const { landing } = await startAuthorization(appFetch, browse);
 
-    expect(landing.url.origin).toBe(config.oidc.issuer.origin);
+    expect(landing.url.origin).toBe(oidcSettingsOf(config).issuer.origin);
   });
 
   it("but sees no consent if their access ended", async () => {
@@ -145,7 +146,7 @@ describe("a person who is signed in to the app connects an MCP client", () => {
 
     const { landing } = await startAuthorization(appFetch, browse);
 
-    expect(landing.url.origin).toBe(config.oidc.issuer.origin);
+    expect(landing.url.origin).toBe(oidcSettingsOf(config).issuer.origin);
     await expect(query("select 1 from pending_consents")).resolves.toHaveLength(0);
     await expect(signedInAs(browse)).resolves.toBe("nobody");
   });
@@ -199,7 +200,7 @@ describe("a person who signs in to connect an MCP client", () => {
 describe("using another account for an MCP client", () => {
   const alice = "alice@example.com";
   const bob = "bob@example.com";
-  const { issuer } = defaultConfig.oidc;
+  const { issuer } = oidcSettingsOf(defaultConfig);
 
   it("gives the client that account, and the browser keeps its own", async () => {
     const appFetch = await startServer(getDb);

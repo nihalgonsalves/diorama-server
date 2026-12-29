@@ -1,5 +1,6 @@
 import type { DioramaAccess, Refusal } from "../auth/authorization.ts";
 import type { SharedRole } from "../auth/roles.ts";
+import type { Org } from "../orgs/org-store.ts";
 
 export type AccessSubject = { kind: "person"; userId: string } | { kind: "everyone" };
 
@@ -22,6 +23,7 @@ export type StoredAccessEntry = {
 export type DioramaSharing = {
   version: number;
   orgName: string;
+  orgKind: Org["kind"];
   owner: Person;
   entries: StoredAccessEntry[];
 };

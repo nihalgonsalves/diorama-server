@@ -54,6 +54,7 @@ const readSharing = async (
     .select({
       version: dioramas.accessVersion,
       orgName: orgs.name,
+      orgKind: orgs.kind,
       owner: { userId: owners.id, name: owners.name, email: owners.email },
       subject: dioramaAccess.subject,
       userId: dioramaAccess.userId,
@@ -76,6 +77,7 @@ const readSharing = async (
   return {
     version: first.version,
     orgName: first.orgName,
+    orgKind: first.orgKind,
     owner: personFromRow(first.owner),
     entries: rows.flatMap((row): StoredAccessEntry[] => {
       const { subject, userId, role, grantedBy, grantedAt } = row;

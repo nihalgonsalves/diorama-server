@@ -30,7 +30,13 @@ import { reserveStorage } from "../storage-reservations.ts";
 import { hashFiles, problemWithFiles, versionFile, writtenAndRemoved } from "../version-files.ts";
 
 import type { AccessLookup } from "./access-lookup.ts";
-import { draftGone, invalid, type PublishFailure } from "./outcomes.ts";
+import {
+  draftGone,
+  invalid,
+  type PublishFailure,
+  publishesLimited,
+  storageFull,
+} from "./outcomes.ts";
 import type { StoredFiles } from "./stored-files.ts";
 
 const draftChangedDuringPublish =
@@ -155,13 +161,15 @@ export const createPublishing = ({
         ? new Set<string>()
         : await dioramas.storedHashes(target.access, [...contents.keys()]);
     const toUpload = [...contents].filter(([sha256]) => !held.has(sha256));
-    await reserveStorage(
+    const reserved = await reserveStorage(
       dioramas,
       principal.orgId,
       dioramaIdOf(target),
       toUpload.map(([sha256, content]) => ({ sha256, size: content.byteLength })),
     );
+    if (reserved.outcome === "storage-full") return storageFull;
     await uploadContents(dioramaIdOf(target), toUpload);
+    return { outcome: "stored" as const };
   };
 
   const storeAndPublish = async (
@@ -179,7 +187,8 @@ export const createPublishing = ({
     /** Without a manifest, only owners reach the diorama's data. */
     const dataRules = manifest?.manifest.data?.rules ?? [];
     const { versionFiles, contents } = await hashFiles(newFiles);
-    await storeContents(target, contents);
+    const stored = await storeContents(target, contents);
+    if (stored.outcome === "invalid") return stored;
     const { metadata: page, warnings } = readPageMetadata(html ?? "", versionFiles);
     if (target.kind === "create") {
       const created = await dioramas.createDiorama({
@@ -230,13 +239,23 @@ export const createPublishing = ({
     };
   };
 
+  const reservePublish = async () => {
+    const { outcome } = await dioramas.reservePublish(principal.orgId);
+    return outcome === "limited" ? publishesLimited : { outcome };
+  };
+
+  const reserveValidPublish = async (newFiles: PublishFile[]) => {
+    const problem = problemWithFiles(newFiles);
+    return problem === undefined ? reservePublish() : invalid(problem);
+  };
+
   const publishFiles = async (
     target: PublishTarget,
     newFiles: PublishFile[],
     draft?: ExpectedDraft,
   ) => {
-    const problem = problemWithFiles(newFiles);
-    return problem === undefined ? storeAndPublish(target, newFiles, draft) : invalid(problem);
+    const publish = await reserveValidPublish(newFiles);
+    return publish.outcome === "invalid" ? publish : storeAndPublish(target, newFiles, draft);
   };
 
   const publishHeldDraft = async (
@@ -259,6 +278,7 @@ export const createPublishing = ({
 
   return {
     publishHeldDraft,
+    reservePublish,
     create: async ({ files: newFiles }: { files: NewFile[] }) =>
       publishFiles({ kind: "create", id: randomUUIDv7() }, newFiles),
 
@@ -356,9 +376,10 @@ export const createPublishing = ({
               { path: entryPath, content: utf8.encode(rewritePageDetails(entry.text, details)) },
             ]);
       const id = randomUUIDv7();
-      const problem = problemWithFiles(copied);
-      if (problem !== undefined) return invalid(problem);
-      await reserveStorage(dioramas, principal.orgId, id, sourceFiles);
+      const publish = await reserveValidPublish(copied);
+      if (publish.outcome === "invalid") return publish;
+      const reserved = await reserveStorage(dioramas, principal.orgId, id, sourceFiles);
+      if (reserved.outcome === "storage-full") return storageFull;
       await copyContents(source.dioramaId, id, new Set(sourceFiles.map((file) => file.sha256)));
       return storeAndPublish({ kind: "create", id, copiedFrom: source }, copied);
     },
@@ -366,3 +387,4 @@ export const createPublishing = ({
 };
 
 export type PublishHeldDraft = ReturnType<typeof createPublishing>["publishHeldDraft"];
+export type ReservePublish = ReturnType<typeof createPublishing>["reservePublish"];

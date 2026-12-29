@@ -292,14 +292,16 @@ const CurrentAccess = ({
   return (
     <>
       <PeopleList {...list} disabled={isDisabled} />
-      <GeneralAccess
-        sharing={list.sharing}
-        orgName={orgName}
-        disabled={isDisabled}
-        onChange={(to) => {
-          list.onChangeRole(everyone, to);
-        }}
-      />
+      {list.sharing.org_kind === "team" && (
+        <GeneralAccess
+          sharing={list.sharing}
+          orgName={orgName}
+          disabled={isDisabled}
+          onChange={(to) => {
+            list.onChangeRole(everyone, to);
+          }}
+        />
+      )}
     </>
   );
 };

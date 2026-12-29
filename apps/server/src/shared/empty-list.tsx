@@ -1,3 +1,4 @@
+import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
 import { Fragment, type ReactNode } from "react";
 
 import { css, cx } from "#styled-system/css";
@@ -82,28 +83,35 @@ const explain = (
 
 export const EmptyList = ({
   search,
+  scopes = listScopes,
   orgName,
   renderSearch,
 }: {
   search: ListSearch;
+  scopes?: readonly ListScope[] | undefined;
   orgName?: string | undefined;
   renderSearch: RenderSearch;
 }) => {
   const { message, waysOut } = explain(search, orgName);
+  const waysOutHere = waysOut.filter(
+    ({ change: { scope } }) => scope === undefined || scopes.includes(scope),
+  );
   return (
     <div className={emptyListStyle}>
       <p className={styles.message}>{message}</p>
-      <div className={styles.actions}>
-        {waysOut.map(({ label, change }) => (
-          <Fragment key={label}>
-            {renderSearch({
-              search: { ...search, ...change },
-              className: styles.action,
-              children: label,
-            })}
-          </Fragment>
-        ))}
-      </div>
+      {waysOutHere.length > 0 && (
+        <div className={styles.actions}>
+          {waysOutHere.map(({ label, change }) => (
+            <Fragment key={label}>
+              {renderSearch({
+                search: { ...search, ...change },
+                className: styles.action,
+                children: label,
+              })}
+            </Fragment>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

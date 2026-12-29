@@ -3,55 +3,19 @@ import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
 import { css, cx } from "#styled-system/css";
-import { flex, grid, hstack } from "#styled-system/patterns";
+import { grid, hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
+import { accountName } from "../../auth/account-name.ts";
 import { ApproveButton } from "../../browser/approve-button.tsx";
 import { accountPath } from "../../components/account.tsx";
-import { AppFrame } from "../../components/app-page.tsx";
+import { ClientInHeading, SignInCard } from "../../components/sign-in-card.tsx";
 import { pageContext } from "../../http/page-context.ts";
-import {
-  type ConsentBrowser,
-  consentPath,
-  type ConsentProps,
-  otherAccountPath,
-} from "../../http/pages.ts";
-import { clientLabel } from "../../shared/connected-apps.ts";
+import { type ConsentBrowser, consentPath, otherAccountPath } from "../../http/pages.ts";
 import { iconStyle } from "../../shared/icon.ts";
-import { pillStyle } from "../../shared/pill.ts";
 import { CardRow, CardRows } from "../../shared/section.tsx";
 
-const smallText = { fontSize: "text-xs", lineHeight: "text-xs" } as const;
-
 const styles = {
-  card: flex({
-    direction: "column",
-    gap: "4",
-    padding: "6",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "border-secondary",
-    borderRadius: "lg",
-    _narrow: { padding: "4" },
-  }),
-  header: flex({ direction: "column", align: "center", gap: "2", textAlign: "center" }),
-  icon: css({
-    display: "grid",
-    placeItems: "center",
-    width: "8",
-    height: "8",
-    borderRadius: "md",
-    background: "background-secondary",
-    color: "text-secondary",
-  }),
-  heading: css({
-    margin: "0",
-    maxWidth: "full",
-    fontSize: "heading-sm",
-    lineHeight: "heading-sm",
-    fontWeight: "semibold",
-    overflowWrap: "anywhere",
-  }),
   notice: hstack({
     gap: "2",
     alignItems: "flex-start",
@@ -64,15 +28,9 @@ const styles = {
   noticeText: css({ minWidth: "0", overflowWrap: "anywhere" }),
   account: hstack({ gap: "3", justify: "space-between" }),
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
-  label: css(smallText, { color: "text-secondary" }),
+  label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
   change: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
   actions: grid({ columns: 2, gap: "2", "& > *": { justifyContent: "center" } }),
-  footnote: css(smallText, {
-    margin: "0",
-    color: "text-secondary",
-    textAlign: "center",
-    overflowWrap: "anywhere",
-  }),
 };
 
 const Notice = ({ children }: { children: ReactNode }) => (
@@ -82,22 +40,25 @@ const Notice = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-const accountName = ({ email, subject }: ConsentProps["principal"]) => email ?? subject;
-
 const AccountLink = () => (
   <a href={accountPath} target="_blank" rel="noopener noreferrer">
     account page
   </a>
 );
 
+const withProvider = (account: string, provider: string | undefined) =>
+  provider === undefined ? account : `${account} (${provider})`;
+
 const BrowserNotice = ({
   appName,
   browser,
   account,
+  showsProviders,
 }: {
   appName: string;
   browser: ConsentBrowser;
   account: string;
+  showsProviders: boolean;
 }) => {
   switch (browser.type) {
     case "already-signed-in":
@@ -113,7 +74,11 @@ const BrowserNotice = ({
       return (
         <Notice>
           Only this app will use {account}. This browser stays signed in as{" "}
-          {accountName(browser.principal)}.
+          {withProvider(
+            accountName(browser.principal),
+            showsProviders ? browser.provider : undefined,
+          )}
+          .
         </Notice>
       );
     default:
@@ -121,64 +86,29 @@ const BrowserNotice = ({
   }
 };
 
-export default function ConsentPage() {
-  const { appName, consent } = pageContext();
+export default async function ConsentPage() {
+  const { appName, consent, data } = pageContext();
   if (!consent) {
     requestNotFound();
     return null;
   }
-  const { consentId, client, returnsTo, principal, browser } = consent;
+  const { consentId, client, returnsTo, principal, provider, browser } = consent;
+  const org = await data.orgOf(principal);
   const account = accountName(principal);
+  const showsProviders = org.kind === "personal";
   const otherAccountUrl = `${otherAccountPath}?${new URLSearchParams({ consent_id: consentId }).toString()}`;
   return (
-    <AppFrame title="Connect an app" width="card">
-      <div className={styles.card}>
-        <div className={styles.header}>
-          <span className={styles.icon}>
-            <Plug className={iconStyle} aria-hidden="true" />
-          </span>
-          <h1 className={styles.heading}>
-            Connect <bdi>{client.type === "unnamed" ? "an unnamed app" : clientLabel(client)}</bdi>{" "}
-            to {appName}?
-          </h1>
-          {client.type !== "verified-host" && <span className={pillStyle}>Unverified</span>}
-        </div>
-        <Notice>
-          {client.type === "self-chosen" && "The app chose this name itself. "}
-          {client.type === "unnamed" && "The app didn’t give a name. "}
-          Allow it only if you just started connecting it.
-        </Notice>
-        <CardRows>
-          <CardRow>
-            <div className={styles.account}>
-              <div className={styles.accountName}>
-                <div className={styles.label}>Acts as</div>
-                {account}
-              </div>
-              <a className={styles.change} href={otherAccountUrl} aria-label="Change account">
-                Change
-              </a>
-            </div>
-          </CardRow>
-          <CardRow>
-            <div className={styles.label}>It can</div>
-            Read, create, change and delete dioramas and their data, and write, resolve and delete
-            comments, as you
-          </CardRow>
-          <CardRow>
-            <div className={styles.label}>It can’t</div>
-            Change who a diorama is shared with
-          </CardRow>
-        </CardRows>
-        <BrowserNotice appName={appName} browser={browser} account={account} />
-        <form method="post" action={consentPath} className={styles.actions}>
-          <input type="hidden" name="consent_id" value={consentId} />
-          <button className={button()} type="submit" name="decision" value="deny">
-            Deny
-          </button>
-          <ApproveButton />
-        </form>
-        <p className={styles.footnote}>
+    <SignInCard
+      title="Connect an app"
+      Icon={Plug}
+      heading={
+        <>
+          Connect <ClientInHeading client={client} /> to {appName}?
+        </>
+      }
+      client={client}
+      footnote={
+        <>
           You’ll return to {returnsTo.origin}
           {returnsTo.isThisComputer && ", an app on this computer"}. You can disconnect it at any
           time from{" "}
@@ -190,9 +120,56 @@ export default function ConsentPage() {
             </>
           )}
           .
-        </p>
-      </div>
-    </AppFrame>
+        </>
+      }
+    >
+      <Notice>
+        {client.type === "self-chosen" && "The app chose this name itself. "}
+        {client.type === "unnamed" && "The app didn’t give a name. "}
+        Allow it only if you just started connecting it.
+      </Notice>
+      <CardRows>
+        <CardRow>
+          <div className={styles.account}>
+            <div className={styles.accountName}>
+              <div className={styles.label}>Acts as</div>
+              {account}
+              {showsProviders && provider !== undefined && (
+                <div className={styles.label}>
+                  {provider}
+                  {consent.account === "new" && " · New\u00a0account"}
+                </div>
+              )}
+            </div>
+            <a className={styles.change} href={otherAccountUrl} aria-label="Change account">
+              Change
+            </a>
+          </div>
+        </CardRow>
+        <CardRow>
+          <div className={styles.label}>It can</div>
+          Read, create, change and delete dioramas and their data, and write, resolve and delete
+          comments, as you
+        </CardRow>
+        <CardRow>
+          <div className={styles.label}>It can’t</div>
+          Change who a diorama is shared with
+        </CardRow>
+      </CardRows>
+      <BrowserNotice
+        appName={appName}
+        browser={browser}
+        account={withProvider(account, showsProviders ? provider : undefined)}
+        showsProviders={showsProviders}
+      />
+      <form method="post" action={consentPath} className={styles.actions}>
+        <input type="hidden" name="consent_id" value={consentId} />
+        <button className={button()} type="submit" name="decision" value="deny">
+          Deny
+        </button>
+        <ApproveButton />
+      </form>
+    </SignInCard>
   );
 }
 

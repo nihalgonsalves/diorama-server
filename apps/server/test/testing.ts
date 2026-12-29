@@ -30,25 +30,17 @@ import { z } from "zod";
 import { createApp } from "../src/app.ts";
 import { parseConfig } from "../src/config.ts";
 import type { PageRenderer } from "../src/http/pages.ts";
-import { createSingleMode } from "../src/modes/single/single-mode.ts";
+import { createMode } from "../src/node-app.ts";
+import { connectProviders } from "../src/oauth/providers.ts";
 import { discoverUpstream, type UpstreamIdentityProvider } from "../src/oauth/upstream.ts";
 import { sha256DigestCodec } from "../src/routes/drafts.ts";
 import type { startDraftOutputSchema } from "../src/shared/diorama-tools.ts";
 import { createInProcessScheduler } from "../src/webhooks/in-process-scheduler.ts";
 import { createWebhookPorts } from "../src/webhooks/ports.ts";
 
-export const testEnv = {
+const envOfEachMode = {
   NODE_ENV: "test",
   APP_URL: "https://localhost:4000",
-  ORG_NAME: "Test Org",
-  ORG_SLUG: "test-org",
-  ORG_TRUST_ALL_USERS: "true",
-  ORG_ADMIN_CLAIM: "groups",
-  ORG_ADMIN_VALUES: '["admins"]',
-  OIDC_ISSUER: inject("oidcIssuer"),
-  OIDC_CLIENT_ID: "diorama-dev",
-  OIDC_CLIENT_SECRET: "diorama-dev-secret",
-  OIDC_ALLOW_INSECURE_HTTP: "true",
   DATABASE_URL: inject("postgresUrl"),
   SERVER_SECRET: "test-secret-that-is-at-least-32-characters",
   TRUSTED_PROXY_HOPS: "1",
@@ -59,9 +51,41 @@ export const testEnv = {
   S3_SECRET_ACCESS_KEY: "diorama-dev-secret",
 };
 
+export const testEnv = {
+  ...envOfEachMode,
+  ORG_NAME: "Test Org",
+  ORG_SLUG: "test-org",
+  ORG_TRUST_ALL_USERS: "true",
+  ORG_ADMIN_CLAIM: "groups",
+  ORG_ADMIN_VALUES: '["admins"]',
+  OIDC_ISSUER: inject("oidcIssuer"),
+  OIDC_CLIENT_ID: "diorama-dev",
+  OIDC_CLIENT_SECRET: "diorama-dev-secret",
+  OIDC_ALLOW_INSECURE_HTTP: "true",
+};
+
+export const hostedTestEnv = (...providers: object[]) => ({
+  ...envOfEachMode,
+  ORG_MODE: "hosted",
+  HOSTED_PROVIDER_CONFIG: JSON.stringify(providers),
+});
+
+export const dexAsGoogle = (issuer: string) => ({
+  type: "google",
+  clientId: testEnv.OIDC_CLIENT_ID,
+  clientSecret: testEnv.OIDC_CLIENT_SECRET,
+  replacementUrl: issuer,
+});
+
 export const config = parseConfig(testEnv);
 
 export const fileStore = createS3FileStore(s3EnvSchema.parse(testEnv));
+
+export const oidcSettingsOf = ({ mode }: typeof config) => {
+  const settings = mode.providers.find(({ protocol }) => protocol === "oidc");
+  if (settings?.protocol !== "oidc") throw new Error("There is no OIDC provider");
+  return settings;
+};
 
 export const clientRedirectUrl = "http://127.0.0.1:43210/callback";
 
@@ -190,12 +214,13 @@ export const createBrowser = (
 const pageRenderer: PageRenderer = {
   render: async (request) => {
     const { pathname, search } = new URL(request.url);
-    const { nonce, signedIn, consent } = getContext().get("page");
+    const { nonce, signedIn, consent, signIn } = getContext().get("page");
     return Response.json({
       path: `${pathname}${search}`,
       nonce,
       principal: signedIn?.principal,
       consent,
+      signIn,
     });
   },
 };
@@ -209,7 +234,19 @@ export const renderedPageSchema = z.object({
       consentId: z.string(),
       client: z.looseObject({ type: z.string() }),
       principal: orgMemberSchema,
-      browser: z.object({ type: z.string(), principal: z.optional(orgMemberSchema) }),
+      provider: z.optional(z.string()),
+      account: z.enum(["new", "existing"]),
+      browser: z.object({
+        type: z.string(),
+        principal: z.optional(orgMemberSchema),
+        provider: z.optional(z.string()),
+      }),
+    }),
+  ),
+  signIn: z.optional(
+    z.object({
+      choices: z.array(z.object({ name: z.string(), url: z.string(), use: z.string() })),
+      connecting: z.optional(z.looseObject({ type: z.string() })),
     }),
   ),
 });
@@ -232,15 +269,20 @@ export const startServer = async (
     webhooks: createWebhookPorts(appConfig, sendWebhook),
   });
   startedDeliveries.use(deliveries.start(services.webhookDeliveries));
+  const mode = await createMode(
+    appConfig.mode,
+    stores.orgs,
+    upstream ? [upstream] : await connectProviders(appConfig.publicUrl, appConfig.mode.providers),
+  );
   const app = createApp({
     config: appConfig,
-    mode: await createSingleMode(appConfig.mode, stores.orgs),
+    mode,
+    orgs: stores.orgs,
     store: stores.oauth,
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
     ...services,
-    upstream: upstream ?? (await discoverUpstream(appConfig)),
     fetchClientMetadata,
     healthChecks: createHealthChecks(async () => pingDatabase(getDb())),
     pageRenderer,
@@ -307,7 +349,7 @@ export const createUpstream = async (
   appConfig: typeof config,
   wrap: (refresh: Refresh) => Refresh = (refresh) => refresh,
 ) => {
-  const dex = await discoverUpstream(appConfig);
+  const dex = await discoverUpstream(appConfig.publicUrl, oidcSettingsOf(appConfig));
   const refresh = vi.fn<Refresh>(wrap(dex.refresh));
   return { upstream: { ...dex, refresh } satisfies UpstreamIdentityProvider, refresh };
 };

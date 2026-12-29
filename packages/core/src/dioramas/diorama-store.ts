@@ -127,6 +127,7 @@ export type DioramaStore = {
   ) => Promise<PublishedVersion[]>;
   listFiles: (access: VersionAccess, versionId: string) => Promise<VersionFile[] | undefined>;
   storedHashes: (access: DioramaAccess<"publish">, sha256s: string[]) => Promise<Set<string>>;
+  reservePublish: (orgId: string) => Promise<{ outcome: "reserved" } | { outcome: "limited" }>;
   /**
    * The cleanup deletes a reserved file after a delay if no version or draft uses it.
    * `being-deleted` can leave some files reserved, so retry them all.
@@ -135,7 +136,9 @@ export type DioramaStore = {
     orgId: string,
     dioramaId: string,
     contents: readonly StoredContent[],
-  ) => Promise<{ outcome: "reserved" } | { outcome: "being-deleted" }>;
+  ) => Promise<
+    { outcome: "reserved" } | { outcome: "being-deleted" } | { outcome: "storage-full" }
+  >;
   createDiorama: (diorama: {
     id: string;
     orgId: string;

@@ -4,6 +4,7 @@ import type { ProviderCheckStore } from "@diorama-server/core/auth/provider-chec
 import type { SessionStore } from "@diorama-server/core/auth/session-store";
 import type { HealthChecks } from "@diorama-server/core/http/health-checks";
 import { orgPath } from "@diorama-server/core/orgs/org-paths";
+import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import { answerFailureWithoutLogging, logRequests } from "@diorama-server/logging/requests";
 import { returnPathFrom } from "@diorama-server/protocol/shell";
@@ -42,7 +43,6 @@ import { createClientMetadataResolver } from "./oauth/client-metadata.ts";
 import { createClientNames } from "./oauth/client-names.ts";
 import { createPendingConsents } from "./oauth/pending-consents.ts";
 import type { JsonFetcher } from "./oauth/safe-fetch.ts";
-import type { UpstreamIdentityProvider } from "./oauth/upstream.ts";
 import { createConnectedAppsData, createSignedInBrowsersData } from "./routes/account-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
@@ -62,12 +62,12 @@ const assetsRoute = "/assets/*";
 export const createApp = ({
   config,
   mode,
+  orgs,
   store,
   members,
   providerCheckStore,
   sessions,
   draftAccess,
-  upstream,
   fetchClientMetadata,
   healthChecks,
   dioramasFor,
@@ -80,12 +80,12 @@ export const createApp = ({
 }: Services & {
   config: Config;
   mode: Mode;
+  orgs: OrgStore;
   store: OAuthStore;
   members: MemberStore;
   providerCheckStore: ProviderCheckStore;
   sessions: SessionStore;
   pageRenderer: PageRenderer;
-  upstream: UpstreamIdentityProvider;
   fetchClientMetadata: JsonFetcher;
   healthChecks: HealthChecks;
 }) => {
@@ -114,6 +114,7 @@ export const createApp = ({
       commentsFor,
       commentEventsFor,
       dataFor,
+      orgs,
       viewRouter,
       clientNames,
       contentAccess,
@@ -131,14 +132,13 @@ export const createApp = ({
       deleted: createDeletedData({ dioramasFor }),
       connectedApps: createConnectedAppsData({ store, clientNames }),
       signedInBrowsers: createSignedInBrowsersData({ sessions }),
-      orgNameOf: mode.orgNameOf,
+      orgOf: async ({ orgId }) => orgs.getOrg(orgId),
     },
   });
-  const upstreamLogin = createUpstreamLogin({ config, upstream, members, mode });
+  const upstreamLogin = createUpstreamLogin({ config, members, mode });
   const providerChecks = createProviderChecks({
     store: providerCheckStore,
     members,
-    upstream,
     mode,
     serverSecrets: config.serverSecrets,
   });
@@ -147,6 +147,8 @@ export const createApp = ({
     sessions,
     providerChecks,
     upstreamLogin,
+    pages,
+    mode,
   });
   const requesterKey = (c: Context) =>
     rateLimitKey(forwardedClientAddress(c.req.header("x-forwarded-for"), config.trustedProxyHops));
@@ -161,6 +163,7 @@ export const createApp = ({
     resolveClientMetadata: createClientMetadataResolver(fetchClientMetadata),
     clientNames,
     requesterKey,
+    mode,
   });
 
   const app = new Hono();

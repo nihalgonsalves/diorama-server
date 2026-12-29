@@ -30,6 +30,7 @@ export const createPostgresSessionStore = (db: Database): SessionStore => ({
   getSession: async (idHash) => {
     const [row] = await db
       .select({
+        expiresAt: browserSessions.expiresAt,
         orgRole: orgMembers.role,
         signedInAt: browserSessions.signedInAt,
         providerConfirmedAt: accounts.providerConfirmedAt,
@@ -42,6 +43,13 @@ export const createPostgresSessionStore = (db: Database): SessionStore => ({
       .where(and(eq(browserSessions.idHash, idHash), isLive(browserSessions.expiresAt)))
       .limit(1);
     return row && { ...row, principal: orgMemberFromRow(row.principal) };
+  },
+
+  extendSession: async (idHash, lifetime) => {
+    await db
+      .update(browserSessions)
+      .set({ expiresAt: expiresIn(lifetime) })
+      .where(and(eq(browserSessions.idHash, idHash), isLive(browserSessions.expiresAt)));
   },
 
   deleteSession: async (idHash) => {

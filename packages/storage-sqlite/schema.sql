@@ -290,10 +290,18 @@ CREATE TABLE `memberships` (
 	CONSTRAINT `fk_memberships_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`)
 );
 
+CREATE TABLE `org_publishes` (
+	`org_id` text PRIMARY KEY,
+	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`count` integer NOT NULL,
+	CONSTRAINT `fk_org_publishes_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE
+);
+
 CREATE TABLE `orgs` (
 	`id` text PRIMARY KEY,
 	`slug` text NOT NULL UNIQUE,
 	`name` text NOT NULL,
+	`kind` text DEFAULT 'team' NOT NULL,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL
 );
 
@@ -408,6 +416,7 @@ CREATE INDEX `diorama_access_everyone_index` ON `diorama_access` (`org_id`,`dior
 CREATE INDEX `diorama_files_to_delete_requested_at_index` ON `diorama_files_to_delete` (`requested_at`);
 CREATE INDEX `diorama_pins_user_id_pinned_at_index` ON `diorama_pins` (`user_id`,`pinned_at`);
 CREATE INDEX `diorama_pins_diorama_id_index` ON `diorama_pins` (`diorama_id`);
+CREATE INDEX `dioramas_org_id_index` ON `dioramas` (`org_id`);
 CREATE INDEX `dioramas_org_listed_index` ON `dioramas` (`org_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 CREATE INDEX `dioramas_listed_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 CREATE INDEX `dioramas_archived_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
@@ -432,6 +441,7 @@ CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
 CREATE INDEX `page_documents_diorama_id_collection_path_index` ON `page_documents` (`diorama_id`,`collection`,`path`);
 CREATE INDEX `pending_consents_user_id_index` ON `pending_consents` (`user_id`);
 CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`session_id_hash`);
+CREATE INDEX `stored_files_org_id_index` ON `stored_files` (`org_id`);
 CREATE INDEX `stored_files_reserved_at_index` ON `stored_files` (`reserved_at`) WHERE ("stored_files"."reserved_at" is not null);
 CREATE INDEX `users_folded_email_index` ON `users` (`folded_email`);
 CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);

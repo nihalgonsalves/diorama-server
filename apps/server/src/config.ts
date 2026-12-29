@@ -11,6 +11,7 @@ import { databaseLocationSchema } from "@diorama-server/storage/database-locatio
 import { telemetryEnvSchema, telemetrySettingsFrom } from "@diorama-server/telemetry/settings";
 import { z } from "zod";
 
+import { hostedModeEnvSchema } from "./modes/hosted/config.ts";
 import { singleModeEnvSchema } from "./modes/single/config.ts";
 
 const daysSchema = z.coerce
@@ -23,10 +24,6 @@ const daysSchema = z.coerce
 const sharedEnvSchema = z.object({
   APP_NAME: z.string().trim().min(1).max(64).default("Diorama"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
-  OIDC_ISSUER: httpUrlSchema(),
-  OIDC_CLIENT_ID: z.string().min(1),
-  OIDC_CLIENT_SECRET: z.string().min(1),
-  OIDC_ALLOW_INSECURE_HTTP: z.stringbool().default(false),
   DATABASE_URL: databaseLocationSchema,
   SERVER_SECRET: secretListSchema("SERVER_SECRET"),
   /** Exactly the reverse proxies in front of the server: too many lets clients choose their rate-limit address. */
@@ -55,7 +52,9 @@ const sharedEnvSchema = z.object({
   }),
 });
 
-const envSchema = sharedEnvSchema.and(siteUrlsSchema).and(singleModeEnvSchema);
+const modeEnvSchema = z.discriminatedUnion("ORG_MODE", [singleModeEnvSchema, hostedModeEnvSchema]);
+
+const envSchema = sharedEnvSchema.and(siteUrlsSchema).and(modeEnvSchema);
 
 export const parseConfig = (env: Record<string, string | undefined>) => {
   const parsed = envSchema.parse(env);
@@ -72,12 +71,6 @@ export const parseConfig = (env: Record<string, string | undefined>) => {
     contentUrl: parsed.CONTENT_URL,
     embedUrl: embedUrlFor(parsed.CONTENT_URL, parsed.EMBED_URL),
     mode: parsed.mode,
-    oidc: {
-      issuer: new URL(parsed.OIDC_ISSUER),
-      clientId: parsed.OIDC_CLIENT_ID,
-      clientSecret: parsed.OIDC_CLIENT_SECRET,
-      allowInsecureHttp: parsed.OIDC_ALLOW_INSECURE_HTTP,
-    },
     database: parsed.DATABASE_URL,
     telemetry: telemetrySettingsFrom(parsed),
     serverSecrets: parsed.SERVER_SECRET,
@@ -91,6 +84,8 @@ export const parseConfig = (env: Record<string, string | undefined>) => {
 
 /** Without `mode`, so that shared code can't depend on one mode's settings. */
 export type Config = Omit<ReturnType<typeof parseConfig>, "mode">;
+
+export type ModeConfig = ReturnType<typeof parseConfig>["mode"];
 
 export const loadConfig = () => ({
   ...parseConfig(process.env),

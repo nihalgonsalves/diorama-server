@@ -1,7 +1,11 @@
-import type { ListScope } from "@diorama-server/core/dioramas/diorama-store";
+import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
 import { orgPath } from "@diorama-server/core/orgs/org-paths";
+import type { Org } from "@diorama-server/core/orgs/org-store";
 
 export type ListSearch = { query: string | undefined; scope: ListScope; archived: boolean };
+
+export const scopesIn = ({ kind }: Pick<Org, "kind">): readonly ListScope[] =>
+  kind === "personal" ? listScopes.filter((scope) => scope !== "everyone") : listScopes;
 
 const atOrg = (orgName: string | undefined) =>
   orgName === undefined ? undefined : `at ${orgName}`;

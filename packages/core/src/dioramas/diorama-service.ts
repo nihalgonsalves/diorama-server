@@ -32,7 +32,7 @@ export const createDioramaService = ({
     const files = fileStore.inOrg(principal.orgId);
     const accessLookup = createAccessLookup(dioramas, principal);
     const storedFiles = createStoredFiles(files);
-    const { publishHeldDraft, ...publishing } = createPublishing({
+    const { publishHeldDraft, reservePublish, ...publishing } = createPublishing({
       principal,
       dioramas,
       comments,
@@ -48,6 +48,7 @@ export const createDioramaService = ({
         accessLookup,
         storedFiles,
         publishHeldDraft,
+        reservePublish,
       }),
       ...createReading({ dioramas, files, changes, accessLookup, storedFiles }),
       ...createLibrary({ principal, dioramas, files, accessLookup }),

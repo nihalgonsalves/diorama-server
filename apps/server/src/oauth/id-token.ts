@@ -18,7 +18,7 @@ export const idTokenClaimsSchema = z.looseObject({
   groups: claimValuesSchema,
 });
 
-export type IdTokenClaims = z.infer<typeof idTokenClaimsSchema>;
+type IdTokenClaims = z.infer<typeof idTokenClaimsSchema>;
 
 export const googleIssuer = "https://accounts.google.com";
 

@@ -1,8 +1,10 @@
 import { commaListSchema } from "@diorama-server/core/config/comma-list";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { orgSlugSchema } from "@diorama-server/core/orgs/org-store";
-import { domainNameSchema } from "@diorama-server/core/urls";
+import { domainNameSchema, httpUrlSchema } from "@diorama-server/core/urls";
 import { z } from "zod";
+
+import type { OidcProviderSettings } from "../../oauth/upstream.ts";
 
 import type { AdmissionRule } from "./admission.ts";
 
@@ -10,7 +12,11 @@ const reassignableClaims = new Set(["email", "name", "nickname", "preferred_user
 
 export const singleModeEnvSchema = z
   .object({
-    ORG_MODE: z.literal("single").default("single"),
+    ORG_MODE: z.literal("single").optional(),
+    OIDC_ISSUER: httpUrlSchema(),
+    OIDC_CLIENT_ID: z.string().min(1),
+    OIDC_CLIENT_SECRET: z.string().min(1),
+    OIDC_ALLOW_INSECURE_HTTP: z.stringbool().default(false),
     ORG_NAME: z.string().trim().min(1),
     ORG_SLUG: orgSlugSchema,
     ORG_EMAIL_DOMAINS: commaListSchema(domainNameSchema).optional(),
@@ -52,8 +58,22 @@ export const singleModeEnvSchema = z
       });
       return z.NEVER;
     }
+    const provider: OidcProviderSettings = {
+      protocol: "oidc",
+      id: "oidc",
+      name: "OpenID Connect",
+      callbackPath: "/auth/callback",
+      issuer: new URL(env.OIDC_ISSUER),
+      clientId: env.OIDC_CLIENT_ID,
+      clientSecret: env.OIDC_CLIENT_SECRET,
+      allowInsecureHttp: env.OIDC_ALLOW_INSECURE_HTTP,
+      scope: "openid email profile groups",
+      offlineAccess: "if-supported",
+    };
     return {
       mode: {
+        kind: "single" as const,
+        providers: [provider],
         org: { slug: env.ORG_SLUG, name: env.ORG_NAME },
         admissionRule,
         adminRule: claim !== undefined && values !== undefined ? { claim, values } : undefined,

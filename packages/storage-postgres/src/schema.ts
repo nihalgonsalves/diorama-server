@@ -2,6 +2,7 @@ import { orgRoles } from "@diorama-server/core/auth/principal";
 import { type SharedRole, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -46,13 +47,26 @@ const byteOrderedText = customType<{ data: string }>({ dataType: () => 'text COL
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(", "));
 
-export const orgs = pgTable("orgs", {
-  id: uuid()
+export const orgs = pgTable(
+  "orgs",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    kind: text({ enum: orgKinds }).notNull(),
+    createdAt: timestamptzDefaultNow(),
+  },
+  (table) => [check("orgs_kind", sql`${table.kind} in (${inList(orgKinds)})`)],
+);
+
+export const orgPublishes = pgTable("org_publishes", {
+  orgId: uuid()
     .primaryKey()
-    .default(sql`uuidv7()`),
-  slug: text().notNull().unique(),
-  name: text().notNull(),
-  createdAt: timestamptzDefaultNow(),
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  windowStart: timestamptzDefaultNow(),
+  count: integer().notNull(),
 });
 
 export const users = pgTable(

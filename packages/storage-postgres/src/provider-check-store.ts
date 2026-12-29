@@ -11,7 +11,7 @@ import { endAccess, ofAccount } from "./accounts.ts";
 import { ago, expiresIn, isUnleased, sameMembership } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
 import { falseIfNull, now } from "./expressions.ts";
-import { replaceGroups } from "./member-store.ts";
+import { orgIdOf, replaceGroups } from "./member-store.ts";
 import { accounts, memberships, users } from "./schema.ts";
 
 const isCheckDue = ({ confirmedWithin, retryFailedAfter }: ProviderCheckTiming) =>
@@ -31,7 +31,7 @@ const isCheckDue = ({ confirmedWithin, retryFailedAfter }: ProviderCheckTiming) 
 const updateMember = async (
   tx: Transaction,
   userId: string,
-  { orgId, identity, orgRole }: AdmittedMember,
+  { org, identity, orgRole }: AdmittedMember,
 ) => {
   const { email, emailVerified, name, groups } = identity;
   await tx
@@ -45,7 +45,7 @@ const updateMember = async (
   const [membership] = await tx
     .update(memberships)
     .set({ role: orgRole })
-    .where(sameMembership(memberships, { userId, orgId }))
+    .where(sameMembership(memberships, { userId, orgId: await orgIdOf(tx, userId, org) }))
     .returning({ userId: memberships.userId, orgId: memberships.orgId });
   if (membership) await replaceGroups(tx, membership, groups);
 };

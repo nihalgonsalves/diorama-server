@@ -2,6 +2,7 @@ import type { OrgRole, SignedInMember, SignIn } from "./principal.ts";
 
 export type BrowserSession = SignedInMember & {
   orgRole: OrgRole;
+  expiresAt: Temporal.Instant;
   providerConfirmedAt: Temporal.Instant;
   canAskProvider: boolean;
 };
@@ -21,6 +22,7 @@ export type SessionStore = {
     browser?: string,
   ) => Promise<"created" | "access-ended-since-sign-in">;
   getSession: (idHash: string) => Promise<BrowserSession | undefined>;
+  extendSession: (idHash: string, lifetime: Temporal.Duration) => Promise<void>;
   deleteSession: (idHash: string) => Promise<void>;
   /** The current one first. */
   listSessions: (userId: string, currentIdHash: string) => Promise<ListedSession[]>;

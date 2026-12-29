@@ -8,6 +8,7 @@ import {
   createTestOAuthClient,
   createUpstream,
   letTimePass,
+  oidcSettingsOf,
   requestRefresh,
   signInToApp,
   signInToMcp,
@@ -22,6 +23,7 @@ import {
   discoverUpstream,
   type UpstreamIdentityProvider,
   type UpstreamRefresh,
+  userFrom,
 } from "./oauth/upstream.ts";
 
 const getDb = useTestDatabase();
@@ -39,9 +41,8 @@ const changeClaims =
   (refresh: Refresh): Refresh =>
   async (token) => {
     const answer = await refresh(token);
-    return answer.type === "claims"
-      ? { ...answer, claims: { ...answer.claims, ...changes } }
-      : answer;
+    if (answer.type !== "identified") return answer;
+    return { ...answer, user: userFrom({ ...answer.user.claims, ...changes }) };
   };
 
 const meSchema = z.object({ groups: z.array(z.string()) });
@@ -134,6 +135,23 @@ it("an account from a replaced provider loses access at once, and its refresh to
   expect(refresh).not.toHaveBeenCalled();
 });
 
+const storedMembers = async () => {
+  const { rows } = await getDb().$client.query<Record<string, unknown>>(
+    "select name, email, email_verified, role from users join memberships on user_id = users.id",
+  );
+  return rows;
+};
+
+it("a provider can't sign in an account of another issuer", async () => {
+  const { upstream } = await createUpstream(config);
+  const appFetch = await startServer(getDb, config, { ...upstream, isIssuerOf: () => false });
+
+  const { response } = await submitLogin(createBrowser(appFetch), appUrl("/auth/login"), bob);
+
+  expect(response.status).toBe(502);
+  await expect(storedMembers()).resolves.toStrictEqual([]);
+});
+
 describe("the end of an MCP grant", () => {
   it("moves with each confirmation, for the client that refreshes and no other", async () => {
     const appFetch = await startServer(getDb, config);
@@ -188,13 +206,6 @@ it("an outage suspends access after 24 hours, and access returns with the provid
   await expect(browser.status()).resolves.toBe(200);
 });
 
-const storedMembers = async () => {
-  const { rows } = await getDb().$client.query<Record<string, unknown>>(
-    "select name, email, email_verified, role from users join memberships on user_id = users.id",
-  );
-  return rows;
-};
-
 describe("when a refreshed ID token leaves claims out", () => {
   const { ORG_TRUST_ALL_USERS: _, ...withoutRule } = env;
   const login = "alice@example.com";
@@ -245,8 +256,8 @@ describe("when a refreshed ID token leaves claims out", () => {
   it("an answer without an ID token changes and extends nothing, even in an outage", async () => {
     const { upstream, refresh } = await createUpstream(config, (dexRefresh) => async (token) => {
       const answer = await dexRefresh(token);
-      return answer.type === "claims"
-        ? { type: "no-claims", nextRefreshToken: answer.nextRefreshToken }
+      return answer.type === "identified"
+        ? { type: "not-identified", nextRefreshToken: answer.nextRefreshToken }
         : answer;
     });
     const appFetch = await startServer(getDb, config, upstream);
@@ -391,7 +402,10 @@ describe("after a new server secret", () => {
 describe("a provider that refuses offline access still signs people in", () => {
   it("when it refuses in the redirect", async () => {
     const appFetch = await startServer(getDb, config);
-    const browse = createBrowser(appFetch, (url) => url.origin === config.oidc.issuer.origin);
+    const browse = createBrowser(
+      appFetch,
+      (url) => url.origin === oidcSettingsOf(config).issuer.origin,
+    );
     const { url: first } = await browse(appUrl("/auth/login"));
     expect(first.searchParams.get("scope")).toContain("offline_access");
 
@@ -401,12 +415,12 @@ describe("a provider that refuses offline access still signs people in", () => {
     });
     const { url: second } = await browse(appUrl(`/auth/callback?${callback.toString()}`));
 
-    expect(second.origin).toBe(config.oidc.issuer.origin);
+    expect(second.origin).toBe(oidcSettingsOf(config).issuer.origin);
     expect(second.searchParams.get("scope")).not.toContain("offline_access");
   });
 
   it("when it refuses in exchange for the code", async () => {
-    const dex = await discoverUpstream(config);
+    const dex = await discoverUpstream(config.publicUrl, oidcSettingsOf(config));
     const appFetch = await startServer(getDb, config, {
       ...dex,
       finishLogin: async (callbackUrl, checks) =>

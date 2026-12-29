@@ -10,13 +10,18 @@ import {
 } from "waku/router/server";
 
 import { signedOutPath } from "../auth/session.ts";
-import { signInFromPagePath } from "../shared/shell.ts";
+import { loginPath, signInFromPagePath } from "../shared/shell.ts";
 
 import { consentPath } from "./pages.ts";
 
 type Resolve = (pathname: string, query: string) => Promise<unknown>;
 
-const pagesWithoutSession: ReadonlySet<string> = new Set([signedOutPath, consentPath, "/404"]);
+const pagesWithoutSession: ReadonlySet<string> = new Set([
+  signedOutPath,
+  consentPath,
+  loginPath,
+  "/404",
+]);
 
 export const nonceInterceptor: HandlerInterceptor = async (next) => {
   const page = tryGetContext()?.get("page");

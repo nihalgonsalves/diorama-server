@@ -6,17 +6,20 @@ import { accessAllowsData } from "@diorama-server/core/data/data-rules";
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
 import type { ReadDocument, StoredDocument } from "@diorama-server/core/data/data-writes";
+import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { collectionOf } from "@diorama-server/protocol/data";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 
 import { readDataRules } from "./access.ts";
+import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { notifyChange } from "./change-feed.ts";
 import { ago } from "./columns.ts";
 import { recordContributor } from "./contributors.ts";
 import { documentColumns, selectQuery } from "./data-queries.ts";
 import type { Database, Transaction } from "./database.ts";
 import { clockTimestamp, excluded, sumOrZero } from "./expressions.ts";
-import { pageData, pageDataWrites, pageDocuments, users } from "./schema.ts";
+import { dioramas, pageData, pageDataWrites, pageDocuments, users } from "./schema.ts";
+import { isPersonal } from "./storage-reservations.ts";
 
 const queryTimeout = Temporal.Duration.from({ seconds: 5 });
 const maxQueries = 5;
@@ -46,6 +49,17 @@ const withAuthorNames = async (
     createdBy: author(document.createdBy),
     updatedBy: author(document.updatedBy),
   }));
+};
+
+const fitsOrgLimit = async (tx: Transaction, orgId: string, addedBytes: number) => {
+  if (!(await isPersonal(tx, orgId))) return true;
+  await lockUntilTransactionEnds(tx, "org-data", orgId);
+  const [total] = await tx
+    .select({ bytes: sumOrZero(pageData.bytes) })
+    .from(dioramas)
+    .innerJoin(pageData, eq(pageData.dioramaId, dioramas.id))
+    .where(eq(dioramas.orgId, orgId));
+  return (total?.bytes ?? 0) + addedBytes <= personalOrgLimits.maxDataBytes;
 };
 
 const readDocuments = async (tx: Transaction, dioramaId: string, paths: string[]) =>
@@ -134,7 +148,7 @@ export const createPostgresDataStore = (db: Database): DataStore => {
     },
 
     write: async (access, batch) => {
-      const { dioramaId, principal } = access;
+      const { dioramaId, diorama, principal } = access;
       // Refused before taking the diorama's lock; `decideWrite` checks again.
       const refused = batch.writes.find(({ path }) => !accessAllowsData(access, "write", path));
       if (refused) return { outcome: "forbidden", path: refused.path };
@@ -173,6 +187,10 @@ export const createPostgresDataStore = (db: Database): DataStore => {
         if (decision.outcome !== "apply") return decision;
 
         const { version, changes, usage } = decision;
+        const addedBytes = usage.bytes - state.bytes;
+        if (addedBytes > 0 && !(await fitsOrgLimit(tx, diorama.orgId, addedBytes))) {
+          return { outcome: "quota-exceeded" };
+        }
         await recordContributor(tx, { dioramaId, userId: authorId, kind: "data" });
         const kept = changes.flatMap(({ document }) => (document ? [document] : []));
         const deleted = changes.flatMap(({ path, document }) => (document ? [] : [path]));

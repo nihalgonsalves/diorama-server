@@ -236,11 +236,19 @@ CREATE TABLE "memberships" (
 	CONSTRAINT "memberships_role" CHECK ("role" in ('member', 'admin'))
 );
 
+CREATE TABLE "org_publishes" (
+	"org_id" uuid PRIMARY KEY,
+	"window_start" timestamp with time zone DEFAULT now() NOT NULL,
+	"count" integer NOT NULL
+);
+
 CREATE TABLE "orgs" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
 	"slug" text NOT NULL UNIQUE,
 	"name" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"kind" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "orgs_kind" CHECK ("kind" in ('team', 'personal'))
 );
 
 CREATE TABLE "page_data" (
@@ -414,6 +422,7 @@ ALTER TABLE "grants" ADD CONSTRAINT "grants_issuer_subject_accounts_issuer_subje
 ALTER TABLE "membership_groups" ADD CONSTRAINT "membership_groups_F068DaKRJLI9_fkey" FOREIGN KEY ("user_id","org_id") REFERENCES "memberships"("user_id","org_id") ON DELETE CASCADE;
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id");
+ALTER TABLE "org_publishes" ADD CONSTRAINT "org_publishes_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE CASCADE;
 ALTER TABLE "page_data" ADD CONSTRAINT "page_data_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
 ALTER TABLE "page_data_writes" ADD CONSTRAINT "page_data_writes_diorama_id_page_data_diorama_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "page_data"("diorama_id") ON DELETE CASCADE;
 ALTER TABLE "page_documents" ADD CONSTRAINT "page_documents_diorama_id_page_data_diorama_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "page_data"("diorama_id") ON DELETE CASCADE;

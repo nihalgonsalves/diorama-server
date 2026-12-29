@@ -33,6 +33,7 @@ const joinPages = ({ pages }: { pages: Listed[] }): Listed => {
   return {
     ...(first?.query === undefined ? {} : { query: first.query }),
     scope: first?.scope ?? "direct",
+    org_kind: first?.org_kind ?? "team",
     ...(first?.archived === undefined ? {} : { archived: first.archived }),
     dioramas: pages.flatMap((page) => page.dioramas),
     ...(first?.pinned_dioramas === undefined ? {} : { pinned_dioramas: first.pinned_dioramas }),

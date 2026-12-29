@@ -24,7 +24,7 @@ import type { DioramaToolsContext } from "./context.ts";
 
 export const registerLibraryTools = (
   server: McpAppsServer,
-  { config, principal, dioramas, viewerResources }: DioramaToolsContext,
+  { config, principal, getOrg, dioramas, viewerResources }: DioramaToolsContext,
 ) => {
   const summarise = summariseWith(config, principal);
 
@@ -35,12 +35,16 @@ export const registerLibraryTools = (
     archived,
     limit,
   }: z.infer<typeof listDioramasInputSchema>) => {
-    const listed = await dioramas.list({ limit, cursor, query, scope, archived });
+    const [listed, org] = await Promise.all([
+      dioramas.list({ limit, cursor, query, scope, archived }),
+      getOrg(),
+    ]);
     if (listed.outcome === "invalid") return failed(listed.message);
     return succeeded(linkedDioramaListSchema, {
       list_url: appUrl(config, listPath(principal.orgSlug, listed)),
       ...(listed.query === undefined ? {} : { query: listed.query }),
       scope: listed.scope,
+      org_kind: org.kind,
       ...(listed.archived ? { archived: true } : {}),
       dioramas: listed.dioramas.map(summarise),
       ...(listed.pinnedDioramas === undefined

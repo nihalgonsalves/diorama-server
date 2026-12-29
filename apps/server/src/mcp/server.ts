@@ -3,6 +3,7 @@ import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
 import { orgMemberSchema } from "@diorama-server/core/auth/principal";
 import type { ContentAccess } from "@diorama-server/core/content/content-access";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
+import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import {
   type AuthInfo,
@@ -59,6 +60,7 @@ export const createMcpServer = ({
   commentsFor,
   commentEventsFor,
   dataFor,
+  orgs,
   viewRouter,
   clientNames,
   contentAccess,
@@ -73,6 +75,7 @@ export const createMcpServer = ({
   commentsFor: Services["commentsFor"];
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
+  orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
   contentAccess: ContentAccess;
@@ -99,6 +102,7 @@ export const createMcpServer = ({
     config,
     principal,
     oauthGrantId: grantId,
+    getOrg: async () => orgs.getOrg(principal.orgId),
     dioramas,
     contentAccess,
     viewerResources,
@@ -163,7 +167,7 @@ export const createMcpServer = ({
           server: {
             nodeEnv: config.nodeEnv,
             publicUrl: config.publicUrl.href,
-            oidcIssuer: config.oidc.issuer.href,
+            oidcIssuer: principal.issuer,
             nodeVersion: process.version,
           },
         });

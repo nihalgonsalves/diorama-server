@@ -15,6 +15,9 @@ import { defineMiddleware } from "hono/handler";
 import { z } from "zod";
 
 import type { Config } from "../config.ts";
+import type { Pages } from "../http/pages.ts";
+import type { Mode } from "../modes/mode.ts";
+import { signInPath } from "../shared/shell.ts";
 
 import { accessLifetime } from "./access-lifetime.ts";
 import { browserLabel } from "./browser-label.ts";
@@ -23,10 +26,14 @@ import type { SignInContinuation } from "./pending-login.ts";
 import type { ProviderChecks } from "./provider-checks.ts";
 import type { UpstreamLogin, UpstreamSignInResult } from "./upstream-login.ts";
 
+/** Only sign-in sets the cookie, but each use can extend the session. */
+const longestCookieLifetime = Temporal.Duration.from({ hours: 400 * 24 });
+const extendAfter = Temporal.Duration.from({ hours: 1 });
 const providerCheckInterval = Temporal.Duration.from({ hours: 1 });
 
 const loginQuerySchema = z.object({
   return_to: z.optional(returnPathSchema),
+  provider: z.string().optional(),
 });
 
 export const signedOutPath = "/signed-out";
@@ -44,11 +51,15 @@ export const createBrowserSessions = ({
   sessions,
   providerChecks,
   upstreamLogin,
+  pages,
+  mode,
 }: {
   config: Config;
+  mode: Pick<Mode, "useExtendsAccess">;
   sessions: SessionStore;
   providerChecks: ProviderChecks;
   upstreamLogin: UpstreamLogin;
+  pages: Pages;
 }) => {
   const cookies = cookiePolicy(config);
   const cookieName = cookies.name("session");
@@ -88,6 +99,10 @@ export const createBrowserSessions = ({
     const session = idHash === undefined ? undefined : await getSession(idHash);
     if (idHash === undefined || !session) return undefined;
 
+    const extendFrom = Temporal.Now.instant().add(accessLifetime).subtract(extendAfter);
+    if (mode.useExtendsAccess && Temporal.Instant.compare(session.expiresAt, extendFrom) < 0) {
+      await sessions.extendSession(idHash, accessLifetime);
+    }
     return {
       idHash,
       principal: session.principal,
@@ -117,7 +132,7 @@ export const createBrowserSessions = ({
       case "created":
         setCookie(c, cookieName, id, {
           ...cookies.options,
-          maxAge: accessLifetime.total("seconds"),
+          maxAge: (mode.useExtendsAccess ? longestCookieLifetime : accessLifetime).total("seconds"),
         });
         return { type: "started", idHash };
       default:
@@ -191,15 +206,25 @@ export const createBrowserSessions = ({
       result.success ? undefined : c.text("Invalid return_to.", 400),
     ),
     async (c) => {
-      const beginning = await upstreamLogin.begin(c, {
-        kind: "browser",
-        returnTo: sameOriginPath(c.req.valid("query").return_to, config.publicUrl),
-      });
+      const { return_to: returnTo = "/", provider: providerId } = c.req.valid("query");
+      const site = c.req.header("sec-fetch-site");
+      const isFromAnotherSite = site === "cross-site" || site === "same-site";
+      const beginning = await upstreamLogin.begin(
+        c,
+        { kind: "browser", returnTo: sameOriginPath(returnTo, config.publicUrl) },
+        {
+          providerId: isFromAnotherSite ? undefined : providerId,
+          account: "any",
+          choiceUrl: (id) => signInPath(returnTo, id),
+        },
+      );
       switch (beginning.type) {
         case "redirect":
           return beginning.response;
         case "request-too-long":
           return c.text("Invalid return_to.", 400);
+        case "choice-needed":
+          return pages.renderSignIn(c, { choices: beginning.choices });
         default:
           return beginning satisfies never;
       }

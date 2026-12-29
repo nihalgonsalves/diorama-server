@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
+import type { ListScope } from "@diorama-server/core/dioramas/diorama-store";
 import { Check, LayoutGrid, List, ListFilter, RefreshCw, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useEffect, useEffectEvent, useRef } from "react";
 
@@ -51,6 +52,7 @@ export const DioramaListControls = ({
   search: { query, scope, archived },
   onSearch,
   onPreview,
+  scopes,
   orgName,
   hrefFor,
   layout,
@@ -61,6 +63,7 @@ export const DioramaListControls = ({
   search: ListSearch;
   onSearch: (search: ListSearch) => void;
   onPreview?: (search: ListSearch) => void;
+  scopes?: readonly ListScope[] | undefined;
   orgName?: string | undefined;
   hrefFor?: (search: ListSearch) => string;
   layout: ListLayout;
@@ -132,6 +135,7 @@ export const DioramaListControls = ({
     <>
       <ScopeTabs
         scope={scope}
+        scopes={scopes}
         orgName={orgName}
         hrefFor={hrefFor && ((to) => hrefFor({ query, scope: to, archived }))}
         onPick={(picked) => {

@@ -15,9 +15,10 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { endAccess } from "./accounts.ts";
+import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { sameMembership } from "./columns.ts";
 import type { Transaction } from "./database.ts";
-import { commentFeeds, dioramaAccess, dioramas, memberships, storedFiles } from "./schema.ts";
+import { commentFeeds, dioramaAccess, dioramas, memberships, orgs, storedFiles } from "./schema.ts";
 import { usePostgresStorage } from "./test-storage.ts";
 import { useTestDatabase, waitForBlockedQuery } from "./testing.ts";
 
@@ -144,6 +145,31 @@ it("the cleanup leaves a file that an upload is reserving again", async () => {
     });
   });
   await expect(store.leaseUnusedFiles(hour, hour, 20)).resolves.toMatchObject({ checked: 0 });
+});
+
+it("uploads that wait for their personal org's lock leave connections for other orgs", async () => {
+  const { owner, diorama } = await setUp("uploader");
+  await getDb().update(orgs).set({ kind: "personal" }).where(eq(orgs.id, owner.orgId));
+  const other = await setUp("other");
+
+  const { uploads } = await getDb().transaction(async (tx) => {
+    await lockUntilTransactionEnds(tx, "org-files", owner.orgId);
+    const started = Array.from({ length: 20 }, async (_, index) =>
+      storage().dioramas.tryReserveStorage(owner.orgId, diorama.id, [
+        { sha256: `upload-${index}`, size: 1 },
+      ]),
+    );
+    await waitForBlockedQuery(getDb());
+    await expect(
+      storage().dioramas.tryReserveStorage(other.owner.orgId, other.diorama.id, [
+        { sha256: "other", size: 1 },
+      ]),
+    ).resolves.toStrictEqual({ outcome: "reserved" });
+    return { uploads: Promise.all(started) };
+  });
+
+  const outcomes = (await uploads).map(({ outcome }) => outcome);
+  expect(new Set(outcomes)).toStrictEqual(new Set(["reserved"]));
 });
 
 it("a comment never appears before one with an earlier position", async () => {

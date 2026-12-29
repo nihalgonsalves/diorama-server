@@ -52,6 +52,7 @@ const personSummary = ({ userId, name, email }: Person) => ({
 const sharingSummary = (sharing: DioramaSharing) => ({
   version: sharing.version,
   org_name: sharing.orgName,
+  org_kind: sharing.orgKind,
   owner: personSummary(sharing.owner),
   entries: sharing.entries.map(({ subject, role }) => ({
     subject:

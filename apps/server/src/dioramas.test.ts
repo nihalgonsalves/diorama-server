@@ -31,6 +31,7 @@ import {
   signInToMcp,
   startServer,
   structured,
+  testEnv,
 } from "../test/testing.ts";
 
 import { commentListSchema, commentIdSchema, linkedCommentListSchema } from "./shared/comments.ts";
@@ -98,9 +99,7 @@ describe("diorama tools", () => {
     });
     const id = published.diorama.id;
     expect(published.diorama.current_version.number).toBe(1);
-    expect(published.diorama.url).toBe(
-      `https://localhost:4000${viewerPath(config.mode.org.slug, id)}`,
-    );
+    expect(published.diorama.url).toBe(`https://localhost:4000${viewerPath(testEnv.ORG_SLUG, id)}`);
 
     const listed = await structured(listDioramasOutputSchema, alice, "list_dioramas", {});
     expect(listed.dioramas).toMatchObject([
@@ -111,7 +110,7 @@ describe("diorama tools", () => {
     ).resolves.toMatchObject({ query: "q3 RESULTS", dioramas: [{ id }] });
     await expect(
       structured(listDioramasOutputSchema, alice, "list_dioramas", { query: "annual" }),
-    ).resolves.toStrictEqual({ query: "annual", scope: "direct", dioramas: [] });
+    ).resolves.toStrictEqual({ query: "annual", scope: "direct", org_kind: "team", dioramas: [] });
 
     const opened = await structured(dioramaWithFilesSchema, alice, "open_diorama", {
       diorama_id: id,
@@ -160,7 +159,7 @@ describe("diorama tools", () => {
       { content: "<!doctype html><title>Linked</title>" },
     );
     const args = { diorama_id: diorama.id };
-    const orgUrl = `https://localhost:4000${orgPath(config.mode.org.slug)}`;
+    const orgUrl = `https://localhost:4000${orgPath(testEnv.ORG_SLUG)}`;
 
     await expect(
       structured(linkedDioramaListSchema, alice, "list_dioramas", {}),
@@ -173,7 +172,7 @@ describe("diorama tools", () => {
     const { versions } = await structured(linkedVersionHistorySchema, alice, "list_versions", args);
     expect(versions.map(({ url }) => url)).toStrictEqual([version_url]);
     expect(version_url).toBe(
-      `https://localhost:4000${viewerPath(config.mode.org.slug, diorama.id, diorama.current_version.id)}`,
+      `https://localhost:4000${viewerPath(testEnv.ORG_SLUG, diorama.id, diorama.current_version.id)}`,
     );
     await expect(
       structured(linkedCommentListSchema, alice, "list_comments", args),

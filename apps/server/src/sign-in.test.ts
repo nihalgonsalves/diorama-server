@@ -15,6 +15,7 @@ import {
   directivesOf,
   endlessBody,
   letTimePass,
+  oidcSettingsOf,
   metadataDocumentClientId,
   postMcp,
   requestRefresh,
@@ -304,7 +305,9 @@ describe("signing in to the browser UI", () => {
   });
 
   const startSignIn = async (
-    browse = createBrowser(appFetch, (url) => url.href.startsWith(config.oidc.issuer.href)),
+    browse = createBrowser(appFetch, (url) =>
+      url.href.startsWith(oidcSettingsOf(config).issuer.href),
+    ),
   ) => {
     const { url } = await browse(appUrl("/auth/login"));
     return { browse, state: url.searchParams.get("state") ?? "" };
@@ -453,7 +456,7 @@ describe("admission", () => {
     const statuses = await signInBothWays("dave@contractor.example");
     const browse = createBrowser(
       await startServer(getDb, parseConfig({ ...withoutRule, ORG_GROUP: "staff" })),
-      (url) => url.href.startsWith(config.oidc.issuer.href),
+      (url) => url.href.startsWith(oidcSettingsOf(config).issuer.href),
     );
     const { url } = await browse(appUrl("/auth/login"));
 

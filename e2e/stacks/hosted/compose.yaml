@@ -1,0 +1,23 @@
+# Makes the single stack a hosted one, with Dex in place of Google. Paths start at stacks/single.
+services:
+  server:
+    environment:
+      ORG_MODE: hosted
+      ORG_GROUP: !reset null
+      ORG_ADMIN_CLAIM: !reset null
+      ORG_ADMIN_VALUES: !reset null
+      # The tests never follow the redirect to the real GitHub.
+      HOSTED_PROVIDER_CONFIG: >-
+        [
+          {
+            "type": "google",
+            "clientId": "diorama-e2e",
+            "clientSecret": "diorama-e2e-secret",
+            "replacementUrl": "http://localhost:${E2E_DEX_PORT}/dex"
+          },
+          { "type": "github", "clientId": "diorama-e2e", "clientSecret": "unused" }
+        ]
+
+  dex:
+    volumes:
+      - ../hosted/generated/dex.yaml:/etc/dex/config.yaml:ro

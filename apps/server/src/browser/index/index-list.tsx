@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import type { ListScope } from "@diorama-server/core/dioramas/diorama-store";
 import { deletedPath } from "@diorama-server/core/orgs/org-paths";
 import { Trash2 } from "lucide-react";
 import { type ReactNode, startTransition, useOptimistic, useState } from "react";
@@ -32,12 +33,14 @@ const rememberLayout = async (layout: ListLayout) =>
 export const IndexList = ({
   orgSlug,
   orgName,
+  scopes,
   search: listed,
   layout: initialLayout,
   children,
 }: {
   orgSlug: string;
   orgName: string;
+  scopes: readonly ListScope[];
   search: ListSearch;
   layout: ListLayout;
   children: ReactNode;
@@ -59,6 +62,7 @@ export const IndexList = ({
           });
         }}
         orgName={orgName}
+        scopes={scopes}
         hrefFor={(to) => listPath(orgSlug, to)}
         layout={layout}
         moreItems={
