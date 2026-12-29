@@ -18,5 +18,6 @@
       ["sibling", "type-sibling"],
       ["index", "type-index"]
     ]
-  }
+  },
+  "overrides": [{ "files": ["**/*.md"], "options": { "proseWrap": "always" } }]
 }

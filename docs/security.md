@@ -1,0 +1,81 @@
+# Security model
+
+A page runs code written by its editors with the rights of whoever opens it. We
+[isolate each version](./frame-architecture.md) in a sandbox on a separate origin and limit it to
+one diorama. **Editors can read anything you enter**, including data hidden from other viewers.
+
+We trust the server operator, the sign-in provider and its admins, and Cloudflare on Workers. We
+treat other sites, anonymous visitors, the next person using a shared browser and anyone with a
+stolen token as potential attackers. We trust members only within their roles and apps only within
+the access you grant. Even your own agent can be misled.
+
+## Who can do what?
+
+- **Roles.** Only people with a role can read or change a diorama. External guests can only view or
+  comment on the diorama shared with them.
+- **Sharing.** Only the owner can share, in their browser. The first signed-in account to accept an
+  invitation gets access, even if someone forwarded it. For that reason, the app sends the link only
+  by email and never shows it to the owner. The owner can see who accepted and revoke access.
+- **Consent.** An MCP app gets access only after you click Allow.
+- **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
+  the view, those comments appear as your own.
+
+Sharing requires the owner's session on the app origin. At `/mcp`, a bearer token identifies the
+app's grant. Neither an answer to an MCP elicitation nor a host's approval prompt proves to the
+server that the owner agreed to a particular change.
+
+A misled agent can publish, comment, change page data, and delete or restore dioramas within your
+role. It can't share. It can permanently delete your comments but other people's replies survive.
+Unless you restore a deleted diorama, the server permanently deletes it and everyone's comments and
+page data after [`DELETED_RETENTION_DAYS`](environment.md) (default 30).
+
+In `hosted`, deleting your account is irreversible. Confirmation at Google or GitHub may take only
+one click. Other people's dioramas keep your shared page data without your name.
+
+## When does access end?
+
+Once a session, app grant or role ends, the next request fails. Open pages stop within about a
+minute. A page data write already underway can finish, with no fixed deadline.
+
+Losing access at the sign-in provider has different consequences.
+
+- **`single`.** The app and MCP clients can keep access for about an hour, or up to 24 hours during
+  a provider outage. If the provider issued no refresh token, or its last answer to a check had no
+  ID token, access can last up to 30 days. A page that is already open can keep using its page data
+  for up to 12 hours if the app isn't open too.
+- **`hosted`.** We check Google or GitHub only at sign-in. Losing the account or revoking access
+  there leaves browsers and apps connected until 30 days of inactivity, sign-out or disconnection.
+
+Comment webhooks can continue for up to 24 hours without a provider check.
+
+**Stolen MCP tokens.** An access token lasts an hour. Pages opened with it can stay open another 12
+hours unless you disconnect the app. Reusing a replaced refresh token revokes access for both
+parties. Theft can go undetected if the app stops refreshing or the thief always refreshes within a
+minute of it. [`MCP_GRANT_MAX_DAYS`](environment.md) can cap that exposure.
+
+## What can a page reach?
+
+- **Isolation.** A page can't act as you in the app, another diorama or the chat.
+- **No leaks.** Pages can send data out only through approved CDNs, links and navigation, with two
+  known browser exceptions. Safari allows arbitrary destinations via WebRTC and
+  `<link rel="preconnect">`. Chromium before 152 also allows WebRTC.
+
+## What depends on the deployment?
+
+**Stolen database.** All content is readable. The database contains no usable sign-ins or tokens.
+
+With PostgreSQL, the database independently restricts what the content server can read and write.
+SQLite and [Workers](workers.md) rely on application-level enforcement.
+
+**Private network.** Blocking server requests to private addresses depends on the
+[egress proxy](deployment.md). On Workers, Cloudflare blocks them.
+
+**Availability.** No one person should be able to stop the server for everyone. We can't yet
+guarantee this.
+
+- Storage and publishing are unlimited in `single`. In `hosted`, one person can create multiple
+  accounts to exceed personal organization limits.
+- Each non-owner can fill only part of a diorama's page data. Several people together can fill it.
+  The owner can clear an individual's data.
+- Workers count simultaneous requests and open pages per instance, so users can exceed those limits.
+  A heavy search can stall a diorama for about a second and sometimes affect others.

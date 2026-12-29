@@ -23,19 +23,35 @@ const daysSchema = z.coerce
   .max(3650)
   .transform((days) => Temporal.Duration.from({ hours: days * 24 }));
 
-const sharedEnvSchema = z.object({
-  APP_NAME: z.string().trim().min(1).max(64).default("Diorama"),
-  SERVER_SECRET: secretListSchema("SERVER_SECRET"),
+export const sharedEnvSchema = z.object({
+  APP_NAME: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .default("Diorama")
+    .describe("Name shown in the app, chats and MCP clients."),
+  SERVER_SECRET: secretListSchema("SERVER_SECRET").describe("App secrets, newest first."),
   /** Exactly the reverse proxies in front of the server: too many lets clients choose their rate-limit address. */
   TRUSTED_PROXY_HOPS: z.coerce
     .number({
       error: "TRUSTED_PROXY_HOPS must be the number of reverse proxies in front of the server",
     })
     .int()
-    .min(1),
-  OAUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(0).default(300),
-  MCP_GRANT_MAX_DAYS: daysSchema.optional(),
-  DELETED_RETENTION_DAYS: daysSchema.prefault(30),
+    .min(1)
+    .describe("Exact number of reverse proxies in front of the app, at least one."),
+  OAUTH_RATE_LIMIT_PER_MINUTE: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(300)
+    .describe("OAuth requests per client address per app instance. Zero disables the limit."),
+  MCP_GRANT_MAX_DAYS: daysSchema
+    .optional()
+    .describe("Maximum days before an MCP client must sign in again (1–3650)."),
+  DELETED_RETENTION_DAYS: daysSchema
+    .prefault(30)
+    .describe("Days before permanent deletion of a page, versions, comments and data (1–3650)."),
   ...pageSourcesEnvSchema.shape,
   ...telemetryEnvSchema.shape,
   SOURCE_URL: httpUrlSchema()
@@ -60,14 +76,21 @@ const sharedEnvSchema = z.object({
     "VIEW_FONT_ORIGINS",
     httpsDomainUrlSchema("VIEW_FONT_ORIGINS must be comma-separated https URLs on domains"),
     ["https://assets.claude.ai"],
-  ),
+  ).describe("Comma-separated HTTPS origins for chat fonts."),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
-  EGRESS_PROXY: z.union([z.literal("none"), httpUrlSchema()], {
-    error: "EGRESS_PROXY must be the URL of an egress proxy such as Smokescreen, or none",
-  }),
+  EGRESS_PROXY: z
+    .union([z.literal("none"), httpUrlSchema()], {
+      error: "EGRESS_PROXY must be the URL of an egress proxy such as Smokescreen, or none",
+    })
+    .describe(
+      "Proxy for URLs supplied by clients. See [network requirements](deployment.md#network).",
+    ),
 });
 
-const modeEnvSchema = z.discriminatedUnion("ORG_MODE", [singleModeEnvSchema, hostedModeEnvSchema]);
+export const modeEnvSchema = z.discriminatedUnion("ORG_MODE", [
+  singleModeEnvSchema,
+  hostedModeEnvSchema,
+]);
 
 const envSchema = sharedEnvSchema.and(siteUrlsSchema).and(modeEnvSchema);
 
@@ -109,9 +132,15 @@ export type Config = Omit<ReturnType<typeof parseConfig>, "mode">;
 
 export type ModeConfig = ReturnType<typeof parseConfig>["mode"];
 
-const nodeEnvSchema = z
+export const nodeEnvSchema = z
   .object({
-    PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
+    PORT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(65_535)
+      .default(4000)
+      .describe("HTTP port behind the reverse proxy."),
     DATABASE_URL: databaseLocationSchema,
   })
   .transform(({ PORT, DATABASE_URL }) => ({ port: PORT, database: DATABASE_URL }));
