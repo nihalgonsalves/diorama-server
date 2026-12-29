@@ -1,5 +1,22 @@
 name: diorama
 
+x-server-env: &server-env
+  PORT: 4001
+  SERVER_SECRET: ${SERVER_SECRET:?run `mise run setup`}
+  TRUSTED_PROXY_HOPS: 1
+  EGRESS_PROXY: http://smokescreen:4750
+  S3_ENDPOINT: http://s3:8333
+  S3_ACCESS_KEY_ID: diorama-dev
+  S3_SECRET_ACCESS_KEY: diorama-dev-secret
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
+
+x-hosted-site: &hosted-site
+  APP_NAME: diorama.town
+  APP_URL: https://hosted.localhost:4000
+  CONTENT_URL: https://hosted-content.localhost:4002
+  DATABASE_URL: &hosted-database file:///data/diorama.db
+  S3_BUCKET: diorama-hosted
+
 services:
   postgres:
     attach: false
@@ -7,7 +24,7 @@ services:
     environment:
       POSTGRES_PASSWORD: postgres
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
@@ -31,15 +48,16 @@ services:
         - action: rebuild
           path: ./packages/storage-postgres/migrations
 
-  # The server shares this network namespace, so the issuer and public URLs (localhost:5556,
-  # localhost:4000) resolve to Caddy both from the host and from inside the server container.
   caddy:
     attach: false
     image: caddy:2.11.9
+    networks:
+      default:
+        aliases:
+          - hosted.localhost
     ports:
-      - "4000:4000"
-      - "4002:4002"
-      - "5556:5556"
+      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:4002:4002"
       - "127.0.0.1:6274:6274"
       - "127.0.0.1:6275:6275"
     volumes:
@@ -108,9 +126,9 @@ services:
     build:
       context: .
       target: dev
-    network_mode: service:caddy
+    command: ["pnpm", "--filter", "@diorama-server/server", "dev", "--host", "0.0.0.0"]
     environment:
-      PORT: 4001
+      <<: *server-env
       APP_URL: https://localhost:4000
       CONTENT_URL: https://content.localhost:4002
       ORG_NAME: Diorama Dev
@@ -118,20 +136,13 @@ services:
       ORG_TRUST_ALL_USERS: "true"
       ORG_ADMIN_CLAIM: groups
       ORG_ADMIN_VALUES: '["admins"]'
-      OIDC_ISSUER: http://localhost:5556/dex
+      OIDC_ISSUER: http://dex.localhost:5556/dex
       OIDC_ALLOW_INSECURE_HTTP: "true"
       OIDC_PROVIDER_NAME: Dex
       OIDC_CLIENT_ID: diorama-dev
       OIDC_CLIENT_SECRET: diorama-dev-secret
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
-      SERVER_SECRET: ${SERVER_SECRET:?run `mise run setup`}
-      TRUSTED_PROXY_HOPS: 1
-      EGRESS_PROXY: http://smokescreen:4750
-      S3_ENDPOINT: http://s3:8333
       S3_BUCKET: diorama
-      S3_ACCESS_KEY_ID: diorama-dev
-      S3_SECRET_ACCESS_KEY: diorama-dev-secret
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
     volumes:
       - view-build:/usr/src/app/apps/server/build:ro
     depends_on:
@@ -211,7 +222,6 @@ services:
       context: .
       target: dev
     command: ["node", "--watch", "--enable-source-maps", "./apps/content/src/index.ts"]
-    network_mode: service:caddy
     environment:
       PORT: 4003
       APP_URL: https://localhost:4000
@@ -270,6 +280,64 @@ services:
           path: ./package.json
         - action: rebuild
           path: ./apps/content/package.json
+
+  migrate-hosted:
+    extends: migrate
+    environment:
+      DATABASE_URL: *hosted-database
+    volumes:
+      - hosted-data:/data
+    depends_on: !reset {}
+    develop: !override
+      watch:
+        - action: rebuild
+          path: ./packages/storage-sqlite/migrations
+
+  server-hosted:
+    extends: server
+    environment: !override
+      <<: [*server-env, *hosted-site]
+      ORG_MODE: hosted
+      # The GitHub button does not work here: GitHub refuses this client.
+      HOSTED_PROVIDER_CONFIG: >-
+        [
+          {
+            "type": "google",
+            "clientId": "diorama-dev",
+            "clientSecret": "diorama-dev-secret",
+            "replacementUrl": "http://dex.localhost:5556/dex"
+          },
+          { "type": "github", "clientId": "diorama-dev", "clientSecret": "unused" }
+        ]
+      EMAIL_FROM: dioramas@example.com
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
+    volumes:
+      - hosted-data:/data
+    depends_on:
+      migrate: !reset null
+      migrate-hosted:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  content-hosted:
+    extends: content
+    environment:
+      <<: *hosted-site
+    volumes:
+      - hosted-data:/data
+    depends_on:
+      content-database-login: !reset null
+      migrate-hosted:
+        condition: service_completed_successfully
+
+  mailpit:
+    attach: false
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
 
   # The MCP Inspector at http://localhost:6274; its URL with the API token is in its logs.
   # A read-only --config session refuses the writes OAuth makes, so each start copies the
@@ -331,6 +399,12 @@ services:
     # included and remove postgres in favour of sqlite again
     image: ghcr.io/dexidp/dex:v2.46.1
     command: ["dex", "serve", "/etc/dex/config.yaml"]
+    networks:
+      default:
+        aliases:
+          - dex.localhost
+    ports:
+      - "127.0.0.1:5556:5556"
     volumes:
       - ./dev/dex/config.yaml:/etc/dex/config.yaml:ro
     depends_on:
@@ -353,7 +427,7 @@ services:
       - -s3
       - -s3.config=/etc/seaweedfs/s3.json
     ports:
-      - "${S3_PORT:-8333}:8333"
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
     volumes:
       - s3:/data
       - ./dev/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
@@ -371,15 +445,18 @@ services:
       - -c
       # The master can pass its healthcheck before it has elected a leader, and then refuses commands.
       - |
-        for attempt in $$(seq 30); do
-          out=$$(echo 's3.bucket.create -name diorama' | weed shell -master=s3:9333 2>&1)
-          case "$$out" in
-            *"already exists"*) exit 0 ;;
-            *rror*) echo "$$out"; sleep 1 ;;
-            *) exit 0 ;;
-          esac
-        done
-        exit 1
+        create_bucket() {
+          for attempt in $$(seq 30); do
+            out=$$(echo "s3.bucket.create -name $$1" | weed shell -master=s3:9333 2>&1)
+            case "$$out" in
+              *"already exists"*) return 0 ;;
+              *rror*) echo "$$out"; sleep 1 ;;
+              *) return 0 ;;
+            esac
+          done
+          return 1
+        }
+        create_bucket diorama && create_bucket diorama-hosted
     depends_on:
       s3:
         condition: service_healthy
@@ -387,6 +464,7 @@ services:
 volumes:
   content-build:
   dex-postgres:
+  hosted-data:
   inspector:
   postgres:
   s3:

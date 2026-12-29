@@ -25,6 +25,7 @@ const stackOf = (name: StackName, callbackPath: string) => {
     generatedDir,
     appUrl: new URL(`https://localhost:${ports.app}`),
     issuerUrl: new URL(`http://localhost:${ports.dex}/dex`),
+    githubUrl: new URL(`http://localhost:${ports.github}`),
     caddyRootCertificate: new URL("caddy-root.crt", generatedDir),
     callbackPath,
   };
@@ -78,9 +79,10 @@ const memoryStorage: [string, string] = [
   "storage:\n  type: memory",
 ];
 
-const replaceOnce = (text: string, from: string, to: string) => {
-  if (!text.includes(from)) throw new Error(`dev/dex/config.yaml no longer has ${from}`);
-  return text.replace(from, to);
+const replaceOnce = (text: string, from: string | RegExp, to: string) => {
+  const replaced = text.replace(from, to);
+  if (replaced === text) throw new Error(`dev/dex/config.yaml no longer has ${String(from)}`);
+  return replaced;
 };
 
 export const emailFinders = Array.from(
@@ -104,13 +106,13 @@ const emailFinderLogins = emailFinders
 const dexConfig = async (stack: (typeof stacks)[StackName]) =>
   `${(
     [
-      ["issuer: http://localhost:5556/dex", `issuer: ${stack.issuerUrl.href}`],
+      [/^issuer: .*$/m, `issuer: ${stack.issuerUrl.href}`],
       memoryStorage,
       ["id: diorama-dev", "id: diorama-e2e"],
       ["name: diorama (dev)", "name: diorama (e2e)"],
       ["secret: diorama-dev-secret", "secret: diorama-e2e-secret"],
       ["https://localhost:4000/auth/callback", new URL(stack.callbackPath, stack.appUrl).href],
-    ] satisfies [string, string][]
+    ] satisfies [string | RegExp, string][]
   ).reduce(
     (config, [from, to]) => replaceOnce(config, from, to),
     await readFile(new URL("../../dev/dex/config.yaml", import.meta.url), "utf8"),

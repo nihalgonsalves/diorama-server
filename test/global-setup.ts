@@ -11,7 +11,6 @@ import type { TestProject } from "vitest/node";
 
 const s3Bucket = "diorama";
 
-const devIssuer = "http://localhost:5556/dex";
 const devCallback = "      - https://localhost:4000/auth/callback";
 /** Each run stops its containers at the end, so checkouts can't share them. */
 const checkoutId = createHash("sha256")
@@ -25,9 +24,10 @@ const testPort = 20_000 + (Number.parseInt(checkoutId, 16) % 10_000);
 const testIssuer = `http://localhost:${testPort}/dex`;
 const persistentIssuer = `http://localhost:${testPort + 10_000}/dex`;
 
-const replaceOnce = (config: string, from: string, to: string) => {
-  if (!config.includes(from)) throw new Error(`dev/dex/config.yaml no longer has ${from}`);
-  return config.replace(from, to);
+const replaceOnce = (config: string, from: string | RegExp, to: string) => {
+  const replaced = config.replace(from, to);
+  if (replaced === config) throw new Error(`dev/dex/config.yaml no longer has ${String(from)}`);
+  return replaced;
 };
 
 const postgresStorage = (host: string, login: string) => `storage:
@@ -57,7 +57,7 @@ const hostedPeople = ["erin", "frank"]
 const startDex = async (name: string, issuer: string, storage: string) => {
   const devConfig = await readFile(new URL("../dev/dex/config.yaml", import.meta.url), "utf8");
   const config = [
-    [`issuer: ${devIssuer}`, `issuer: ${issuer}`] as const,
+    [/^issuer: .*$/m, `issuer: ${issuer}`] as const,
     [postgresStorage("dex-postgres", "dex"), storage] as const,
     [devCallback, `${devCallback}\n${devCallback}/google`] as const,
   ].reduce((text, [from, to]) => replaceOnce(text, from, to), devConfig);

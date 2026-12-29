@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Team lunch poll</title>
+    <meta
+      name="description"
+      content="Vote for where the team eats on Friday. Everyone has one vote that only they can change, and the counts are live."
+    />
+    <meta property="og:image" content="preview.svg" />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        max-width: 36rem;
+        margin: 0 auto;
+        padding: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      fieldset {
+        display: grid;
+        gap: var(--space-2);
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: var(--space-4);
+        padding: 0;
+      }
+      h1 {
+        margin: 0;
+        font-size: var(--font-heading-lg-size);
+        line-height: var(--font-heading-lg-line-height);
+      }
+      .option {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: var(--space-1) var(--space-3);
+        align-items: center;
+        padding: var(--space-3);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-lg);
+        cursor: pointer;
+      }
+      .option:has(:checked) {
+        border-color: var(--color-border-info);
+        background: var(--color-background-info);
+      }
+      .option:has(:focus-visible) {
+        outline: var(--border-width-thick) solid var(--color-ring-info);
+        outline-offset: var(--space-0-5);
+      }
+      .option input {
+        margin: 0;
+        accent-color: var(--color-border-info);
+      }
+      .option input:focus-visible {
+        outline: none;
+      }
+      .count {
+        font-variant-numeric: tabular-nums;
+      }
+      .bar,
+      .voters {
+        grid-column: 2 / -1;
+      }
+      .bar {
+        height: var(--space-2);
+        overflow: hidden;
+        border-radius: var(--border-radius-xs);
+        background: var(--color-background-tertiary);
+      }
+      .bar span {
+        display: block;
+        height: 100%;
+        background: var(--color-border-info);
+      }
+      .voters {
+        min-height: var(--font-text-sm-line-height);
+        font-size: var(--font-text-sm-size);
+        line-height: var(--font-text-sm-line-height);
+        color: var(--color-text-secondary);
+        overflow-wrap: anywhere;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: var(--space-8);
+        margin-top: var(--space-4);
+      }
+      footer p {
+        margin: 0;
+      }
+      button {
+        padding: var(--space-2) var(--space-3);
+        font: inherit;
+        color: inherit;
+        background: var(--color-background-primary);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-md);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <fieldset id="options">
+        <legend><h1>Where do we eat on Friday?</h1></legend>
+      </fieldset>
+    </form>
+    <footer>
+      <p id="total"></p>
+      <button type="button" id="withdraw" hidden>Withdraw my vote</button>
+    </footer>
+    <p id="status" role="status"></p>
+    <script type="module">
+      const optionsList = document.getElementById("options");
+      const withdraw = document.getElementById("withdraw");
+      const say = (text) => {
+        document.getElementById("status").textContent = text;
+      };
+
+      const connect = async () => {
+        try {
+          const data = await diorama.use("data");
+          if (data === null) say("This poll needs page data, which isn't offered here.");
+          return data;
+        } catch {
+          say("The poll can't be reached. Reload to try again.");
+          return null;
+        }
+      };
+
+      const element = (tag, properties, ...children) => {
+        const created = Object.assign(document.createElement(tag), properties);
+        created.append(...children);
+        return created;
+      };
+
+      const db = await connect();
+      if (db !== null) {
+        const myVote = db.doc(`votes/${db.user.id}`);
+        const rows = new Map();
+        let votes = [];
+        let isIncomplete = false;
+        let latestChoice;
+        let previousWrite = Promise.resolve();
+
+        const isMine = ({ id }) => id === db.user.id;
+
+        const currentVotes = () => {
+          if (latestChoice === undefined) return votes;
+          const { option } = latestChoice;
+          const others = votes.filter((vote) => !isMine(vote));
+          return option === null ? others : [...others, { id: db.user.id, data: { option } }];
+        };
+
+        const dropConfirmedChoice = () => {
+          const saved = votes.find(isMine);
+          const isConfirmed =
+            saved === undefined
+              ? latestChoice?.option === null && latestChoice.version !== undefined
+              : saved.version >= latestChoice?.version;
+          if (isConfirmed) latestChoice = undefined;
+        };
+
+        const showVotes = () => {
+          const current = currentVotes();
+          const counted = current.filter(({ data }) => rows.has(data.option));
+          for (const [option, { radio, count, bar, voters }] of rows) {
+            const here = counted.filter(({ data }) => data.option === option);
+            radio.checked = here.some(isMine);
+            count.textContent = here.length;
+            bar.style.width = `${(100 * here.length) / Math.max(1, counted.length)}%`;
+            voters.textContent = here
+              .map((vote) =>
+                isMine(vote) ? "You" : (vote.createdBy.name ?? "Someone without a name"),
+              )
+              .join(", ");
+          }
+          const total = `${counted.length} ${counted.length === 1 ? "vote" : "votes"}`;
+          document.getElementById("total").textContent = isIncomplete
+            ? `Only the first ${total} are counted here.`
+            : `${total} so far`;
+          withdraw.hidden = !current.some(isMine);
+        };
+
+        const writeVote = async (option) => {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const { version } = await myVote.get();
+            try {
+              if (option !== null) return await myVote.set({ option }, { ifVersion: version });
+              return version === null
+                ? { version: 0 }
+                : await myVote.delete({ ifVersion: version });
+            } catch (error) {
+              if (error.code !== "conflict") throw error;
+            }
+          }
+          throw new Error("The vote kept changing in another window");
+        };
+
+        const vote = async (option, savedMessage) => {
+          const choice = { option };
+          latestChoice = choice;
+          say("");
+          showVotes();
+          const write = previousWrite.then(async () =>
+            latestChoice === choice ? writeVote(option) : undefined,
+          );
+          previousWrite = write.catch(() => {});
+          try {
+            const written = await write;
+            if (latestChoice !== choice) return;
+            choice.version = written.version;
+            dropConfirmedChoice();
+            say(savedMessage);
+          } catch {
+            if (latestChoice !== choice) return;
+            latestChoice = undefined;
+            say("Your vote wasn't saved. Try again.");
+          }
+          showVotes();
+        };
+
+        const addRow = ({ id, data }) => {
+          const radio = element("input", { type: "radio", name: "option", value: id });
+          const count = element("span", { className: "count" });
+          const bar = element("span", {});
+          const voters = element("span", { className: "voters" });
+          radio.addEventListener("change", () => vote(id, `You voted for ${data.label}.`));
+          rows.set(id, { radio, count, bar, voters });
+          optionsList.append(
+            element(
+              "label",
+              { className: "option" },
+              radio,
+              element("span", { textContent: data.label }),
+              count,
+              element("span", { className: "bar", ariaHidden: "true" }, bar),
+              voters,
+            ),
+          );
+        };
+
+        const stopped = () => say("Live counts stopped. Reload to see the latest.");
+        db.collection("options")
+          .orderBy("order")
+          .onSnapshot(({ docs }) => {
+            for (const row of optionsList.querySelectorAll(".option")) row.remove();
+            rows.clear();
+            for (const option of docs) addRow(option);
+            showVotes();
+          }, stopped);
+        db.collection("votes").onSnapshot(({ docs, hasMore }) => {
+          votes = docs;
+          isIncomplete = hasMore;
+          dropConfirmedChoice();
+          showVotes();
+        }, stopped);
+
+        withdraw.addEventListener("click", () => vote(null, "Your vote is withdrawn."));
+      }
+    </script>
+  </body>
+</html>

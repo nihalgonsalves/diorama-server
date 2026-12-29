@@ -48,13 +48,8 @@ test("a person can change the account before they allow a client", async ({ page
   await expect(page.getByRole("main")).toContainText(`stays signed in as ${bob}`);
 });
 
-test("the GitHub link leads to GitHub", async ({ page }) => {
-  await page.goto("/");
-  const link = page.getByRole("link", { name: "Continue with GitHub" });
-
-  const response = await page.request.get((await link.getAttribute("href")) ?? "", {
-    maxRedirects: 0,
-  });
-  const redirect = new URL(response.headers()["location"] ?? "");
-  expect(redirect.origin + redirect.pathname).toBe("https://github.com/login/oauth/authorize");
+test("a person signs in with GitHub, which gives their email address", async ({ page }) => {
+  await page.goto("/account");
+  await page.getByRole("link", { name: "Continue with GitHub" }).click();
+  await expect(page.getByRole("region", { name: "Profile" })).toContainText("octocat@example.com");
 });

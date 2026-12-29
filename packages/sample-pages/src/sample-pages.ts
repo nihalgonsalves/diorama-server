@@ -1,10 +1,12 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { glob, readdir, readFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Hex } from "@diorama-server/core/crypto/digest";
+import { isAppIcon } from "@diorama-server/core/dioramas/app-icon";
 import { contentTypeFor } from "@diorama-server/core/dioramas/content-types";
 import { dioramaLimits } from "@diorama-server/core/dioramas/diorama-limits";
+import { manifestPath, parseManifest } from "@diorama-server/core/dioramas/diorama-manifest";
 import { dioramaPathSchema, byPath, entryFile } from "@diorama-server/core/dioramas/diorama-paths";
 import { readPageMetadata } from "@diorama-server/core/dioramas/page-metadata";
 import { jsonCodec } from "@diorama-server/core/json-codec";
@@ -42,6 +44,7 @@ export type SamplePage = {
   slug: string;
   title: string;
   versions: SampleVersion[];
+  currentFiles: SampleFile[];
   dataAfterFirstPublish: { path: string; data: Record<string, z.core.util.JSONType> }[];
 };
 
@@ -50,7 +53,7 @@ const readDirectory = async (directory: URL): Promise<SampleFile[]> => {
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
   const files = await Promise.all(
     entries
-      .filter((entry) => entry.isFile())
+      .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
       .map(async (entry) => {
         const file = join(entry.parentPath, entry.name);
         const path = dioramaPathSchema.parse(relative(root, file));
@@ -75,9 +78,19 @@ const readConfig = async (page: URL) => {
   return jsonCodec(pageConfigSchema).parse(text);
 };
 
-const titleOfEachVersion = (slug: string, versions: SampleVersion[]) => {
+const requireAppIcon = (name: string, files: Map<string, SampleFile>) => {
+  const manifestFile = files.get(manifestPath);
+  if (manifestFile === undefined) throw new Error(`${name} has no ${manifestPath}`);
+  const parsed = parseManifest(new TextDecoder().decode(manifestFile.bytes));
+  if (parsed.outcome === "invalid") throw new Error(`${name}: ${parsed.message}`);
+  const icon = files.get(parsed.manifest.app?.icon ?? "");
+  if (icon === undefined || !isAppIcon(icon)) throw new Error(`${name} needs a usable app.icon`);
+};
+
+const checkVersions = (slug: string, versions: SampleVersion[]) => {
   const current = new Map<string, SampleFile>();
   const titles = versions.map((version, index) => {
+    const name = `${slug} version ${index + 1}`;
     for (const path of version.remove) current.delete(path);
     for (const file of version.files) current.set(file.path, file);
     const files = [...current.values()];
@@ -88,31 +101,35 @@ const titleOfEachVersion = (slug: string, versions: SampleVersion[]) => {
       }
     }
     const entry = current.get(entryFile);
-    if (entry === undefined) throw new Error(`${slug} version ${index + 1} has no ${entryFile}`);
+    if (entry === undefined) throw new Error(`${name} has no ${entryFile}`);
     const html = new TextDecoder().decode(entry.bytes);
     if (!/^\s*<!doctype html>/i.test(html)) {
-      throw new Error(`${slug} version ${index + 1} doesn't start with a doctype`);
+      throw new Error(`${name} doesn't start with a doctype`);
     }
     const { metadata, warnings } = readPageMetadata(html, files);
-    if (warnings.length > 0 || metadata.title === undefined || metadata.description === undefined) {
-      throw new Error(
-        `${slug} version ${index + 1} needs a title and description: ${warnings.join(" ")}`,
-      );
+    if (
+      warnings.length > 0 ||
+      metadata.title === undefined ||
+      metadata.description === undefined ||
+      metadata.thumbnailPath === undefined
+    ) {
+      throw new Error(`${name} needs a title, description and og:image: ${warnings.join(" ")}`);
     }
+    requireAppIcon(name, current);
     return metadata.title;
   });
   const [title] = titles;
   if (title === undefined || titles.some((other) => other !== title)) {
     throw new Error(`${slug}'s versions must all have the same title`);
   }
-  return title;
+  return { title, currentFiles: byPath([...current.values()]) };
 };
 
 export const loadSamplePages = async (): Promise<SamplePage[]> => {
-  const slugs = (await readdir(pagesDirectory, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .toSorted();
+  const entryPages = await Array.fromAsync(
+    glob(`*/site/${entryFile}`, { cwd: fileURLToPath(pagesDirectory) }),
+  );
+  const slugs = entryPages.map((path) => dirname(dirname(path))).toSorted();
   const pages = await Promise.all(
     slugs.map(async (slug) => {
       const page = new URL(`${slug}/`, pagesDirectory);
@@ -123,10 +140,12 @@ export const loadSamplePages = async (): Promise<SamplePage[]> => {
           remove,
         })),
       );
+      const { title, currentFiles } = checkVersions(slug, versions);
       return {
         slug,
-        title: titleOfEachVersion(slug, versions),
+        title,
         versions,
+        currentFiles,
         dataAfterFirstPublish: config.data,
       };
     }),

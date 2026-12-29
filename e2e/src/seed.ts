@@ -5,33 +5,66 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { mapConcurrently } from "@diorama-server/core/concurrency";
+import { writtenAndRemoved } from "@diorama-server/core/dioramas/version-files";
 import { requireLocalUrl } from "@diorama-server/sample-pages/local-server";
 import { loadSamplePages, type SamplePage } from "@diorama-server/sample-pages/sample-pages";
-import { listDioramasOutputSchema } from "@diorama-server/server/shared/diorama-tools";
+import {
+  downloadDioramaOutputSchema,
+  listDioramasOutputSchema,
+} from "@diorama-server/server/shared/diorama-tools";
 import type { Client } from "@modelcontextprotocol/client";
 import { chromium } from "@playwright/test";
 
+import { signInWithGoogle } from "./hosted.ts";
 import { callTool, connectMcp, type McpTarget } from "./mcp.ts";
-import { publishSampleVersions } from "./sample-pages.ts";
+import { publishSampleVersion, publishSampleVersions, writeSampleData } from "./sample-pages.ts";
 import { signIn } from "./sign-in.ts";
 
-const findByTitle = async (client: Client, title: string, archived: boolean) => {
+const findOldestOwnByTitle = async (client: Client, title: string, archived: boolean) => {
   const { dioramas } = await callTool(client, listDioramasOutputSchema, "list_dioramas", {
     query: title,
+    scope: "owned",
     archived,
     limit: 100,
   });
-  return dioramas.find((diorama) => diorama.title === title);
+  // A duplicate keeps its original's title. Ids sort by the time they were created.
+  return dioramas
+    .filter((diorama) => diorama.title === title)
+    .toSorted((a, b) => (a.id < b.id ? -1 : 1))
+    .at(0);
 };
 
-const publishMissingVersions = async (client: Client, page: SamplePage) => {
-  const current = await findByTitle(client, page.title, false);
-  if (current === undefined && (await findByTitle(client, page.title, true)) !== undefined) {
+const publishChangedFiles = async (client: Client, page: SamplePage, dioramaId: string) => {
+  const { files } = await callTool(client, downloadDioramaOutputSchema, "download_diorama", {
+    diorama_id: dioramaId,
+  });
+  const { changedPaths, removedPaths } = writtenAndRemoved(files, page.currentFiles);
+  if (changedPaths.length === 0 && removedPaths.length === 0) return "kept";
+  await publishSampleVersion(
+    client,
+    {
+      files: page.currentFiles.filter(({ path }) => changedPaths.includes(path)),
+      remove: removedPaths,
+    },
+    dioramaId,
+  );
+  return "updated";
+};
+
+const publishSeed = async (client: Client, page: SamplePage) => {
+  const current = await findOldestOwnByTitle(client, page.title, false);
+  if (
+    current === undefined &&
+    (await findOldestOwnByTitle(client, page.title, true)) !== undefined
+  ) {
     return "archived";
   }
-  const published = current?.current_version.number ?? 0;
-  await publishSampleVersions(client, page, { published, dioramaId: current?.id });
-  return published >= page.versions.length ? "kept" : "published";
+  if (current === undefined) {
+    await publishSampleVersions(client, page);
+    return "published";
+  }
+  await writeSampleData(client, current.id, page);
+  return publishChangedFiles(client, page, current.id);
 };
 
 const seed = async (target: McpTarget, login: string) => {
@@ -40,7 +73,7 @@ const seed = async (target: McpTarget, login: string) => {
   try {
     const { client } = await connectMcp(browser, login, { target });
     await mapConcurrently(pages, 1, async (page) => {
-      console.log(`${(await publishMissingVersions(client, page)).padEnd(10)}${page.title}`);
+      console.log(`${(await publishSeed(client, page)).padEnd(10)}${page.title}`);
     });
     await client.close();
   } finally {
@@ -50,9 +83,9 @@ const seed = async (target: McpTarget, login: string) => {
 
 const composeFile = fileURLToPath(new URL("../../compose.yaml", import.meta.url));
 
-/** With a tunnel, the dev stack answers only at its public URL. */
-const devStackUrl = async () => {
-  const printUrl = ["exec", "--no-TTY", "server", "printenv", "APP_URL"];
+/** With a tunnel, the single-org server answers only at its public URL. */
+const devStackUrl = async (service: "server" | "server-hosted") => {
+  const printUrl = ["exec", "--no-TTY", service, "printenv", "APP_URL"];
   const { stdout } = await promisify(execFile)("docker", [
     "compose",
     "--file",
@@ -70,7 +103,8 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       url: { type: "string" },
-      issuer: { type: "string", default: "http://localhost:5556/dex" },
+      hosted: { type: "boolean", default: false },
+      issuer: { type: "string", default: "http://dex.localhost:5556/dex" },
       login: { type: "string", default: "alice@example.com" },
       ca: {
         type: "string",
@@ -79,12 +113,15 @@ if (import.meta.main) {
     },
   });
   const appUrl =
-    values.url === undefined ? await devStackUrl() : requireLocalUrl(values.url, "server URL");
+    values.url === undefined
+      ? await devStackUrl(values.hosted ? "server-hosted" : "server")
+      : requireLocalUrl(values.url, "server URL");
   const issuerUrl = requireLocalUrl(values.issuer, "identity provider URL");
   const target: McpTarget = {
     mcpUrl: new URL("/mcp", appUrl),
     caCertificate: pathToFileURL(resolve(values.ca)),
-    signIn: async (page, login) => signIn(page, login, issuerUrl),
+    signIn: async (page, login) =>
+      (values.hosted ? signInWithGoogle : signIn)(page, login, issuerUrl),
   };
   await access(values.ca).catch(() => {
     throw new Error(`No CA certificate at ${values.ca}: run mise run setup, or pass --ca`);

@@ -3,14 +3,21 @@
     {
       "name": "diorama-server",
       "credentials": [{ "accessKey": "diorama-dev", "secretKey": "diorama-dev-secret" }],
-      "actions": ["Read:diorama", "Write:diorama", "List:diorama"]
+      "actions": [
+        "Read:diorama",
+        "Write:diorama",
+        "List:diorama",
+        "Read:diorama-hosted",
+        "Write:diorama-hosted",
+        "List:diorama-hosted"
+      ]
     },
     {
       "name": "diorama-content",
       "credentials": [
         { "accessKey": "diorama-content-dev", "secretKey": "diorama-content-dev-secret" }
       ],
-      "actions": ["Read:diorama"]
+      "actions": ["Read:diorama", "Read:diorama-hosted"]
     }
   ]
 }

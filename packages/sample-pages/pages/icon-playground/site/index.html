@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diorama icon playground</title>
+    <meta
+      name="description"
+      content="Adjust the perspective, colours and details of the diorama.town illustration and connector icon, then export either as SVG or PNG."
+    />
+    <meta property="og:image" content="preview.svg" />
+    <style id="theme">
+      :root {
+        color-scheme: light dark;
+        --ink: var(--color-text-primary, CanvasText);
+        --paper: var(--color-background-secondary, Canvas);
+        --panel: var(--color-background-primary, Canvas);
+        --line: var(--color-border-primary, GrayText);
+        --muted: var(--color-text-secondary, CanvasText);
+        --accent: var(--color-background-brand, CanvasText);
+        --soft: var(--color-background-tertiary, ButtonFace);
+        --s: var(--space-2, 0.5rem);
+        --m: var(--space-4, 1rem);
+        --l: var(--space-6, 1.5rem);
+        --r: var(--border-radius-xl, 1rem);
+        --font: var(--font-text-md-size, medium)/var(--font-text-md-line-height, 1.5)
+          var(--font-sans, system-ui);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        max-width: 1160px;
+        background: var(--paper);
+        color: var(--ink);
+        font: var(--font);
+        padding: var(--l);
+      }
+      header,
+      nav,
+      .row,
+      label,
+      footer,
+      section {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--s);
+      }
+      header {
+        margin-bottom: var(--l);
+        flex-wrap: wrap;
+      }
+      strong {
+        font-size: var(--font-heading-lg-size, larger);
+      }
+      strong span {
+        color: var(--ink);
+      }
+      small,
+      figcaption,
+      footer {
+        color: var(--muted);
+        font-size: var(--font-text-xs-size, smaller);
+      }
+      button,
+      select {
+        font: inherit;
+        font-size: var(--font-text-sm-size, smaller);
+        font-weight: var(--font-weight-medium, 500);
+        cursor: pointer;
+        background: var(--panel);
+        color: inherit;
+        border: var(--border-width-regular, thin) solid var(--line);
+        border-radius: var(--s);
+        padding: var(--s) var(--m);
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--ink);
+      }
+      .primary {
+        background: var(--accent);
+        color: var(--color-text-on-brand, Canvas);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: var(--l);
+        align-items: start;
+      }
+      article,
+      aside {
+        border-radius: var(--r);
+        background: var(--panel);
+        border: var(--border-width-regular, thin) solid var(--line);
+        overflow: hidden;
+      }
+      article {
+        position: sticky;
+        top: var(--m);
+      }
+      .tools,
+      aside {
+        padding: var(--m);
+      }
+      section {
+        justify-content: center;
+        height: clamp(340px, 56vh, 590px);
+        touch-action: none;
+        cursor: grab;
+      }
+      section:active {
+        cursor: grabbing;
+      }
+      figure {
+        margin: 0;
+        text-align: center;
+        min-width: 0;
+      }
+      section figure {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+      section svg {
+        width: 95%;
+        height: 89%;
+        min-height: 0;
+      }
+      figcaption {
+        padding: var(--s);
+      }
+      footer {
+        padding: var(--m);
+        justify-content: space-around;
+        border-top: var(--border-width-regular, thin) solid var(--line);
+      }
+      footer svg {
+        display: block;
+        margin: auto;
+      }
+      footer figure {
+        align-self: end;
+      }
+      article.inverse section,
+      article.inverse footer {
+        background: var(--color-background-inverse, CanvasText);
+      }
+      article.inverse figcaption {
+        color: var(--color-text-inverse, Canvas);
+      }
+      h2 {
+        font-size: var(--font-heading-sm-size, medium);
+        margin: 0;
+      }
+      label {
+        font-size: var(--font-text-sm-size, smaller);
+        margin-top: var(--m);
+      }
+      input {
+        accent-color: var(--ink);
+        width: 100%;
+        margin: var(--s) 0 0;
+        cursor: pointer;
+      }
+      output {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--font-weight-semibold, 600);
+      }
+      hr {
+        border: none;
+        border-top: var(--border-width-regular, thin) solid var(--line);
+        margin: var(--l) 0 var(--m);
+      }
+      select {
+        width: 54%;
+        padding: var(--s);
+      }
+      .quick button {
+        flex: 1;
+        padding: var(--s);
+      }
+      .quick {
+        margin-top: var(--s);
+      }
+      button[aria-pressed="true"] {
+        color: var(--ink);
+        background: var(--soft);
+      }
+      @media (max-width: 780px) {
+        main {
+          grid-template-columns: 1fr;
+          gap: var(--m);
+        }
+        article {
+          position: static;
+        }
+        section {
+          height: clamp(170px, 42vh, 360px);
+        }
+        body {
+          padding: var(--s);
+        }
+        header {
+          margin: var(--s);
+        }
+        footer {
+          padding: var(--s);
+        }
+        .tools small {
+          display: none;
+        }
+      }
+      #target {
+        width: auto;
+      }
+      nav {
+        flex-wrap: wrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .tools {
+        flex-wrap: wrap;
+      }
+      [role="status"]:not(:empty) {
+        padding-bottom: var(--m);
+      }
+      footer {
+        overflow: auto;
+        justify-content: space-between;
+      }
+      footer figure {
+        flex-shrink: 0;
+      }
+      @media (max-width: 400px) {
+        footer figure:first-child {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="playground">
+      <header>
+        <div>
+          <strong>diorama<span>.town</span></strong> &nbsp; <small>Icon playground</small>
+        </div>
+        <nav>
+          <button id="save">Save playground</button><button id="png">PNG</button
+          ><button class="primary" id="svg">Export SVG</button>
+        </nav>
+      </header>
+      <div role="status"></div>
+      <main>
+        <article>
+          <div class="row tools">
+            <select title="Choose artwork to export" id="target" aria-label="Export artwork">
+              <option value="Illustration">Export illustration</option>
+              <option value="Connector" selected>Export connector</option></select
+            ><small>Drag either view</small
+            ><button aria-pressed="false" id="dark">Invert preview</button>
+          </div>
+          <section></section>
+          <footer></footer>
+        </article>
+
+        <aside>
+          <div class="row">
+            <h2 id="heading">Shared scene</h2>
+            <button id="reset">Reset all</button>
+          </div>
+          <div id="shared"></div>
+          <div id="connector"></div>
+          <hr />
+          <h2>Illustration</h2>
+          <div id="independent"></div>
+          <div id="details"></div>
+        </aside>
+      </main>
+    </div>
+    <script id="app" type="module">
+      const ink = "#241941",
+        milk = "#fffbee",
+        lav = "#b5a2ff",
+        violet = "#673df6",
+        sun = "#ffce47",
+        leaf = "#13c39f",
+        pine = "#006965";
+      const p = (f, d) => '<path fill="' + f + '" d="' + d + '"/>',
+        r = (f, x, y, w, h, t = 0) =>
+          '<rect fill="' +
+          f +
+          '" x="' +
+          x +
+          '" y="' +
+          y +
+          '" width="' +
+          w +
+          '" height="' +
+          h +
+          '" rx="' +
+          t +
+          '"/>',
+        c = (f, x, y, a) =>
+          '<circle fill="' + f + '" cx="' + x + '" cy="' + y + '" r="' + a + '"/>',
+        dots = (f, x, y, a = 1.5) => [0, 1, 2].map((i) => c(f, x + i * 3 * a, y, a)).join(""),
+        g = (t, s) => '<g transform="' + t + '">' + s + "</g>";
+      const round = (n) => +n.toFixed(4);
+      const paint = [
+        [leaf, pine, "#83ebce"],
+        [lav, violet, "#ded4ff"],
+        [sun, "#ef9229", "#fff1ac"],
+        [milk, lav, "#f1ecff"],
+      ];
+      function renderScene({
+        angle,
+        yaw,
+        H,
+        s,
+        center,
+        color,
+        left,
+        right,
+        style,
+        border,
+        detail,
+        frame,
+        cubeStroke,
+        fade = 0,
+        outline = 0,
+        backdrop,
+      }) {
+        const bleed = style === "Violet" || style === "Full bleed";
+        const tinted = style === "Violet";
+        const framed = style === "Illustration" || style === "Original";
+        const W = 52,
+          depth = style === "Illustration" ? 3 : 0;
+        const extent = bleed ? 240 : W;
+        const rad = (angle * Math.PI) / 180,
+          rot = (yaw * Math.PI) / 180;
+        const u = Math.cos(rot),
+          q = Math.sin(rot),
+          v = q * Math.sin(rad),
+          w = u * Math.sin(rad),
+          z = Math.cos(rad);
+        const Y = H * z;
+        const pt = (a, b, h = 0) => [q * b - u * a, Y + v * a + w * b - z * h].map(round).join(" ");
+        const plane = (a, b, h, size) => [
+          pt(a, b, h),
+          pt(a + size, b, h),
+          pt(a + size, b + size, h),
+          pt(a, b + size, h),
+        ];
+        const polygon = (width, fill, ...points) =>
+          '<polygon fill="' +
+          fill +
+          '" stroke="' +
+          ink +
+          '" stroke-width="' +
+          round(width) +
+          '" stroke-linejoin="round" points="' +
+          points.join(" ") +
+          '"/>';
+        function wall(isRight, page) {
+          const matrix = [
+            isRight ? q : u,
+            isRight ? w : -v,
+            0,
+            z,
+            isRight ? 0 : -W * u,
+            isRight ? 0 : W * v,
+          ];
+          const x = isRight ? 0 : W - extent;
+          const y = bleed ? H - extent : 0;
+          const paper = isRight && tinted ? "#d2c7ff" : milk;
+          const chrome = detail ? Math.min(10, H * 0.2) : 0;
+          const sky = r(lav, x, chrome ? chrome : y, extent, H - (chrome || y));
+          const sunMark = c(sun, 31, chrome + (H - chrome) * 0.33, detail ? 6 : 8.5);
+          const mountain = p(
+            violet,
+            "M" +
+              (bleed ? -16 : 0) +
+              " " +
+              H +
+              " 14 " +
+              (chrome + (H - chrome) * 0.5) +
+              " 34 " +
+              H +
+              "Z",
+          );
+          const ridge = detail
+            ? p(ink, "M10 " + H + " 29 " + (H - (H - chrome) * 0.35) + " 48 " + H + "Z")
+            : "";
+          const heading = r(violet, 9, chrome + (H - chrome) * 0.24, 34, detail ? 5 : 8);
+          const lines = detail
+            ? r(ink, 9, chrome + (H - chrome) * 0.53, 28, 2.4, 1) +
+              r(ink, 9, chrome + (H - chrome) * 0.76, 19, 2.4, 1)
+            : "";
+          const code = g(
+            "translate(0 " + chrome + ") scale(1 " + (H - chrome) / 50 + ")",
+            '<path d="M15 16 8 25 15 34M37 16 44 25 37 34M29 14 23 36" fill="none" stroke="' +
+              violet +
+              '" stroke-width="3.6" stroke-linecap="round"/>',
+          );
+          const content = {
+            Image: sky + sunMark + mountain + ridge,
+            Text: heading + lines,
+            Blank: "",
+            Code: code,
+          }[page];
+          const header = detail
+            ? r(ink, x, chrome - frame / 2, extent, frame) + dots(ink, 6, chrome / 2, 1.35)
+            : "";
+          const edge = framed
+            ? '<rect width="52" height="' +
+              H +
+              '" fill="none" stroke="' +
+              ink +
+              '" stroke-width="' +
+              frame +
+              '" rx="1"/>'
+            : "";
+          return g(
+            "matrix(" + matrix.map(round).join(" ") + ")",
+            r(paper, x, y, extent, H - y) +
+              '<g opacity="' +
+              (1 - fade / 100) +
+              '">' +
+              content +
+              "</g>" +
+              header +
+              edge,
+          );
+        }
+        const floorEdge = depth
+          ? polygon(frame, lav, pt(W, 0), pt(W, W), pt(W, W, -depth), pt(W, 0, -depth)) +
+            polygon(frame, violet, pt(0, W), pt(W, W), pt(W, W, -depth), pt(0, W, -depth))
+          : "";
+        const ground = polygon(
+          framed ? frame : 0,
+          tinted ? "#efeaff" : framed ? milk : "#e5dfff",
+          ...plane(0, 0, 0, extent),
+        );
+        const seams = framed
+          ? ""
+          : '<path d="M' +
+            pt(extent, 0) +
+            "L" +
+            pt(0, 0) +
+            "L" +
+            pt(0, extent) +
+            "M" +
+            pt(0, 0) +
+            "L" +
+            pt(0, 0, bleed ? extent : H) +
+            '" fill="none" stroke="' +
+            ink +
+            '" stroke-opacity="' +
+            (tinted ? 0.75 : 0.35) +
+            '" stroke-width="' +
+            frame +
+            '"/>';
+        const a = center - s / 2,
+          base = plane(a, a, 0, s),
+          cap = plane(a, a, s, s);
+        const [l, d, t] = paint[color];
+        const shadow = detail ? p("#dcd1fa", "M" + plane(a - 3, a + 3, 0, s).join("L") + "Z") : "";
+        const rim = outline
+          ? '<path fill="none" stroke="' +
+            milk +
+            '" stroke-width="' +
+            (2 * outline + cubeStroke) +
+            '" stroke-linejoin="round" d="M' +
+            [base[1], cap[1], cap[0], cap[3], base[3]].join("L") +
+            '"/>'
+          : "";
+        const cube =
+          polygon(cubeStroke, l, base[1], base[2], cap[2], cap[1]) +
+          polygon(cubeStroke, d, base[2], base[3], cap[3], cap[2]) +
+          polygon(cubeStroke, t, ...cap);
+        const scene =
+          wall(false, left) + wall(true, right) + floorEdge + ground + seams + shadow + rim + cube;
+        const height = Y + W * (v + w) + z * depth;
+        const size = bleed
+          ? 100
+          : style === "Original"
+            ? 90
+            : depth && backdrop !== "Transparent"
+              ? 84.6
+              : 94;
+        const scale = size / Math.max(height, W * (u + q));
+        const art = g(
+          "translate(" +
+            round(50 + (W * (u - q) * scale) / 2) +
+            " " +
+            round(50 - (height * scale) / 2) +
+            ") scale(" +
+            round(scale) +
+            ")",
+          scene,
+        );
+        if (!bleed) {
+          const bg = depth
+            ? { Lavender: "#e5dfff", Ink: ink, Purple: violet }[backdrop]
+            : style === "Original"
+              ? ink
+              : null;
+          return (bg ? r(bg, 0, 0, 100, 100, 20) : "") + art;
+        }
+        return (
+          '<defs><clipPath id="crop">' +
+          r(milk, 0, 0, 100, 100, 20) +
+          '</clipPath></defs><g clip-path="url(#crop)">' +
+          art +
+          "</g>" +
+          (border
+            ? '<rect x="' +
+              border / 2 +
+              '" y="' +
+              border / 2 +
+              '" width="' +
+              (100 - border) +
+              '" height="' +
+              (100 - border) +
+              '" rx="' +
+              (20 - border / 2) +
+              '" fill="none" stroke="#382561" stroke-width="' +
+              border +
+              '"/>'
+            : "")
+        );
+      }
+
+      const $ = (selector) => document.querySelector(selector);
+      const shell = $("#playground").cloneNode(true);
+      const controls = new Map();
+      const values = () =>
+        Object.fromEntries(
+          Array.from(controls, ([key, input]) => [
+            key,
+            input.type === "range" ? input.valueAsNumber : input.value,
+          ]),
+        );
+      function control(group, key, title, options, initial, unit = "") {
+        const label = document.createElement("label");
+        label.textContent = title;
+        const input = document.createElement(typeof options[0] === "string" ? "select" : "input");
+        input.id = key;
+        label.htmlFor = key;
+        const container = $("#" + group);
+        container.append(label);
+        if (input instanceof HTMLSelectElement) {
+          for (const option of options) input.add(new Option(option, option));
+          label.append(input);
+        } else {
+          const [min, max, step] = options;
+          Object.assign(input, { type: "range", min, max, step });
+          const output = document.createElement("output");
+          output.dataset.unit = unit;
+          label.append(output);
+          container.append(input);
+        }
+        input.value = initial;
+        controls.set(key, input);
+      }
+      control("shared", "mode", "Views", ["Linked", "Independent"], "Linked");
+      control(
+        "shared",
+        "edges",
+        "Connector edges",
+        ["Violet", "Full bleed", "Open", "Original"],
+        "Violet",
+      );
+      control("shared", "colour", "Cube colour", ["Mint", "Purple", "Gold", "Ivory"], "Gold");
+      function geometry(group, detailed) {
+        const add = (name, ...args) => control(group, group + "-" + name, ...args);
+        add("angle", "Elevation", [15, 55, 0.5], 17, "°");
+        add("yaw", "Rotation", [20, 70, 0.5], 30, "°");
+        if (detailed) {
+          const presets = document.createElement("nav");
+          presets.className = "quick";
+          for (const angle of [17, 24, 28, 30, 36]) {
+            const button = document.createElement("button");
+            button.textContent = angle + "°";
+            button.onclick = () => {
+              controls.get(group + "-angle").value = angle;
+              update();
+            };
+            presets.append(button);
+          }
+          $("#" + group).append(presets);
+        }
+        add("height", "Wall height", [30, 68, 1], 50);
+        add("size", "Cube size", [10, 28, 0.1], detailed ? 19 : 15.7);
+        add("position", "Position toward front", [20, 42, 0.1], detailed ? 20 : 21.1);
+        add("cube", "Cube stroke", [5, 150, 5], detailed ? 40 : 20, "%");
+        add("frame", "Frame stroke", [0, 150, 5], detailed ? 30 : 20, "%");
+      }
+      geometry("connector", false);
+      control("connector", "border", "Outer border", [0, 6, 0.25], 2.5, "%");
+      geometry("independent", true);
+      control("details", "outline", "Cube outline", [0, 3, 0.1], 0);
+      control("details", "fade", "Page fade", [0, 80, 5], 0, "%");
+      const pages = ["Image", "Text", "Code", "Blank"];
+      control("details", "left", "Left page", pages, "Image");
+      control("details", "right", "Right page", pages, "Text");
+      control(
+        "details",
+        "backdrop",
+        "Backdrop",
+        ["Transparent", "Lavender", "Ink", "Purple"],
+        "Lavender",
+      );
+      const defaults = values();
+      function load(settings) {
+        for (const [key, input] of controls) {
+          if (key.endsWith("-position")) input.max = 42;
+          input.value = settings[key] ?? defaults[key];
+        }
+        update();
+      }
+      function model(group) {
+        const get = (name) => controls.get(group + "-" + name).valueAsNumber;
+        const detailed = group === "independent";
+        return {
+          angle: get("angle"),
+          yaw: get("yaw"),
+          H: get("height"),
+          s: get("size"),
+          center: get("position"),
+          frame: round(get("frame") * (detailed ? 0.0225 : 0.036)),
+          cubeStroke: round(get("cube") * (detailed ? 0.0148 : 0.036)),
+        };
+      }
+      const svg = (art, size) =>
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+        size +
+        '" height="' +
+        size +
+        '" viewBox="0 0 100 100">' +
+        art.replaceAll("crop", "crop" + size) +
+        "</svg>";
+      const scene = $("section");
+      let artwork;
+      function update() {
+        for (const group of ["connector", "independent"]) {
+          controls.get(group + "-position").max = round(
+            47 - controls.get(group + "-size").valueAsNumber / 2,
+          );
+        }
+        for (const input of controls.values()) {
+          if (input.type !== "range") continue;
+          const output = input.previousElementSibling.querySelector("output");
+          output.value = input.value + output.dataset.unit;
+        }
+        const { mode, colour, left, right, edges, outline, fade, backdrop, border } = values();
+        const linked = mode === "Linked";
+        $("#heading").textContent = linked ? "Shared scene" : "Connector";
+        $("#independent").hidden = linked;
+        $("#border").hidden = $("#border").previousElementSibling.hidden = ![
+          "Full bleed",
+          "Violet",
+        ].includes(edges);
+        const shared = { color: ["Mint", "Purple", "Gold", "Ivory"].indexOf(colour), left, right };
+        const connector = model("connector");
+        const illustration = linked ? connector : model("independent");
+        artwork = {
+          Illustration: renderScene({
+            ...shared,
+            ...illustration,
+            detail: true,
+            style: "Illustration",
+            outline,
+            fade,
+            backdrop,
+          }),
+          Connector: renderScene({ ...shared, ...connector, detail: false, style: edges, border }),
+        };
+        function figure(name, angle) {
+          return (
+            "<figure>" +
+            svg(artwork[name], 500) +
+            "<figcaption>" +
+            name +
+            " · " +
+            angle +
+            "°</figcaption></figure>"
+          );
+        }
+        scene.innerHTML =
+          figure("Illustration", illustration.angle) + figure("Connector", connector.angle);
+        $("footer").innerHTML = [96, 64, 48, 32, 24, 16]
+          .map(
+            (size) =>
+              "<figure>" +
+              svg(artwork.Connector, size) +
+              "<figcaption>" +
+              size +
+              "px</figcaption></figure>",
+          )
+          .join("");
+      }
+      $("aside").oninput = update;
+      $("#reset").onclick = () => load(defaults);
+      $("#dark").onclick = () =>
+        $("#dark").setAttribute("aria-pressed", $("article").classList.toggle("inverse"));
+      scene.onpointerdown = (start) => {
+        scene.setPointerCapture(start.pointerId);
+        const left = start.clientX < scene.getBoundingClientRect().left + scene.clientWidth / 2;
+        const group = left && $("#mode").value === "Independent" ? "independent" : "connector";
+        const { angle, yaw } = model(group);
+        scene.onpointermove = (event) => {
+          if (event.pointerId !== start.pointerId) return;
+          controls.get(group + "-angle").value = angle + (start.clientY - event.clientY) / 5;
+          controls.get(group + "-yaw").value = yaw + (event.clientX - start.clientX) / 5;
+          update();
+        };
+      };
+      scene.onlostpointercapture = () => (scene.onpointermove = null);
+      function standalone() {
+        shell.dataset.settings = new URLSearchParams(values()).toString();
+        return (
+          '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Diorama icon playground</title>' +
+          $("#theme").outerHTML +
+          "</head><body>" +
+          shell.outerHTML +
+          $("#app").outerHTML +
+          "</body></html>"
+        );
+      }
+      async function rasterize(source) {
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([source], { type: "image/svg+xml" }));
+        try {
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 1024;
+          canvas.getContext("2d").drawImage(image, 0, 0);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (!blob) throw new Error("PNG encoding failed");
+          return blob;
+        } finally {
+          URL.revokeObjectURL(image.src);
+        }
+      }
+      const download = await globalThis.diorama?.use("download");
+      const offline = location.protocol === "file:";
+      async function save(name, type, content) {
+        if (!offline) return download.save({ name, type, content });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([content], { type }));
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        return "started";
+      }
+      const status = $("[role=status]");
+      for (const [id, extension, type] of [
+        ["svg", "svg", "image/svg+xml"],
+        ["png", "png", "image/png"],
+        ["save", "html", "text/html"],
+      ]) {
+        const button = $("#" + id);
+        button.disabled = !download && !offline;
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const target = $("#target").value;
+            const source = svg(artwork[target], 1024);
+            const content =
+              id === "save" ? standalone() : id === "png" ? await rasterize(source) : source;
+            const name =
+              "diorama-" + (id === "save" ? "playground" : target.toLowerCase()) + "." + extension;
+            const result = await save(name, type, content);
+            status.textContent =
+              result === "refused"
+                ? "Download cancelled."
+                : result === "saved"
+                  ? "Saved " + name
+                  : "Started downloading " + name;
+          } catch {
+            status.textContent = "Could not export this file. Try another format.";
+          } finally {
+            button.disabled = false;
+          }
+        };
+      }
+      if (!download && !offline)
+        status.textContent =
+          "Downloads are unavailable here. Open this page in the Diorama app to export.";
+      load(Object.fromEntries(new URLSearchParams(shell.dataset.settings)));
+    </script>
+  </body>
+</html>

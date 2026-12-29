@@ -33,9 +33,13 @@ const tokenRequestSchema = z.object({
 export const startFakeGitHub = async ({
   clientId,
   clientSecret,
+  hostname = "127.0.0.1",
+  port = 0,
 }: {
   clientId: string;
   clientSecret: string;
+  hostname?: string;
+  port?: number;
 }) => {
   const people = new Map<number, Person>();
   const codes = new Map<string, z.infer<typeof authorizeSchema> & { personId: number }>();
@@ -108,7 +112,7 @@ export const startFakeGitHub = async ({
     return c.json(person.emails);
   });
 
-  const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+  const server = serve({ fetch: app.fetch, port, hostname });
   if (!server.listening) await once(server, "listening");
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("GitHub isn't on TCP");

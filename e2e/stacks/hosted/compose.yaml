@@ -1,4 +1,4 @@
-# Makes the single stack a hosted one, with Dex in place of Google. Paths start at stacks/single.
+# Makes the single stack hosted, with fakes for Google (Dex) and GitHub. Paths start at stacks/single.
 services:
   server:
     environment:
@@ -10,7 +10,6 @@ services:
       ORG_GROUP: !reset null
       ORG_ADMIN_CLAIM: !reset null
       ORG_ADMIN_VALUES: !reset null
-      # The tests never follow the redirect to the real GitHub.
       HOSTED_PROVIDER_CONFIG: >-
         [
           {
@@ -19,8 +18,40 @@ services:
             "clientSecret": "diorama-e2e-secret",
             "replacementUrl": "http://localhost:${E2E_DEX_PORT}/dex"
           },
-          { "type": "github", "clientId": "diorama-e2e", "clientSecret": "unused" }
+          {
+            "type": "github",
+            "clientId": "diorama-e2e",
+            "clientSecret": "diorama-e2e-secret",
+            "replacementUrl": "http://localhost:${E2E_GITHUB_PORT}"
+          }
         ]
+
+  caddy:
+    ports:
+      - "127.0.0.1:${E2E_GITHUB_PORT}:${E2E_GITHUB_PORT}"
+
+  github:
+    image: node:26-slim
+    network_mode: service:caddy
+    command:
+      - node
+      - --watch
+      - /repo/apps/server/test/fake-github-command.ts
+      - "${E2E_GITHUB_PORT}"
+      - diorama-e2e
+      - diorama-e2e-secret
+    volumes:
+      - ../../../node_modules:/repo/node_modules:ro
+      - ../../../packages:/repo/packages:ro
+      - ../../../apps/server:/repo/apps/server:ro
+    depends_on:
+      caddy:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:${E2E_GITHUB_PORT}')"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
 
   mailpit:
     image: axllent/mailpit:v1.35.1

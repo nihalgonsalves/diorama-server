@@ -127,7 +127,12 @@ const inProduction = (provider: object) => () =>
   });
 
 it("production takes no replacement for a provider", () => {
-  expect(inProduction(github)).not.toThrow();
+  const inProductionConfig = inProduction(github)();
+  expect(inProductionConfig).toHaveProperty("mode.providers.0.webUrl.href", "https://github.com/");
+  expect(inProductionConfig).toHaveProperty(
+    "mode.providers.0.apiUrl.href",
+    "https://api.github.com/",
+  );
   expect(inProduction({ ...github, replacementUrl: "https://other.example" })).toThrow(
     /replacementUrl works only outside production/,
   );

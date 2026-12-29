@@ -4,6 +4,11 @@
       "type": "http",
       "url": "https://localhost:4000/mcp",
       "protocolEra": "modern"
+    },
+    "diorama-hosted": {
+      "type": "http",
+      "url": "https://hosted.localhost:4000/mcp",
+      "protocolEra": "modern"
     }
   }
 }

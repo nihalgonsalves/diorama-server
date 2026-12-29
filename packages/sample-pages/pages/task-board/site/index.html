@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Team task board</title>
+    <meta
+      name="description"
+      content="Tasks for planning a party in three columns, live for everyone: editors add, assign and move them, and viewers follow along."
+    />
+    <meta property="og:image" content="preview.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Summer party</h1>
+      <button type="button" id="clear" hidden>Clear done tasks</button>
+    </header>
+    <form id="add" hidden>
+      <label for="title">New task</label>
+      <input id="title" name="title" maxlength="200" autocomplete="off" required />
+      <button class="primary">Add</button>
+    </form>
+    <p id="viewing" hidden>You can follow this board. Editors can change it.</p>
+    <p id="more" hidden>This board shows only its first 200 tasks.</p>
+    <p id="status" role="status"></p>
+    <main id="board"></main>
+    <script type="module" src="board.js"></script>
+  </body>
+</html>
