@@ -5,23 +5,24 @@ import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
+import emptyStage from "../assets/empty-stage.svg?inline";
+import searchedStage from "../assets/searched-stage.svg?inline";
+
 import { everyoneAt, type ListSearch, scopeName } from "./list-search.ts";
 
 export const emptyListStyle = css({
   paddingBlock: "8",
   paddingInline: "4",
-  borderWidth: "regular",
-  borderStyle: "dashed",
-  borderColor: "border-primary",
   borderRadius: "lg",
-  color: "text-secondary",
+  background: "background-secondary",
   textAlign: "center",
 });
 
 const styles = {
+  illustration: css({ display: "block", marginInline: "auto", marginBottom: "4" }),
   message: css({ margin: "0", overflowWrap: "anywhere" }),
   actions: flex({ wrap: "wrap", justify: "center", gap: "2", marginTop: "4" }),
-  action: cx(button(), css({ whiteSpace: "normal", overflowWrap: "anywhere" })),
+  action: css({ whiteSpace: "normal", overflowWrap: "anywhere" }),
 };
 
 type RenderSearch = (props: {
@@ -31,7 +32,7 @@ type RenderSearch = (props: {
 }) => ReactNode;
 
 type Explanation = { message: string; waysOut: WayOut[] };
-type WayOut = { label: string; change: Partial<ListSearch> };
+type WayOut = { label: string; change: Partial<ListSearch>; isPrimary?: boolean };
 
 const explain = (
   { query, scope, archived }: ListSearch,
@@ -46,7 +47,11 @@ const explain = (
       waysOut: [
         archived
           ? showActive
-          : { label: `Search ${scopeName(wider, orgName)}`, change: { scope: wider } },
+          : {
+              label: `Search ${scopeName(wider, orgName)}`,
+              change: { scope: wider },
+              isPrimary: true,
+            },
         { label: "Clear search", change: { query: undefined } },
       ],
     };
@@ -98,14 +103,24 @@ export const EmptyList = ({
   );
   return (
     <div className={emptyListStyle}>
+      <img
+        src={search.query === undefined ? emptyStage : searchedStage}
+        width="160"
+        height="160"
+        alt=""
+        className={styles.illustration}
+      />
       <p className={styles.message}>{message}</p>
       {waysOutHere.length > 0 && (
         <div className={styles.actions}>
-          {waysOutHere.map(({ label, change }) => (
+          {waysOutHere.map(({ label, change, isPrimary }) => (
             <Fragment key={label}>
               {renderSearch({
                 search: { ...search, ...change },
-                className: styles.action,
+                className: cx(
+                  button(isPrimary ? { variant: "primary" } : undefined),
+                  styles.action,
+                ),
                 children: label,
               })}
             </Fragment>

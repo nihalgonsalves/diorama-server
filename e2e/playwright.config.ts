@@ -15,6 +15,8 @@ const chromiumOnly = [
   "deletion",
   "diorama-menu",
   "drafts",
+  "installable",
+  "link-previews",
   "mcp-apps",
   "telemetry",
   "version-history",

@@ -22,6 +22,7 @@ import { Tooltip } from "../../shared/tooltip.tsx";
 import { TopBar } from "../../shared/top-bar.tsx";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { apiClient, orpc } from "../api-client.ts";
+import { AppIcon } from "../app-icon.tsx";
 import { copyAppLink } from "../clipboard.ts";
 import { CommentsBar } from "../comments/bar.tsx";
 import { CommentsContext } from "../comments/comments-context.ts";
@@ -33,6 +34,7 @@ import { PickingHint } from "../comments/picking-hint.tsx";
 import { ThreadPopover } from "../comments/thread-popover.tsx";
 import { connectPage } from "../connect-page.ts";
 import { AppDioramaMenu, type Toggled } from "../diorama-menu/app-diorama-menu.tsx";
+import { fadeInStyle } from "../fade-in.ts";
 import { createPageShowTimeout, type PageFraming } from "../framing.ts";
 import { NewerVersionNotice, useNewerVersion } from "../newer-version.tsx";
 import { directChannel } from "../page-channel.ts";
@@ -103,6 +105,7 @@ export const HomeCrumbs = ({
       label: appName,
       render: ({ className, children }) => (
         <Link to={orgPath(orgSlug)} className={className}>
+          <AppIcon className={css({ _narrow: { display: "none" } })} />
           {children}
         </Link>
       ),
@@ -335,6 +338,7 @@ export const Shell = ({ config, account }: { config: ShellConfig; account: React
                   versionId={config.shownVersionId}
                   title={title}
                   description={config.description}
+                  hasThumbnail={config.hasThumbnail}
                   pinned={pinned}
                   archived={archived}
                   place="shell"
@@ -374,7 +378,7 @@ export const Shell = ({ config, account }: { config: ShellConfig; account: React
           ref={frameRef}
           title="Diorama"
           allow={pageFrameAllow(config.contentOrigin)}
-          className={styles.frame}
+          className={cx(styles.frame, frameRevealed && fadeInStyle)}
           data-revealed={frameRevealed ? "" : undefined}
         />
         <CommentMarkers />

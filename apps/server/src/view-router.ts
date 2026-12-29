@@ -83,8 +83,15 @@ export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRoute
         return { diorama: context.summarise(copied.diorama) };
       }),
       updateDetails: dioramas.updateDetails.handler(async ({ context, input, errors }) => {
-        const { diorama_id: dioramaId, ...details } = input;
-        const updated = await context.dioramas.updateDetails({ dioramaId, ...details });
+        const { diorama_id: dioramaId, thumbnail, ...details } = input;
+        const updated = await context.dioramas.updateDetails({
+          dioramaId,
+          ...details,
+          thumbnail:
+            thumbnail?.type === "replace"
+              ? { type: thumbnail.type, jpeg: Uint8Array.fromBase64(thumbnail.jpeg) }
+              : thumbnail,
+        });
         if (updated.outcome === "conflict") throw errors.CONFLICT();
         if (updated.outcome === "invalid") throw errors.BAD_REQUEST({ message: updated.message });
         if (updated.outcome !== "published") throw refusalError(errors, updated);

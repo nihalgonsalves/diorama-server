@@ -11,7 +11,6 @@ import {
   resolveCommentInputSchema,
 } from "./comments.ts";
 import {
-  dioramaDetailsSchema,
   dioramaIdInputSchema,
   dioramaSummarySchema,
   dioramaUuidSchema,
@@ -23,6 +22,7 @@ import {
   versionHistorySchema,
   versionUuidSchema,
   versionNumberSchema,
+  updateDetailsInputSchema,
 } from "./diorama-tools.ts";
 import {
   acceptedInvitationSchema,
@@ -133,10 +133,11 @@ export const viewContract = {
         method: "PATCH",
         path: "/dioramas/{diorama_id}",
         summary: "Update diorama details",
-        description: "Publish a new version whose index.html has this title and description.",
+        description:
+          "Publish a new version whose index.html has this title, description and thumbnail.",
       })
       .errors({ BAD_REQUEST: {}, CONFLICT: {} })
-      .input(dioramaDetailsSchema.extend({ diorama_id: dioramaUuidSchema }))
+      .input(updateDetailsInputSchema)
       .output(changedDioramaSchema),
   },
   comments: {

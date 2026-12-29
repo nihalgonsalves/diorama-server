@@ -17,7 +17,7 @@ import { showInHost } from "../../src/host.ts";
 import { expectHydrated } from "../../src/hydration.ts";
 import { callTool, publish } from "../../src/mcp.ts";
 import { listTab, type Scope, showStatus } from "../../src/menus.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl } from "../../src/stack.ts";
 
 const markDocument = async (page: Page) => {
@@ -34,7 +34,7 @@ test(
     const diorama = await publish(await mcp(alice), "<h1>From the index</h1>", title);
 
     await page.goto(appUrl.href);
-    await signInAtIdentityProvider(page, alice);
+    await signIn(page, alice);
     await expect(page).toHaveURL(homeUrl);
     await markDocument(page);
 
@@ -70,12 +70,12 @@ test(
     const diorama = await publish(await mcp(alice), "<h1>After signing in</h1>", title);
 
     await page.goto(appUrl.href);
-    await signInAtIdentityProvider(page, alice);
+    await signIn(page, alice);
     await expect(page.getByRole("link", { name: title })).toBeVisible();
     await page.context().clearCookies({ domain: appUrl.hostname });
 
     await page.getByRole("link", { name: title }).click();
-    await signInAtIdentityProvider(page, alice);
+    await signIn(page, alice);
     await expect(page).toHaveURL(diorama.url);
     await expect(
       page.frameLocator("#page").getByRole("heading", { name: "After signing in" }),
@@ -91,7 +91,7 @@ test(
     const diorama = await publish(await mcp(alice), "<h1>Narrow</h1>", title);
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(diorama.url);
-    await signInAtIdentityProvider(page, alice);
+    await signIn(page, alice);
 
     const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(breadcrumb.getByRole("link", { name: appName })).toBeVisible();
@@ -109,7 +109,7 @@ test(
 
     await page.getByRole("button", { name: "Account" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("heading", { name: "You're signed out" })).toBeVisible();
+    await expect(page.getByText("You’re signed out.")).toBeVisible();
   },
 );
 
@@ -139,13 +139,53 @@ test("cards show the og:image of each diorama's current version, on the index an
   };
 
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect.poll(async () => naturalWidth(page)).toBe(1200);
   const { view } = await showInHost(page, client, {
     toolName: "show_dioramas",
     args: { query: title },
   });
   await expect.poll(async () => naturalWidth(view)).toBe(1200);
+});
+
+const layout = (scope: Page | FrameLocator, name: "Grid" | "List") =>
+  scope.getByRole("group", { name: "Layout" }).getByRole("button", { name });
+
+const expectTitleCard = async (scope: Page | FrameLocator, title: string) => {
+  const link = scope.getByRole("link", { name: title });
+  await link.scrollIntoViewIfNeeded();
+  const visibleTitles = link.getByText(title, { exact: true }).filter({ visible: true });
+  const onCardAndBeside = 2;
+  await expect(visibleTitles).toHaveCount(onCardAndBeside);
+  await expect(link.locator("img")).toHaveCount(0);
+};
+
+test("a title card replaces a missing thumbnail, and one that fails to load", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  const uncovered = `Uncovered ${marker}`;
+  const broken = `Broken ${marker}`;
+  await publish(client, "", uncovered);
+  const { diorama } = await callTool(client, dioramaWithFilesSchema, "create_diorama", {
+    content: `<!doctype html><title>${broken}</title><meta property="og:image" content="cover.png">`,
+    files: [{ path: "cover.png", content: "not an image" }],
+  });
+  expect(diorama.has_thumbnail).toBe(true);
+
+  await page.goto(`${homeUrl}?q=${marker}`);
+  await signIn(page, alice);
+  await expectTitleCard(page, uncovered);
+  await expectTitleCard(page, broken);
+  const { view } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: marker },
+  });
+  await layout(view, "Grid").click();
+  await expectTitleCard(view, uncovered);
+  await expectTitleCard(view, broken);
 });
 
 test("searching titles and descriptions, on the index and in a chat", async ({ page, mcp }) => {
@@ -157,7 +197,7 @@ test("searching titles and descriptions, on the index and in a chat", async ({ p
   await publish(client, '<meta name="description" content="Rainy forecast">', beta);
 
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const search = page.getByRole("searchbox", { name: "Search library" });
   await markDocument(page);
   await search.fill(`${marker} SUNNY`);
@@ -196,9 +236,6 @@ test("searching titles and descriptions, on the index and in a chat", async ({ p
   await expect(view.getByText(`No results for “${marker} snowy” in Home.`)).toBeVisible();
 });
 
-const layout = (scope: Page | FrameLocator, name: "Grid" | "List") =>
-  scope.getByRole("group", { name: "Layout" }).getByRole("button", { name });
-
 test("the index lists dioramas in the layout last picked, and a chat switches its own", async ({
   page,
   mcp,
@@ -207,7 +244,7 @@ test("the index lists dioramas in the layout last picked, and a chat switches it
   const title = `Layout ${crypto.randomUUID()}`;
   await publish(client, "<h1>Layout</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
 
   await expect(layout(page, "Grid")).toHaveAttribute("aria-pressed", "true");
   await layout(page, "List").click();

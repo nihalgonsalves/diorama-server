@@ -56,6 +56,39 @@ describe("rewritePageDetails", () => {
     );
   });
 
+  it("replaces the image with the tags that describe it, and removes every one", () => {
+    const html = `<title>T</title><meta property="og:image" content="a.svg"><meta property="og:image:width" content="9"><p>Hi</p><meta property="og:image" content="b.svg">`;
+    expect(rewritePageDetails(html, { imagePath: "new.jpg" })).toBe(
+      `<title>T</title><meta property="og:image" content="new.jpg"><p>Hi</p>`,
+    );
+    expect(rewritePageDetails(html, { imagePath: "" })).toBe(`<title>T</title><p>Hi</p>`);
+  });
+
+  it("adds an image beside details that it adds or replaces at the same place", () => {
+    const all = { title: "New", description: "About", imagePath: "new.jpg" };
+    const rewritten = `<title>New</title><meta name="description" content="About"><meta property="og:image" content="new.jpg">`;
+    for (const html of [
+      "",
+      `<title>Old</title>`,
+      `<title>Old</title><meta name="description" content="Old">`,
+      `<title>Old</title><meta property="og:image" content="old.svg">`,
+    ]) {
+      expect(rewritePageDetails(html, all)).toBe(rewritten);
+    }
+    expect(
+      rewritePageDetails(`<meta name="description" content="Old"><title>Old</title>`, all),
+    ).toBe(
+      `<meta name="description" content="About"><meta property="og:image" content="new.jpg"><title>New</title>`,
+    );
+  });
+
+  it("removes thousands of image tags without copying the page for each", () => {
+    const html = `<title>T</title>${'<meta name="og:image">'.repeat(200_000)}`;
+    const startedAt = performance.now();
+    expect(rewritePageDetails(html, { imagePath: "" })).toBe("<title>T</title>");
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+  });
+
   it("adds them to a fragment without <head>", () => {
     const rewritten = rewritePageDetails("<!doctype html><p>Hi</p>", {
       title: "T",

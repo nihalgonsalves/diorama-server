@@ -8,7 +8,7 @@ import type { getConfig as File_404_getConfig } from './pages/404';
 // prettier-ignore
 import type { getConfig as File_Account_getConfig } from './pages/account';
 // prettier-ignore
-import type { getConfig as File_AuthLogin_getConfig } from './pages/auth/login';
+import type { getConfig as File_AuthSignIn_getConfig } from './pages/auth/sign-in';
 // prettier-ignore
 import type { getConfig as File_InvitationsToken_getConfig } from './pages/invitations/[token]';
 // prettier-ignore
@@ -22,8 +22,6 @@ import type { getConfig as File_OrgSlugDeleted_getConfig } from './pages/org/[sl
 // prettier-ignore
 import type { getConfig as File_OrgSlugIndex_getConfig } from './pages/org/[slug]/index';
 // prettier-ignore
-import type { getConfig as File_SignedOut_getConfig } from './pages/signed-out';
-// prettier-ignore
 import type { getConfig as File_Unsubscribe_getConfig } from './pages/unsubscribe';
 // prettier-ignore
 import type { getConfig as File_Unsubscribed_getConfig } from './pages/unsubscribed';
@@ -32,14 +30,13 @@ import type { getConfig as File_Unsubscribed_getConfig } from './pages/unsubscri
 type Page =
 | ({ path: '/404' } & GetConfigResponse<typeof File_404_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
-| ({ path: '/auth/login' } & GetConfigResponse<typeof File_AuthLogin_getConfig>)
+| ({ path: '/auth/sign-in' } & GetConfigResponse<typeof File_AuthSignIn_getConfig>)
 | ({ path: '/invitations/[token]' } & GetConfigResponse<typeof File_InvitationsToken_getConfig>)
 | ({ path: '/oauth/consent' } & GetConfigResponse<typeof File_OauthConsent_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]/[versionId]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdVersionId_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdIndex_getConfig>)
 | ({ path: '/org/[slug]/deleted' } & GetConfigResponse<typeof File_OrgSlugDeleted_getConfig>)
 | ({ path: '/org/[slug]' } & GetConfigResponse<typeof File_OrgSlugIndex_getConfig>)
-| ({ path: '/signed-out' } & GetConfigResponse<typeof File_SignedOut_getConfig>)
 | ({ path: '/unsubscribe' } & GetConfigResponse<typeof File_Unsubscribe_getConfig>)
 | ({ path: '/unsubscribed' } & GetConfigResponse<typeof File_Unsubscribed_getConfig>);
 

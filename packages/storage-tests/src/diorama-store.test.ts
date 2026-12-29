@@ -2,9 +2,11 @@ import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
 import { createContentReader } from "@diorama-server/core/content/content-access";
 import { locationOf } from "@diorama-server/core/content/file-store";
 import { sha256Hex } from "@diorama-server/core/crypto/digest";
+import { utf8 } from "@diorama-server/core/crypto/encoding";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
 import type { Draft } from "@diorama-server/core/dioramas/draft-store";
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
+import type { ThumbnailChange } from "@diorama-server/core/dioramas/uploaded-thumbnail";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   accessTo,
@@ -31,12 +33,14 @@ const uploadTo = ({ draft, token }: { draft: Draft; token: string }) => ({
 
 const html = (text: string) =>
   new TextEncoder().encode(`<!doctype html><title>${text}</title><p>${text}</p>`);
+const jpeg = (last: number) => Uint8Array.of(0xff, 0xd8, 0xff, last);
 const page = (text: string) => [{ path: "index.html", content: html(text) }];
 
-const manifest = (rules: unknown[]) => ({
+const manifestWith = (settings: object) => ({
   path: "diorama.json",
-  content: new TextEncoder().encode(JSON.stringify({ version: 1, data: { rules } })),
+  content: new TextEncoder().encode(JSON.stringify({ version: 1, ...settings })),
 });
+const manifest = (rules: unknown[]) => manifestWith({ data: { rules } });
 
 const countedFiles = async (dioramaId: string) =>
   (await storage().rows.find("storedFiles", { dioramaId })).length;
@@ -68,6 +72,79 @@ describe("dioramas", () => {
     const orgId = await createTestOrg(storage());
     alice = await signInTestMember(storage(), orgId, { subject: "alice" });
     bob = await signInTestMember(storage(), orgId, { subject: "bob" });
+  });
+
+  it("an uploaded thumbnail replaces the one before it, but never an author's file", async () => {
+    const created = await service(alice).create({
+      files: [
+        {
+          path: "index.html",
+          content: utf8.encode('<title>T</title><meta property="og:image" content="cover.svg">'),
+        },
+        { path: "cover.svg", content: utf8.encode("<svg/>") },
+      ],
+    });
+    if (created.outcome !== "published") throw new Error(created.outcome);
+    const dioramaId = created.diorama.id;
+    const update = async (thumbnail?: ThumbnailChange) => {
+      const updated = await service(alice).updateDetails({
+        dioramaId,
+        title: "T",
+        description: "",
+        thumbnail,
+      });
+      if (updated.outcome !== "published") throw new Error(updated.outcome);
+      return {
+        thumbnail: updated.diorama.currentVersion.thumbnailPath,
+        paths: updated.files.map(({ path }) => path).toSorted(),
+      };
+    };
+
+    const first = await update({ type: "replace", jpeg: jpeg(1) });
+    expect(first.thumbnail).toMatch(/^og-image-[0-9a-f]{16}\.jpg$/);
+    expect(first.paths).toStrictEqual(["cover.svg", "index.html", first.thumbnail]);
+    await expect(update()).resolves.toStrictEqual(first);
+    await expect(update({ type: "replace", jpeg: jpeg(1) })).resolves.toStrictEqual(first);
+
+    const second = await update({ type: "replace", jpeg: jpeg(2) });
+    expect(second.thumbnail).not.toBe(first.thumbnail);
+    expect(second.paths).toStrictEqual(["cover.svg", "index.html", second.thumbnail]);
+
+    await expect(update({ type: "remove" })).resolves.toStrictEqual({
+      thumbnail: undefined,
+      paths: ["cover.svg", "index.html"],
+    });
+    await expect(
+      service(alice).updateDetails({
+        dioramaId,
+        title: "T",
+        description: "",
+        thumbnail: { type: "replace", jpeg: utf8.encode("<svg/>") },
+      }),
+    ).resolves.toMatchObject({ outcome: "invalid" });
+  });
+
+  it("removing an uploaded thumbnail keeps its file if the page shows it too", async () => {
+    const dioramaId = (await publishNew(alice, "Shown")).id;
+    const details = { dioramaId, title: "Shown", description: "" };
+    const uploaded = await service(alice).updateDetails({
+      ...details,
+      thumbnail: { type: "replace", jpeg: jpeg(1) },
+    });
+    if (uploaded.outcome !== "published") throw new Error(uploaded.outcome);
+    const { id: baseVersionId, thumbnailPath = "" } = uploaded.diorama.currentVersion;
+    await service(alice).publishChanges({
+      dioramaId,
+      baseVersionId,
+      edits: [{ path: "index.html", oldText: "<p>", newText: `<img src="${thumbnailPath}"><p>` }],
+    });
+    const removed = await service(alice).updateDetails({
+      ...details,
+      thumbnail: { type: "remove" },
+    });
+    if (removed.outcome !== "published") throw new Error(removed.outcome);
+    expect(removed.diorama.currentVersion.thumbnailPath).toBeUndefined();
+    expect(removed.files.map(({ path }) => path)).toContain(thumbnailPath);
   });
 
   it("each version takes its title, description and thumbnail from its index.html", async () => {
@@ -159,6 +236,41 @@ describe("dioramas", () => {
     await expect(reader.dataAccess(grant, grant)).resolves.toMatchObject({
       diorama: { dataRules: [] },
     });
+  });
+
+  it("refuses a diorama.json over 64 KiB before parsing it", async () => {
+    const padding = Array.from({ length: 20_000 }, () => ({ a: 0 }));
+    const text = `{"version":${JSON.stringify(padding)},"version":1}`;
+    const refused = await service(alice).create({
+      files: [...page("Slow"), { path: "diorama.json", content: new TextEncoder().encode(text) }],
+    });
+    expect(refused.outcome === "invalid" && refused.message).toContain("larger than 64 KiB");
+  });
+
+  it("installs under its title, and with the default icon if it names one that it can't use", async () => {
+    const created = await service(alice).create({
+      files: [
+        ...page("Chores"),
+        manifestWith({ app: { short_name: "To do", icon: "missing.svg" } }),
+      ],
+    });
+    if (created.outcome !== "published") throw new Error(created.outcome);
+    expect(created.warnings).toContainEqual(expect.stringContaining("app.icon"));
+
+    const grant = {
+      ...(await sessionGrant(storage(), alice, created.diorama)),
+      frameAncestors: undefined,
+    };
+    const reader = createContentReader({ content: storage().content, files: files.store });
+    const ownHost = { kind: "diorama" as const, dioramaId: created.diorama.id };
+    await expect(reader.installableApp(grant, ownHost)).resolves.toStrictEqual({
+      name: "Chores",
+      settings: { short_name: "To do", icon: "missing.svg" },
+      icon: undefined,
+    });
+    await expect(
+      reader.installableApp({ ...grant, userId: bob.id }, ownHost),
+    ).resolves.toBeUndefined();
   });
 
   it("restoring publishes an old version's files, details and data rules as a new version", async () => {

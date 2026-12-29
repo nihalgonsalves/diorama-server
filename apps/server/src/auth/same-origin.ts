@@ -1,6 +1,12 @@
+import type { Context } from "hono";
 import { defineMiddleware } from "hono/handler";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export const isFromAnotherSite = (c: Context) => {
+  const site = c.req.header("sec-fetch-site");
+  return site === "cross-site" || site === "same-site";
+};
 
 /**
  * Refuses unsafe methods unless the browser says the request came from this origin. Unlike

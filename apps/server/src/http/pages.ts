@@ -5,9 +5,16 @@ import type { Org } from "@diorama-server/core/orgs/org-store";
 import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-error";
 import type { Context, MiddlewareHandler } from "hono";
 
+import {
+  faviconPath,
+  fullBleedPngIconPath,
+  fullBleedSvgIconPath,
+  manifestPath,
+} from "../assets/paths.ts";
 import type { OptionalSessionEnv } from "../auth/session.ts";
 import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
+import type { SignUp } from "../modes/mode.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData } from "../routes/index-page.ts";
@@ -15,7 +22,7 @@ import type { InvitationData } from "../routes/invitation-page.ts";
 import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
 import { unsubscribedPath } from "../shared/invitations.ts";
-import { loginPath } from "../shared/shell.ts";
+import { signInPagePath } from "../shared/shell.ts";
 import { thumbnailPrefix } from "../shared/thumbnails.ts";
 
 export type ConsentBrowser =
@@ -33,7 +40,12 @@ export type ConsentProps = {
   browser: ConsentBrowser;
 };
 
-export type SignInProps = { choices: ProviderChoice[]; connecting?: ClientName };
+export type SignInProps = {
+  choices: ProviderChoice[];
+  reason:
+    | { type: "visiting" | "just-signed-out"; signUp: SignUp }
+    | { type: "connecting"; client: ClientName };
+};
 
 export const consentPath = "/oauth/consent";
 export const otherAccountPath = "/oauth/other-account";
@@ -62,26 +74,17 @@ export type PageContext = {
   respondWith: (status: 400) => void;
 };
 
-declare module "hono" {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- merged with Hono's own
-  interface ContextVariableMap {
-    page: PageContext;
-  }
-}
-
 export type PageRenderer = {
   render: (request: Request) => Promise<Response | null>;
   assets?: MiddlewareHandler | undefined;
 };
 
 /**
- * One policy for every page, as navigating on the client keeps the first document's. Consent
- * alone adds the client it redirects to: it is only ever loaded as a document.
+ * One policy for every page, as navigating on the client keeps the first document's.
  */
 const pagePolicy = (
   nonce: string,
-  { frameSrc, imgSrc }: { frameSrc: string; imgSrc: string },
-  formActions: readonly string[],
+  { frameSrc, imgSrc, manifestSrc }: { frameSrc: string; imgSrc: string; manifestSrc: string },
 ) =>
   [
     "default-src 'none'",
@@ -89,10 +92,11 @@ const pagePolicy = (
     // Vite adds stylesheets as inline elements in development.
     `style-src 'self'${import.meta.env.DEV ? " 'unsafe-inline'" : ""}`,
     `img-src ${imgSrc} data:`,
+    `manifest-src ${manifestSrc}`,
     "connect-src 'self'",
     // Firefox and WebKit check a framed page's blob: downloads here, as navigations of its frame.
     `frame-src ${frameSrc} blob:`,
-    `form-action ${["'self'", ...formActions].join(" ")}`,
+    "form-action 'self'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
   ].join("; ");
@@ -125,7 +129,10 @@ export const createPages = ({
 }) => {
   const sources = {
     frameSrc: createContentHosts(config).anyDioramaOrigin,
-    imgSrc: new URL(thumbnailPrefix, config.publicUrl).href,
+    imgSrc: [thumbnailPrefix, faviconPath, fullBleedPngIconPath, fullBleedSvgIconPath]
+      .map((path) => new URL(path, config.publicUrl).href)
+      .join(" "),
+    manifestSrc: new URL(manifestPath, config.publicUrl).href,
   };
   const loggableData: PageContext["data"] = {
     index: throwingLoggable(data.index),
@@ -145,12 +152,10 @@ export const createPages = ({
       signedIn,
       consent,
       signIn,
-      formActions = [],
     }: {
       signedIn: SignedIn;
       consent?: ConsentProps;
       signIn?: SignInProps;
-      formActions?: readonly string[];
     },
   ) => {
     const nonce = crypto.getRandomValues(new Uint8Array(18)).toBase64();
@@ -179,20 +184,17 @@ export const createPages = ({
         : rendered.status;
     const headers = new Headers(rendered.headers);
     headers.set("cache-control", "no-store");
-    headers.set("content-security-policy", pagePolicy(nonce, sources, formActions));
+    headers.set("content-security-policy", pagePolicy(nonce, sources));
     // Through the context, for the cookies routes set before rendering.
     return c.newResponse(rendered.body, new Response(null, { status, headers }));
   };
 
   return {
     render: async (c: Context, signedIn: SignedIn) => render(c, c.req.raw, { signedIn }),
-    renderConsent: async (
-      c: Context,
-      consent: ConsentProps,
-      { formActions }: { formActions: readonly string[] },
-    ) => render(c, pageAt(c, consentPath), { signedIn: undefined, consent, formActions }),
+    renderConsent: async (c: Context, consent: ConsentProps) =>
+      render(c, pageAt(c, consentPath), { signedIn: undefined, consent }),
     renderSignIn: async (c: Context, signIn: SignInProps) =>
-      render(c, pageAt(c, loginPath), { signedIn: undefined, signIn }),
+      render(c, pageAt(c, signInPagePath), { signedIn: undefined, signIn }),
     renderUnsubscribed: async (c: Context) =>
       render(c, pageAt(c, unsubscribedPath), { signedIn: undefined }),
   };

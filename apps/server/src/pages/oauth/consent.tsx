@@ -1,4 +1,4 @@
-import { CircleAlert, Plug } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -100,7 +100,7 @@ export default async function ConsentPage() {
   return (
     <SignInCard
       title="Connect an app"
-      Icon={Plug}
+      Icon="app-illustration"
       heading={
         <>
           Connect <ClientInHeading client={client} /> to {appName}?

@@ -89,7 +89,7 @@ export default async function InvitationPage({
             </div>
             <a
               className={styles.change}
-              href={signInPath(invitationPath(token), undefined, "ask-which")}
+              href={signInPath(invitationPath(token), "ask-which")}
               aria-label="Change account"
             >
               Change

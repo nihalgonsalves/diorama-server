@@ -2,9 +2,10 @@ import type { TypeId } from "@diorama-server/core/type-ids";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
-import { ThumbnailPlaceholder, type ThumbnailProps } from "../../shared/diorama-grid.tsx";
+import type { ThumbnailProps } from "../../shared/diorama-grid.tsx";
 import { dioramaThumbnailSchema } from "../../shared/diorama-tools.ts";
 import { ThumbnailImage } from "../../shared/thumbnail-image.tsx";
+import { TitleCard } from "../../shared/title-card.tsx";
 
 import { callTool } from "./app.ts";
 
@@ -52,6 +53,14 @@ export const Thumbnail = ({ diorama, className }: ThumbnailProps) => {
     };
   }, []);
 
-  if (thumbnail.isError) return <ThumbnailPlaceholder className={className} />;
-  return <ThumbnailImage ref={observeNear} src={thumbnail.data} className={className} />;
+  const titleCard = <TitleCard diorama={diorama} className={className} />;
+  if (thumbnail.isError) return titleCard;
+  return (
+    <ThumbnailImage
+      ref={observeNear}
+      src={thumbnail.data}
+      className={className}
+      fallback={titleCard}
+    />
+  );
 };

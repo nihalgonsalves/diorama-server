@@ -49,7 +49,7 @@ export const createDownloadRoutes = ({
       const { orgSlug, dioramaId, versionId } = c.req.valid("param");
       const archive = await dioramasFor(c.var.principal).archive(dioramaId, versionId);
       if (archive?.orgSlug !== orgSlug) return c.notFound();
-      c.header("cache-control", "private, no-cache");
+      c.header("cache-control", "private, no-cache, no-transform");
       c.header("content-disposition", attachmentFor(archive.title));
       return serveBody(c, {
         etag: `"${archiveFormat}-${versionId}"`,

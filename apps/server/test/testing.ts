@@ -91,7 +91,7 @@ export const oidcSettingsOf = ({ mode }: typeof config) => {
   return settings;
 };
 
-export const clientRedirectUrl = "http://127.0.0.1:43210/callback";
+const clientRedirectUrl = "http://127.0.0.1:43210/callback";
 
 const clientInfoSchema = z.object({
   principal: z.object({ email: z.string(), groups: z.array(z.string()) }),
@@ -180,6 +180,9 @@ export const createTestOAuthClient = (clientMetadataUrl?: string) => {
   };
 };
 
+const nextUrlOf = ({ headers }: Response) =>
+  headers.get("location") ?? headers.get("refresh")?.replace(/^0; url=/u, "");
+
 export const createBrowser = (
   fetchFn: typeof fetch,
   stopAt: (url: URL) => boolean = () => false,
@@ -203,13 +206,13 @@ export const createBrowser = (
   return async (start: URL, init?: RequestInit) => {
     let url = start;
     let response = await send(url, init);
-    let location = response.headers.get("location");
-    while (location !== null) {
-      url = new URL(location, url);
+    let nextUrl = nextUrlOf(response);
+    while (nextUrl !== undefined) {
+      url = new URL(nextUrl, url);
       if (stopAt(url)) break;
       // oxlint-disable-next-line no-await-in-loop -- redirects are followed in order
       response = await send(url);
-      location = response.headers.get("location");
+      nextUrl = nextUrlOf(response);
     }
     return { url, response };
   };
@@ -250,7 +253,7 @@ export const renderedPageSchema = z.object({
   signIn: z.optional(
     z.object({
       choices: z.array(z.object({ name: z.string(), url: z.string(), use: z.string() })),
-      connecting: z.optional(z.looseObject({ type: z.string() })),
+      reason: z.looseObject({ type: z.string() }),
     }),
   ),
 });
@@ -366,12 +369,23 @@ export const createUpstream = async (
   return { upstream: { ...dex, refresh } satisfies UpstreamIdentityProvider, refresh };
 };
 
+export const onlyProviderUrlIn = async (response: Response) => {
+  const { signIn } = renderedPageSchema.parse(await response.json());
+  const [choice, ...others] = signIn?.choices ?? [];
+  if (!choice || others.length > 0) throw new Error("The page doesn't offer exactly one provider");
+  return new URL(choice.url, config.publicUrl);
+};
+
 export const submitLogin = async (
   browse: ReturnType<typeof createBrowser>,
   signInUrl: URL,
   login: string,
 ) => {
-  const loginForm = await browse(signInUrl);
+  const start = await browse(signInUrl);
+  const loginForm =
+    start.url.origin === config.publicUrl.origin
+      ? await browse(await onlyProviderUrlIn(start.response))
+      : start;
   expect(loginForm.url.origin).not.toBe(config.publicUrl.origin);
   return browse(loginForm.url, {
     method: "POST",
@@ -457,7 +471,7 @@ const signedInMemberSchema = orgMemberSchema.extend({
 export const signInToApp = async (appFetch: typeof fetch, login: string) => {
   // The app's own server doesn't answer for content hosts.
   const browse = createBrowser(appFetch, (url) => url.host.endsWith(config.contentUrl.host));
-  await submitLogin(browse, new URL("/auth/login", config.publicUrl), login);
+  await submitLogin(browse, new URL("/auth/sign-in", config.publicUrl), login);
   const me = await browse(new URL("/api/me", config.publicUrl));
   return { browse, principal: signedInMemberSchema.parse(await me.response.json()) };
 };

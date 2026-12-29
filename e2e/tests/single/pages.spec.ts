@@ -1,6 +1,6 @@
 import { alice, expect, test } from "../../src/fixtures.ts";
 import { publish } from "../../src/mcp.ts";
-import { signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { signIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl, versionUrl } from "../../src/stack.ts";
 
 test("pages run their scripts by nonce alone, and load their built stylesheets", async ({
@@ -14,7 +14,7 @@ test("pages run their scripts by nonce alone, and load their built stylesheets",
     (response) => response.url() === homeUrl && response.status() === 200,
   );
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const policy = (await (await indexResponse).allHeaders())["content-security-policy"] ?? "";
   expect(policy).toMatch(/(^|; )script-src 'nonce-[\w+/=]+' 'strict-dynamic'(;|$)/);
   expect(policy).not.toContain("'unsafe-");
@@ -33,7 +33,7 @@ test("a path that would end the shell's script stays text", async ({ page, mcp }
   const path = "</script><script>window.injected = true</script>";
 
   await page.goto(`${diorama.url}?path=${encodeURIComponent(path)}`);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
 
   await expect(page.locator("#page")).toBeAttached();
   expect(await page.evaluate(() => "injected" in window)).toBe(false);
@@ -44,7 +44,7 @@ test("a signed-out visitor is sent to sign in, and back to where they were", asy
   const response = await page.request.get(new URL(path, appUrl).href, { maxRedirects: 0 });
   expect(response.status()).toBe(303);
   const location = new URL(response.headers()["location"] ?? "", appUrl);
-  expect(location.pathname).toBe("/sign-in");
+  expect(location.pathname).toBe("/auth/sign-in");
   expect(location.searchParams.get("return_to")).toBe(path);
 });
 
@@ -60,7 +60,7 @@ test("unknown paths are not found, signed in or not", async ({ page, mcp }) => {
 
   const diorama = await publish(await mcp(alice), "<h1>Page</h1>");
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
 
   await notFound([

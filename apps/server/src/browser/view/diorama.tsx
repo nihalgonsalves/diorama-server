@@ -17,6 +17,7 @@ import { CommentMarkers, commentsStageStyle } from "../comments/markers.tsx";
 import { contextSummary } from "../comments/model-text.ts";
 import { PickingHint } from "../comments/picking-hint.tsx";
 import { ThreadPopover } from "../comments/thread-popover.tsx";
+import { fadeInStyle } from "../fade-in.ts";
 import type { PageFraming } from "../framing.ts";
 import { NewerVersionNotice, useNewerVersion } from "../newer-version.tsx";
 import { keptPathOf, type PageState, subpageOf } from "../page-state.ts";
@@ -285,7 +286,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
           ref={frameRef}
           title={title}
           sandbox={framedPageSandbox}
-          className={styles.frame}
+          className={cx(styles.frame, fadeInStyle)}
         />
         {connected && (
           <>

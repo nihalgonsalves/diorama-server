@@ -259,6 +259,7 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
     const [row] = await db
       .select({
         file: fileColumns,
+        title: dioramaVersions.title,
         ...authorizedColumns(liveDioramas, grant.userId),
         currentVersionId: liveDioramas.currentVersionId,
         principal: principalColumns,
@@ -278,7 +279,7 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
         ),
       )
       .limit(1);
-    return row && { ...row, file: row.file ?? undefined };
+    return row && { ...row, file: row.file ?? undefined, title: row.title ?? undefined };
   },
 
   resolveData: async (grant) => {

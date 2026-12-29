@@ -48,7 +48,7 @@ export type SignInBeginning =
   | { type: "redirect"; response: Response }
   | { type: "request-too-long" }
   | { type: "provider-unavailable" }
-  | { type: "choice-needed"; choices: ProviderChoice[] };
+  | { type: "choice-needed" };
 
 type ContinuationHandlers = {
   [Kind in SignInContinuation["kind"]]: (
@@ -84,10 +84,20 @@ export const createUpstreamLogin = ({
   const cookieOptions = { ...cookies.options, maxAge: loginTtl.total("seconds") };
 
   const lastProviderCookie = cookies.name("last-provider");
-  const hasChoice = mode.providers.length > 1;
+  const hasSeveralProviders = mode.providers.length > 1;
 
-  const isChoice = (providerId: string | undefined) =>
-    hasChoice && mode.providers.some(({ id }) => id === providerId);
+  const isProvider = (providerId: string | undefined) =>
+    mode.providers.some(({ id }) => id === providerId);
+
+  const choices = (c: Context, urlOf: (providerId: string) => string): ProviderChoice[] => {
+    const lastUsedId = hasSeveralProviders ? getCookie(c, lastProviderCookie) : undefined;
+    return mode.providers.map(({ id, name }) => ({
+      id,
+      name,
+      url: urlOf(id),
+      use: id === lastUsedId ? "last-used" : "not-last-used",
+    }));
+  };
 
   const beginAt = async (
     provider: IdentityProvider,
@@ -121,31 +131,12 @@ export const createUpstreamLogin = ({
     {
       providerId,
       account,
-      choiceUrl,
-    }: Pick<UpstreamLoginOptions, "account"> & {
-      providerId: string | undefined;
-      choiceUrl: (providerId: string) => string;
-    },
+    }: Pick<UpstreamLoginOptions, "account"> & { providerId: string | undefined },
   ): Promise<SignInBeginning> => {
-    const provider = hasChoice
-      ? mode.providers.find(({ id }) => id === providerId)
-      : mode.providers[0];
-    if (provider) {
-      return beginAt(provider, c, continuation, {
-        offlineAccess: "if-supported",
-        account,
-      });
-    }
-    const lastUsedId = getCookie(c, lastProviderCookie);
-    return {
-      type: "choice-needed",
-      choices: mode.providers.map(({ id, name }) => ({
-        id,
-        name,
-        url: choiceUrl(id),
-        use: id === lastUsedId ? "last-used" : "not-last-used",
-      })),
-    };
+    const provider = mode.providers.find(({ id }) => id === providerId);
+    return provider
+      ? beginAt(provider, c, continuation, { offlineAccess: "if-supported", account })
+      : { type: "choice-needed" };
   };
 
   const providerNameOf = async (account: ProviderAccount) => {
@@ -242,7 +233,7 @@ export const createUpstreamLogin = ({
             upstreamError,
           );
 
-          if (hasChoice && result.outcome === "signed-in") {
+          if (hasSeveralProviders && result.outcome === "signed-in") {
             setCookie(c, lastProviderCookie, provider.id, {
               ...cookies.options,
               maxAge: lastProviderTtl.total("seconds"),
@@ -281,7 +272,7 @@ export const createUpstreamLogin = ({
     return app;
   };
 
-  return { begin, isChoice, providerNameOf, callbackRoutes };
+  return { begin, choices, isProvider, providerNameOf, callbackRoutes };
 };
 
 export type UpstreamLogin = ReturnType<typeof createUpstreamLogin>;

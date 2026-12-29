@@ -13,6 +13,7 @@ export const createSingleMode = async (
   const org = await orgs.ensureSingleOrg(config.org);
 
   return {
+    signUp: { type: "members-only", orgName: org.name },
     useExtendsAccess: false,
     decideAdmission: async (user, during) => {
       const { identity } = user;

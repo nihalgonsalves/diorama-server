@@ -13,7 +13,7 @@ import { alice, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { chooseFromMenu, type Scope, showStatus } from "../../src/menus.ts";
-import { signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { signIn } from "../../src/sign-in.ts";
 import { appUrl, orgSlug, versionUrl } from "../../src/stack.ts";
 
 const deleteFromMenu = async (scope: Scope, title: string) => {
@@ -130,7 +130,7 @@ test("editing from the shell's menu publishes a page with the new title and desc
   const renamed = `Renamed & <kept> ${marker}`;
   const diorama = await publish(client, "<h1>Edited</h1>", title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.frameLocator("#page").getByRole("heading", { name: "Edited" })).toBeVisible();
 
   await editFromMenu(page, title, { title: renamed, description: "Says what it is" });
@@ -151,7 +151,7 @@ test("editing and duplicating from a card on the index show the new details and 
   const renamed = `Index renamed ${marker}`;
   await publish(await mcp(alice), "<h1>Edited</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 
   await editFromMenu(page, title, { title: renamed, description: `About ${marker}` });
@@ -196,7 +196,7 @@ test("duplicating from the shell opens a copy of the version shown", async ({ pa
   const title = `Shell duplicate ${crypto.randomUUID()}`;
   const diorama = await publish(client, "<h1>Copied</h1>", title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.frameLocator("#page").getByRole("heading", { name: "Copied" })).toBeVisible();
 
   const copy = await duplicateFromMenu(page, title);
@@ -243,7 +243,7 @@ test("pinning from a card on the index shows it in the Pinned section, until unp
   const title = `Index pin ${crypto.randomUUID()}`;
   await publish(await mcp(alice), "<h1>Pinned</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const pinned = page.getByRole("region", { name: "Pinned" });
   await expect(card(page, title)).toBeVisible();
 
@@ -259,7 +259,7 @@ test("the shell's menu pins and unpins the diorama shown", async ({ page, mcp })
   const title = `Shell pin ${crypto.randomUUID()}`;
   const diorama = await publish(await mcp(alice), "<h1>Pinned</h1>", title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.frameLocator("#page").getByRole("heading", { name: "Pinned" })).toBeVisible();
 
   await pinFromMenu(page, title, "Pin");
@@ -280,7 +280,7 @@ test("what is typed into a page survives pinning and archiving it from the shell
   const title = `Shell draft ${crypto.randomUUID()}`;
   const diorama = await publish(await mcp(alice), '<h1>Form</h1><input aria-label="Draft">', title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const draft = page.frameLocator("#page").getByRole("textbox", { name: "Draft" });
   await draft.fill("unsaved");
 
@@ -327,7 +327,7 @@ test("archiving from a card on the index hides it until undone, unarchived or pu
   const title = `Index archive ${crypto.randomUUID()}`;
   const diorama = await publish(client, "<h1>Archived</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
 
   await chooseFromMenu(page, title, "Archive");
   await expect(card(page, title)).toBeHidden();
@@ -359,7 +359,7 @@ test("an archived diorama still opens in the shell, which says so and unarchives
   const title = `Shell archive ${crypto.randomUUID()}`;
   const diorama = await publish(await mcp(alice), "<h1>Archived</h1>", title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" }).locator("..");
 
   await chooseFromMenu(page, title, "Archive");
@@ -407,7 +407,7 @@ test("the shell's menu downloads the version shown as a tar archive", async ({ p
   const diorama = await publish(client, "<h1>First</h1>", title);
   await publishVersion(client, diorama, `<title>${title}</title><h1>Second</h1>`);
   await page.goto(versionUrl(diorama));
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.frameLocator("#page").getByRole("heading", { name: "First" })).toBeVisible();
 
   const archive = await downloadFromMenu(page, title);
@@ -419,7 +419,7 @@ test("the shell's menu downloads the current version once it's shown", async ({ 
   const title = `Shell current download ${crypto.randomUUID()}`;
   const diorama = await publish(await mcp(alice), "<h1>Current</h1>", title);
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.frameLocator("#page").getByRole("heading", { name: "Current" })).toBeVisible();
 
   expect(await downloadFromMenu(page, title)).toContain("<h1>Current</h1>");
@@ -429,7 +429,7 @@ test("a card on the index downloads the current version", async ({ page, mcp }) 
   const title = `Index download ${crypto.randomUUID()}`;
   await publish(await mcp(alice), "<h1>Downloaded</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
 
   expect(await downloadFromMenu(page, title, card(page, title))).toContain("<h1>Downloaded</h1>");
 });
@@ -478,7 +478,7 @@ test("the shell's version history moves between versions, and says when one isn'
   const notLatest = page.getByRole("button", { name: "Not the latest version" });
 
   await page.goto(versionUrl(first));
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(heading).toHaveText("First");
   await page.getByRole("button", { name: `Actions for ${title}` }).click();
   const editDetails = page.getByRole("menuitem", { name: "Edit details…" });
@@ -601,7 +601,7 @@ test("the shell copies the address of the version it shows, from its top bar or 
   const fromMenu = async () => chooseFromMenu(page, title, "Copy link");
 
   await page.goto(versionUrl(first));
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(heading).toHaveText("First");
   expect(await copied(fromTopBar)).toBe(versionUrl(first));
   expect(await copied(fromMenu)).toBe(versionUrl(first));

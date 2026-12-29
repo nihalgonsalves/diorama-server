@@ -245,7 +245,7 @@ describe("viewing a diorama", () => {
     expect((await alice.browse(openUrl("short"))).response.status).toBe(404);
     const signedOut = await appFetch(openUrl(hashSecret(bindingSecret)), { redirect: "manual" });
     expect(signedOut.status).toBe(303);
-    expect(signedOut.headers.get("location")).toContain("/auth/login?return_to=");
+    expect(signedOut.headers.get("location")).toContain("/auth/sign-in?return_to=");
   });
 
   it("a version's own host leads back to its page", async () => {

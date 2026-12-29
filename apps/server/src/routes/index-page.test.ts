@@ -7,6 +7,7 @@ import { createPostgresStores } from "@diorama-server/storage-postgres/stores";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
 import { Hono } from "hono";
 import { beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
   config,
@@ -20,7 +21,7 @@ import {
 } from "../../test/testing.ts";
 import { defaultSecurityHeaders } from "../http/security-headers.ts";
 import { downloadPath } from "../shared/downloads.ts";
-import { signInPath } from "../shared/shell.ts";
+import { justSignedOutPath, signInPath } from "../shared/shell.ts";
 import { thumbnailPath } from "../shared/thumbnails.ts";
 
 import { createIndexData, type IndexData } from "./index-page.ts";
@@ -28,6 +29,12 @@ import { createIndexData, type IndexData } from "./index-page.ts";
 const getDb = useTestDatabase();
 
 const appUrl = (path: string) => new URL(path, config.publicUrl);
+
+const webAppManifestSchema = z.object({
+  name: z.string(),
+  start_url: z.string(),
+  icons: z.array(z.object({ src: z.string(), type: z.string() })),
+});
 
 const hstsFor = async (publicUrl: string) => {
   const app = new Hono();
@@ -71,16 +78,54 @@ describe("pages", () => {
     expect(policy.get("script-src")).toContain("'strict-dynamic'");
     expect(policy.get("script-src")).not.toContain("'unsafe-inline'");
     expect(policy.get("style-src")).toContain("'self'");
+    expect(policy.get("manifest-src")).toStrictEqual([appUrl("/manifest.webmanifest").href]);
+    expect(policy.get("img-src")).toStrictEqual([
+      appUrl("/thumbnails/").href,
+      appUrl("/icon.png").href,
+      appUrl("/app-icon.png").href,
+      appUrl("/app-icon.svg").href,
+      "data:",
+    ]);
     expect(policy.get("frame-src")).toStrictEqual(["https://*.content.localhost:4002", "blob:"]);
     expect(policy.get("form-action")).toStrictEqual(["'self'"]);
     expect(policy.get("frame-ancestors")).toStrictEqual(["'none'"]);
     expect(response.headers.get("cache-control")).toBe("no-store");
 
     const signedOut = renderedPageSchema.parse(
-      await (await appFetch(appUrl("/signed-out"))).json(),
+      await (await appFetch(appUrl(justSignedOutPath))).json(),
     );
     expect(signedOut.principal).toBeUndefined();
     expect(signedOut.nonce).not.toBe(page.nonce);
+  });
+
+  it("serves the app manifest and the icons before sign-in", async () => {
+    const manifest = await appFetch(appUrl("/manifest.webmanifest"));
+    expect(manifest.headers.get("content-type")).toContain("application/manifest+json");
+    const { name, start_url, icons } = webAppManifestSchema.parse(await manifest.json());
+    expect(name).toBe(config.appName);
+    expect(start_url).toBe("/");
+    expect(icons.map(({ src }) => new URL(src, appUrl("/")).pathname)).toStrictEqual([
+      "/app-icon.png",
+      "/app-icon.svg",
+    ]);
+    for (const { src, type } of icons) {
+      const icon = await appFetch(appUrl(src));
+      expect(icon.headers.get("content-type")).toBe(type);
+      expect(icon.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+
+      const otherVersion = await appFetch(appUrl(src.replace(/\?.*/, "?v=0000000000000000")));
+      expect(otherVersion.status).toBe(200);
+      expect(otherVersion.headers.get("cache-control")).toBe("public, max-age=3600");
+    }
+
+    for (const path of ["/icon.png", "/app-icon.png", "/link-preview.png"]) {
+      const png = await appFetch(appUrl(path));
+      expect(png.headers.get("content-type")).toBe("image/png");
+      expect((await png.bytes()).slice(0, 8).toHex()).toBe("89504e470d0a1a0a");
+    }
+    const svg = await appFetch(appUrl("/app-icon.svg"));
+    expect(svg.headers.get("content-type")).toBe("image/svg+xml");
+    await expect(svg.text()).resolves.toContain("<svg");
   });
 
   it("the bare origin leads to the signed-in person's org, after signing in", async () => {

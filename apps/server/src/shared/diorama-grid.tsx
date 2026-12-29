@@ -1,4 +1,4 @@
-import { FileText, Pin } from "lucide-react";
+import { Pin } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
@@ -10,6 +10,7 @@ import type { dioramaSummarySchema } from "./diorama-tools.ts";
 import { focusRing } from "./focus-ring.ts";
 import { iconStyle } from "./icon.ts";
 import { timeAgo } from "./time-ago.ts";
+import { TitleCard } from "./title-card.tsx";
 
 type DioramaCard = z.infer<typeof dioramaSummarySchema>;
 
@@ -129,12 +130,6 @@ const styles = {
     },
   }),
   thumbnail: css({ width: "full", height: "full", objectFit: "cover" }),
-  placeholder: css({ display: "grid", placeItems: "center", color: "text-tertiary" }),
-  placeholderIcon: css({
-    width: "8",
-    height: "8",
-    "[data-layout=list] &": { width: "4", height: "4" },
-  }),
   details: css({
     display: "flex",
     flexDirection: "column",
@@ -190,12 +185,6 @@ const styles = {
   }),
 };
 
-export const ThumbnailPlaceholder = ({ className }: { className: string }) => (
-  <span aria-hidden className={cx(className, styles.placeholder)}>
-    <FileText strokeWidth={1.5} className={styles.placeholderIcon} />
-  </span>
-);
-
 export const DioramaGrid = ({
   dioramas,
   pinned,
@@ -235,7 +224,7 @@ export const DioramaGrid = ({
                   {diorama.has_thumbnail ? (
                     <Thumbnail diorama={diorama} className={styles.thumbnail} />
                   ) : (
-                    <ThumbnailPlaceholder className={styles.thumbnail} />
+                    <TitleCard diorama={diorama} className={styles.thumbnail} />
                   )}
                 </span>
                 <span className={styles.details}>

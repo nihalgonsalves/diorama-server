@@ -26,7 +26,9 @@ export const directChannel = (frame: HTMLIFrameElement, origin: string): PageCha
     frame.contentWindow?.postMessage(message, origin === "null" ? "*" : origin);
   },
   replace: (url) => {
-    frame.contentWindow?.location.replace(url);
+    // Firefox delegates the features in `allow` only to the origin of the frame's `src`.
+    if (frame.hasAttribute("src")) frame.contentWindow?.location.replace(url);
+    else frame.src = url;
   },
   navigate: (url) => {
     if (frame.contentWindow) frame.contentWindow.location.href = url;

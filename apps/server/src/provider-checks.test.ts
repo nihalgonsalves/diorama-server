@@ -25,6 +25,7 @@ import {
   type UpstreamRefresh,
   userFrom,
 } from "./oauth/upstream.ts";
+import { signInAtProviderPath } from "./shared/shell.ts";
 
 const getDb = useTestDatabase();
 
@@ -146,7 +147,7 @@ it("a provider can't sign in an account of another issuer", async () => {
   const { upstream } = await createUpstream(config);
   const appFetch = await startServer(getDb, config, { ...upstream, isIssuerOf: () => false });
 
-  const { response } = await submitLogin(createBrowser(appFetch), appUrl("/auth/login"), bob);
+  const { response } = await submitLogin(createBrowser(appFetch), appUrl("/auth/sign-in"), bob);
 
   expect(response.status).toBe(502);
   await expect(storedMembers()).resolves.toStrictEqual([]);
@@ -406,7 +407,7 @@ describe("a provider that refuses offline access still signs people in", () => {
       appFetch,
       (url) => url.origin === oidcSettingsOf(config).issuer.origin,
     );
-    const { url: first } = await browse(appUrl("/auth/login"));
+    const { url: first } = await browse(appUrl(signInAtProviderPath("/", "oidc")));
     expect(first.searchParams.get("scope")).toContain("offline_access");
 
     const callback = new URLSearchParams({
@@ -430,7 +431,11 @@ describe("a provider that refuses offline access still signs people in", () => {
     });
     const browse = createBrowser(appFetch);
 
-    const { url: retry } = await submitLogin(browse, appUrl("/auth/login?return_to=/api/me"), bob);
+    const { url: retry } = await submitLogin(
+      browse,
+      appUrl("/auth/sign-in?return_to=/api/me"),
+      bob,
+    );
     const { response } = await submitLogin(browse, retry, bob);
 
     await expect(response.json()).resolves.toMatchObject({ email: bob });

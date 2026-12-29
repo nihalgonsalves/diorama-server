@@ -6,7 +6,7 @@ import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { chooseFromMenu, listTab, type Scope } from "../../src/menus.ts";
 import { publishSample } from "../../src/sample-pages.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { dioramaOrigin, homeUrl, sharedEmail, unverifiedEmail } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
@@ -320,7 +320,7 @@ test("a share link opens the dialog after signing in, for the owner alone", asyn
   await using bobsContext = await browser.newContext({ ignoreHTTPSErrors: true });
   const bobsPage = await bobsContext.newPage();
   await bobsPage.goto(`${diorama.url}#_diorama/share`);
-  await signInAtIdentityProvider(bobsPage, bob);
+  await signIn(bobsPage, bob);
   await expect(bobsPage.getByRole("region", { name: "Notifications" })).toContainText(
     "Only the owner can share this.",
   );

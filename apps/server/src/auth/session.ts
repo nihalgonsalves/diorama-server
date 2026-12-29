@@ -17,13 +17,20 @@ import { z } from "zod";
 import type { Config } from "../config.ts";
 import type { Pages } from "../http/pages.ts";
 import type { Mode } from "../modes/mode.ts";
-import { signInPath } from "../shared/shell.ts";
+import {
+  justSignedOutPath,
+  providerSignInPath,
+  signInAtProviderPath,
+  signInPagePath,
+  signInPath,
+} from "../shared/shell.ts";
 
 import { accessLifetime } from "./access-lifetime.ts";
 import { browserLabel } from "./browser-label.ts";
 import { cookiePolicy } from "./cookies.ts";
 import type { SignInContinuation } from "./pending-login.ts";
 import type { ProviderChecks } from "./provider-checks.ts";
+import { isFromAnotherSite } from "./same-origin.ts";
 import {
   providerUnavailable,
   type UpstreamLogin,
@@ -35,13 +42,19 @@ const longestCookieLifetime = Temporal.Duration.from({ hours: 400 * 24 });
 const extendAfter = Temporal.Duration.from({ hours: 1 });
 const providerCheckInterval = Temporal.Duration.from({ hours: 1 });
 
+const accountChoiceSchema = z.enum(["any", "ask-which"]).default("any");
+
+const signInPageQuerySchema = z.object({
+  return_to: z.optional(returnPathSchema),
+  account: accountChoiceSchema,
+  signed_out: z.literal("true").optional().catch(undefined),
+});
+
 const loginQuerySchema = z.object({
   return_to: z.optional(returnPathSchema),
   provider: z.string().optional(),
-  account: z.enum(["any", "ask-which"]).default("any"),
+  account: accountChoiceSchema,
 });
-
-export const signedOutPath = "/signed-out";
 
 export type SessionEnv = { Variables: { principal: OrgMember; sessionIdHash: string } };
 
@@ -60,7 +73,7 @@ export const createBrowserSessions = ({
   mode,
 }: {
   config: Config;
-  mode: Pick<Mode, "useExtendsAccess">;
+  mode: Pick<Mode, "useExtendsAccess" | "signUp">;
   sessions: SessionStore;
   providerChecks: ProviderChecks;
   upstreamLogin: UpstreamLogin;
@@ -207,21 +220,35 @@ export const createBrowserSessions = ({
   const routes = new Hono();
 
   routes.get(
-    "/auth/login",
+    signInPagePath,
+    zValidator("query", signInPageQuerySchema, (result, c) =>
+      result.success ? undefined : c.text("Invalid return_to.", 400),
+    ),
+    async (c) => {
+      const { return_to: returnTo = "/", account, signed_out: signedOut } = c.req.valid("query");
+      return pages.renderSignIn(c, {
+        choices: upstreamLogin.choices(c, (id) => signInAtProviderPath(returnTo, id, account)),
+        reason: {
+          type: signedOut === undefined ? "visiting" : "just-signed-out",
+          signUp: mode.signUp,
+        },
+      });
+    },
+  );
+
+  routes.get(
+    providerSignInPath,
     zValidator("query", loginQuerySchema, (result, c) =>
       result.success ? undefined : c.text("Invalid return_to.", 400),
     ),
     async (c) => {
       const { return_to: returnTo = "/", provider: providerId, account } = c.req.valid("query");
-      const site = c.req.header("sec-fetch-site");
-      const isFromAnotherSite = site === "cross-site" || site === "same-site";
       const beginning = await upstreamLogin.begin(
         c,
         { kind: "browser", returnTo: sameOriginPath(returnTo, config.publicUrl) },
         {
-          providerId: isFromAnotherSite ? undefined : providerId,
+          providerId: isFromAnotherSite(c) ? undefined : providerId,
           account,
-          choiceUrl: (id) => signInPath(returnTo, id, account),
         },
       );
       switch (beginning.type) {
@@ -232,7 +259,7 @@ export const createBrowserSessions = ({
         case "provider-unavailable":
           return providerUnavailable(c);
         case "choice-needed":
-          return pages.renderSignIn(c, { choices: beginning.choices });
+          return c.redirect(signInPath(returnTo, account), 303);
         default:
           return beginning satisfies never;
       }
@@ -243,7 +270,7 @@ export const createBrowserSessions = ({
     const idHash = sessionIdHash(c);
     if (idHash !== undefined) await sessions.deleteSession(idHash);
     deleteCookie(c, cookieName, cookies.options);
-    return c.redirect(signedOutPath, 303);
+    return c.redirect(justSignedOutPath, 303);
   });
 
   return {

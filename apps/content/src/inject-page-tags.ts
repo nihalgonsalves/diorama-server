@@ -1,5 +1,9 @@
+import { contentEndpoints } from "@diorama-server/core/content/content-hosts";
 import { utf8 } from "@diorama-server/core/crypto/encoding";
 import { parentOriginAttribute } from "@diorama-server/protocol/runtime";
+
+// Without `crossorigin`, browsers send no cookies for the manifest, so it would be refused.
+const manifestLink = `<link rel="manifest" href="${contentEndpoints.webAppManifest}" crossorigin="use-credentials">`;
 
 /**
  * Origins are URL-serialized and the paths are our own path and query, so none carries characters
@@ -13,13 +17,16 @@ export const pageTags = ({
   themeHref,
   runtimeSrc,
   parentOrigin,
+  installable,
 }: {
   themeHref: string;
   runtimeSrc: string;
   parentOrigin: string | undefined;
+  installable: boolean;
 }) =>
   utf8.encode(
-    `<link rel="stylesheet" href="${themeHref}">` +
+    (installable ? manifestLink : "") +
+      `<link rel="stylesheet" href="${themeHref}">` +
       (parentOrigin === undefined
         ? `<script src="${runtimeSrc}"></script>`
         : `<script src="${runtimeSrc}" ${parentOriginAttribute}="${parentOrigin}"></script>`),

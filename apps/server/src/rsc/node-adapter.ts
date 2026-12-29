@@ -29,6 +29,7 @@ export const platformAdapter = createServerEntryAdapter(
       listen: async (assetsDir: string) => {
         const assets = serveStatic({
           root: assetsDir,
+          precompressed: true,
           // Built files are named by their content.
           onFound: (_path, c) => {
             c.header("cache-control", "public, max-age=31536000, immutable");

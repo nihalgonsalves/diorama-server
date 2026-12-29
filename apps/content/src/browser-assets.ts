@@ -38,13 +38,19 @@ const inlineScriptHashes = async (html: string) =>
 const themeTokens = async () =>
   readFile(new URL(import.meta.resolve("@diorama-server/design-tokens/theme.css")), "utf8");
 
+const appIconDataUrl = async () => {
+  const icon = new URL(import.meta.resolve("@diorama-server/design-tokens/app-icon.png"));
+  return `data:image/png;base64,${await readFile(icon, "base64")}`;
+};
+
 const readFromDisk = async () => {
-  const [frame, runtime, tokens] = await Promise.all([
+  const [frame, runtime, tokens, appIcon] = await Promise.all([
     builtFile("frame/index.html"),
     builtFile("runtime/runtime.v1.js"),
     themeTokens(),
+    appIconDataUrl(),
   ]);
-  return { frame, runtime, tokens };
+  return { frame, runtime, tokens, appIcon };
 };
 
 type Sources = Awaited<ReturnType<typeof readFromDisk>>;
@@ -68,7 +74,7 @@ const asset = async (path: string, text: string, contentType: string) => {
 };
 
 const load = async (readSources: () => Promise<Sources>) => {
-  const { frame, runtime, tokens } = await readSources();
+  const { frame, runtime, tokens, appIcon } = await readSources();
   const theme = themeCss(tokens);
   const [frameScriptHashes, runtimeAsset, themeAsset] = await Promise.all([
     inlineScriptHashes(frame),
@@ -79,6 +85,7 @@ const load = async (readSources: () => Promise<Sources>) => {
     frame: { html: frame, inlineScriptHashes: frameScriptHashes },
     runtime: runtimeAsset,
     theme: themeAsset,
+    appIcon,
   };
 };
 

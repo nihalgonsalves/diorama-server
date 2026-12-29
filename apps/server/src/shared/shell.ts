@@ -4,23 +4,29 @@ import type { TypeId } from "@diorama-server/core/type-ids";
 
 import type { VersionEntry } from "./diorama-tools.ts";
 
-export const loginPath = "/auth/login";
+type AccountChoice = "any" | "ask-which";
 
-export const signInPath = (
+const signInQuery = (returnTo: string, account: AccountChoice) =>
+  new URLSearchParams({ return_to: returnTo, ...(account !== "any" && { account }) });
+
+export const signInPagePath = "/auth/sign-in";
+
+export const signInPath = (returnTo: string, account: AccountChoice = "any") =>
+  `${signInPagePath}?${signInQuery(returnTo, account).toString()}`;
+
+export const justSignedOutPath = `${signInPagePath}?signed_out=true`;
+
+export const providerSignInPath = "/auth/login";
+
+export const signInAtProviderPath = (
   returnTo: string,
-  provider?: string,
-  account: "any" | "ask-which" = "any",
-) =>
-  `${loginPath}?${new URLSearchParams({
-    return_to: returnTo,
-    ...(provider !== undefined && { provider }),
-    ...(account !== "any" && { account }),
-  }).toString()}`;
-
-export const pageSignInPath = "/sign-in";
-
-export const signInFromPagePath = (returnTo: string) =>
-  `${pageSignInPath}?${new URLSearchParams({ return_to: returnTo }).toString()}`;
+  provider: string,
+  account: AccountChoice = "any",
+) => {
+  const query = signInQuery(returnTo, account);
+  query.set("provider", provider);
+  return `${providerSignInPath}?${query.toString()}`;
+};
 
 export type ShellConfig = {
   appName: string;
@@ -33,6 +39,7 @@ export type ShellConfig = {
   dioramaId: TypeId<"dio">;
   title: string;
   description?: string | undefined;
+  hasThumbnail: boolean;
   pinned: boolean;
   archived: boolean;
   versionId?: TypeId<"ver"> | undefined;

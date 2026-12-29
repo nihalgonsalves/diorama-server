@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "waku/router/client";
 
 import { downloadPath } from "../../shared/downloads.ts";
+import { thumbnailPath } from "../../shared/thumbnails.ts";
 import { orpc } from "../api-client.ts";
 import { copyAppLink } from "../clipboard.ts";
 import { refusalReason } from "../refusal-reason.ts";
@@ -20,7 +21,7 @@ import { notify } from "../toasts.tsx";
 import { useRefresh } from "../use-refresh.ts";
 import { linkedVersionId, type VersionChoice } from "../versions.ts";
 
-import { type DioramaDetails, DioramaMenu } from "./diorama-menu.tsx";
+import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
 
 export type Toggled = { pinned?: boolean; archived?: boolean };
 
@@ -35,6 +36,7 @@ export const AppDioramaMenu = ({
   versionId,
   title,
   description,
+  hasThumbnail,
   pinned,
   archived,
   place,
@@ -51,6 +53,7 @@ export const AppDioramaMenu = ({
   versionId?: TypeId<"ver"> | undefined;
   title: string;
   description: string | undefined;
+  hasThumbnail: boolean;
   pinned: boolean;
   archived: boolean;
   place: "shell" | "index";
@@ -112,7 +115,7 @@ export const AppDioramaMenu = ({
     },
   });
   const update = useMutation({
-    mutationFn: async (details: DioramaDetails) =>
+    mutationFn: async (details: EditedDetails) =>
       orpc.dioramas.updateDetails.call({ diorama_id: id, ...details }),
     onSuccess: () => {
       // The shell moves to the new version itself, unless its page has unsaved work.
@@ -179,6 +182,10 @@ export const AppDioramaMenu = ({
         }
         title={title}
         description={description}
+        thumbnail={{
+          current:
+            hasThumbnail && versionId !== undefined ? thumbnailPath(id, versionId) : undefined,
+        }}
         pinned={pinned}
         archived={archived}
         archiving={archiving}

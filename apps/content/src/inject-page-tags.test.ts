@@ -23,6 +23,7 @@ const inject = async (...chunks: Uint8Array[]) =>
           themeHref: "/_diorama/theme.v1.css?v=def",
           runtimeSrc: "/_diorama/runtime.v1.js?v=abc",
           parentOrigin: "https://app.example",
+          installable: false,
         }),
       ),
     ).arrayBuffer(),

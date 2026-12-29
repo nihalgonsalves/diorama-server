@@ -70,6 +70,7 @@ export type ResolvedContentFile = AuthorizedDiorama & {
  */
 export type ResolvedGrantPath = Omit<ResolvedContentFile, "file"> & {
   file: VersionFile | undefined;
+  title: string | undefined;
   currentVersionId: string;
 };
 

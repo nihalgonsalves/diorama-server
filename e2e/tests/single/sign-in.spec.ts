@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { appName } from "../../src/app-name.ts";
 import { alice, bob, dave, expect, test } from "../../src/fixtures.ts";
 import { beginMcpSignIn } from "../../src/mcp.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
@@ -12,6 +12,13 @@ const page = (title: string) => `<!doctype html><title>${title}</title>`;
 
 const startClient = async () => {
   const server = createServer((request, response) => {
+    if (request.url?.startsWith("/moved-callback")) {
+      const url = new URL(request.url, `http://${request.headers.host}`);
+      url.hostname = "localhost";
+      url.pathname = "/callback";
+      response.writeHead(308, { location: url.href }).end();
+      return;
+    }
     response.setHeader("content-type", "text/html");
     response.end(page(request.url?.startsWith("/callback") ? "Callback" : "Client"));
   }).listen(0, "127.0.0.1");
@@ -34,7 +41,7 @@ test("a sign-in popup keeps its opener until it's back at the client", async ({ 
     window.open(url, "sign-in", "popup");
   }, startAt.href);
   const popup = await popupOpened;
-  await signInAtIdentityProvider(popup, alice);
+  await signIn(popup, alice);
   await popup.getByRole("button", { name: "Allow" }).click();
   await expect(popup).toHaveTitle("Callback");
 
@@ -63,17 +70,39 @@ test("a person who keeps clicking or typing doesn't allow a client by accident, 
   expect(new URL(browser.url()).searchParams.has("code")).toBe(true);
 });
 
+test("both answers reach a client whose callback redirects to another origin", async ({
+  page: browser,
+}) => {
+  await using client = await startClient();
+  await openSignedIn(browser, homeUrl, alice);
+  const { startAt } = await beginMcpSignIn(`${client.url}moved-callback`);
+
+  const answer = async (name: "Allow" | "Deny") => {
+    await browser.goto(startAt.href);
+    await browser.getByRole("button", { name }).click();
+    await expect(browser).toHaveTitle("Callback");
+    return new URL(browser.url());
+  };
+
+  const denied = await answer("Deny");
+  expect(denied.hostname).toBe("localhost");
+  expect(denied.searchParams.get("error")).toBe("access_denied");
+  const allowed = await answer("Allow");
+  expect(allowed.hostname).toBe("localhost");
+  expect(allowed.searchParams.has("code")).toBe(true);
+});
+
 test("a person who signs in to connect a client is signed in to the app, also after using another account", async ({
   page: browser,
 }) => {
   await using client = await startClient();
   const { startAt } = await beginMcpSignIn(`${client.url}callback`);
   await browser.goto(startAt.href);
-  await signInAtIdentityProvider(browser, alice);
+  await signIn(browser, alice);
 
   await expect(browser.getByRole("main")).toContainText(`also signed in to ${appName}`);
   await browser.getByRole("link", { name: "Change account" }).click();
-  await signInAtIdentityProvider(browser, bob);
+  await signIn(browser, bob);
   await expect(browser.getByRole("main")).toContainText(`Acts as${bob}`);
   await expect(browser.getByRole("main")).toContainText(`stays signed in as ${alice}`);
   await browser.getByRole("button", { name: "Allow" }).click();
@@ -88,6 +117,6 @@ test("a person who signs in to connect a client is signed in to the app, also af
 
 test("an account outside the org's group can't sign in", async ({ page: browser }) => {
   await browser.goto(appUrl.href);
-  await signInAtIdentityProvider(browser, dave);
+  await signIn(browser, dave);
   await expect(browser.getByText("This account can't sign in to Diorama E2E.")).toBeVisible();
 });

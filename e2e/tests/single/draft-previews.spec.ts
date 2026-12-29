@@ -7,7 +7,7 @@ import {
 
 import { alice, bob, expect, test } from "../../src/fixtures.ts";
 import { callTool, publishFiles } from "../../src/mcp.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 
 const pageSaying = (text: string) => `<!doctype html>
 <title>Draft</title>
@@ -54,7 +54,7 @@ test("an author previews a draft until it is published, and nobody else can", as
   await using bobsContext = await browser.newContext({ ignoreHTTPSErrors: true });
   const bobsPage = await bobsContext.newPage();
   await bobsPage.goto(draft.preview_url);
-  await signInAtIdentityProvider(bobsPage, bob);
+  await signIn(bobsPage, bob);
   await bobsPage.waitForURL((url) => url.pathname.startsWith("/open/"));
   await expect(bobsPage.locator("body")).toHaveText("404 Not Found");
 

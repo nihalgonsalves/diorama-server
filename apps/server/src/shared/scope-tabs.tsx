@@ -53,7 +53,7 @@ const styles = {
         bottom: "0",
         borderBottomWidth: "thick",
         borderBottomStyle: "solid",
-        borderBottomColor: "text-primary",
+        borderBottomColor: "border-current",
       },
     },
   }),

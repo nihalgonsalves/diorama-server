@@ -1,10 +1,17 @@
 @import "./theme.css";
 
-/* What only the app's own pages and the view set, beyond the theme. */
 :root {
   color-scheme: light dark;
 
   --color-overlay: light-dark(oklch(0.145 0.008 326 / 40%), oklch(0 0 0 / 65%));
+
+  --color-background-bar: var(--color-background-primary);
+  --color-border-bar: var(--color-border-secondary);
+  --color-border-current: var(--color-text-primary);
+  --color-background-avatar: var(--color-background-brand);
+  --color-text-on-avatar: var(--color-text-on-brand);
+  --color-background-comment: var(--color-background-brand);
+  --color-text-on-comment: var(--color-text-on-brand);
 
   /* Set from MCP Apps hosts' `safeAreaInsets` in views. */
   --safe-area-top: 0px;
@@ -16,6 +23,36 @@
   --safe-inset-right: max(var(--safe-area-right), env(safe-area-inset-right, 0px));
   --safe-inset-bottom: max(var(--safe-area-bottom), env(safe-area-inset-bottom, 0px));
   --safe-inset-left: max(var(--safe-area-left), env(safe-area-inset-left, 0px));
+}
+
+/* Not in theme.css: that recolours every published page. */
+@media not (prefers-contrast: more) {
+  :root:not([data-host-styles]) {
+    --color-background-primary: light-dark(oklch(1 0 0), oklch(0.186 0.03 295.5));
+    --color-background-secondary: light-dark(oklch(0.963 0.02 298.2), oklch(0.235 0.056 292.2));
+    --color-background-tertiary: light-dark(oklch(0.91 0.05 296.9), oklch(0.294 0.079 292.1));
+
+    --color-text-primary: light-dark(oklch(0.251 0.073 293.1), oklch(0.974 0.009 299.2));
+    --color-text-secondary: light-dark(oklch(0.493 0.061 297.4), oklch(0.751 0.048 299.1));
+    --color-text-tertiary: light-dark(oklch(0.635 0.064 297.6), oklch(0.63 0.079 295.5));
+
+    --color-border-primary: light-dark(oklch(0.771 0.059 298.4), oklch(0.459 0.09 294.1));
+    --color-border-secondary: light-dark(oklch(0.911 0.028 299.5), oklch(0.319 0.065 294.9));
+
+    --color-ring-primary: light-dark(oklch(0.493 0.25 282.9), oklch(0.765 0.132 292.4));
+
+    --color-background-brand: oklch(0.533 0.254 284.1);
+    --color-background-bar: light-dark(oklch(0.927 0.04 296.7), oklch(0.284 0.1 288.7));
+    --color-border-bar: var(--color-background-bar);
+    --color-border-current: light-dark(
+      var(--color-background-brand),
+      var(--color-background-comment)
+    );
+    --color-background-avatar: light-dark(var(--color-background-brand), oklch(0.765 0.132 292.4));
+    --color-text-on-avatar: light-dark(oklch(1 0 0), var(--color-text-on-comment));
+    --color-background-comment: oklch(0.872 0.155 88.2);
+    --color-text-on-comment: oklch(0.251 0.073 293.1);
+  }
 }
 
 /* Inside a host that sends its own styles, our brand colour gives way to the host's. */

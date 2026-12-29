@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
@@ -116,7 +117,7 @@ const embedHost = "embed.content.localhost:4002";
 const sessionLifetime = Temporal.Duration.from({ hours: 1 });
 
 const pageTags =
-  /<link rel="stylesheet" href="(\/_diorama\/theme\.v1\.css\?v=[0-9a-f]{16})"><script src="(\/_diorama\/runtime\.v1\.js\?v=[0-9a-f]{16})"[^>]*><\/script>/g;
+  /(?:<link rel="manifest"[^>]*>)?<link rel="stylesheet" href="(\/_diorama\/theme\.v1\.css\?v=[0-9a-f]{16})"><script src="(\/_diorama\/runtime\.v1\.js\?v=[0-9a-f]{16})"[^>]*><\/script>/g;
 
 const splitPageTags = (body: string) => {
   const tags = [...body.matchAll(pageTags)];
@@ -650,6 +651,30 @@ describe("the content server", () => {
     expect(head.status).toBe(200);
     expect(head.headers.get("content-length")).toBe("17");
     await expect(head.text()).resolves.toBe("");
+  });
+
+  it("clients without fetch metadata, such as preview bots, are sent to the app and read nothing", async () => {
+    const diorama = await publish(alice, { "index.html": "secret", "style.css": "secret" });
+    const { cookie } = await signInToDiorama(alice, diorama);
+    const origins = [
+      hosts.dioramaOrigin(diorama.id),
+      hosts.dioramaOrigin(crypto.randomUUID()),
+      hosts.versionOrigin(versionOf(diorama)),
+    ];
+    const nodeFetch = { "sec-fetch-mode": "cors" };
+    for (const { host } of origins.map((origin) => new URL(origin))) {
+      for (const path of ["/", "/missing/?token=secret"]) {
+        const response = await requestHost(host, path, { headers: nodeFetch, cookie });
+        expect(response.status).toBe(303);
+        expect(response.headers.get("location")).toBe(appOrigin);
+        expect(response.headers.getSetCookie()).toStrictEqual([]);
+      }
+      for (const path of ["/style.css", contentEndpoints.bootstrap]) {
+        expect((await requestHost(host, path, { headers: {}, cookie })).status).toBe(404);
+      }
+      const otherSite = await requestHost(host, "/", { headers: crossSiteFetch, cookie });
+      expect(otherSite.status).toBe(404);
+    }
   });
 
   it("a folder's address without its slash leads to its index.html", async () => {
@@ -1447,7 +1472,7 @@ describe("the content server", () => {
     await expect(statusWith({ ...navigation, "sec-fetch-site": "none" })).resolves.toBe(200);
     await expect(statusWith({ ...subresource, "sec-fetch-site": "same-site" })).resolves.toBe(404);
     await expect(statusWith({ ...subresource, "sec-fetch-site": "cross-site" })).resolves.toBe(404);
-    await expect(statusWith({})).resolves.toBe(404);
+    await expect(statusWith({})).resolves.toBe(303);
     await expect(statusWith({ ...subresource, "service-worker": "script" })).resolves.toBe(404);
     await expect(statusWith({ ...subresource, "sec-fetch-dest": "serviceworker" })).resolves.toBe(
       404,
@@ -1567,6 +1592,93 @@ describe("the content server", () => {
     expect((await requestHost(host, "/about.html", { headers: navigation, cookie })).status).toBe(
       303,
     );
+  });
+
+  it("every diorama can be installed from its own host, by people who can open it", async () => {
+    const manifestRequest = {
+      "sec-fetch-site": "same-origin",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-dest": "manifest",
+    };
+    const heldBy = inShell(await signInToApp(alice));
+    const openOwnHost = async (diorama: Diorama) => ({
+      host: new URL(hosts.dioramaOrigin(diorama.id)).host,
+      cookie: await topLevelCookie(heldBy, alice, diorama, issued(1)),
+    });
+    const manifestOf = async (diorama: Diorama) => {
+      const { host, cookie } = await openOwnHost(diorama);
+      return requestHost(host, contentEndpoints.webAppManifest, {
+        headers: manifestRequest,
+        cookie,
+      });
+    };
+
+    const appIconFile = new URL(import.meta.resolve("@diorama-server/design-tokens/app-icon.png"));
+    const plain = await publish(alice, { "index.html": "<!doctype html><title>Chores</title>" });
+    const { host, cookie } = await openOwnHost(plain);
+    const { tag } = splitPageTags(
+      await (await requestHost(host, "/", { headers: navigation, cookie })).text(),
+    );
+    expect(tag).toContain(
+      `<link rel="manifest" href="${contentEndpoints.webAppManifest}" crossorigin="use-credentials">`,
+    );
+    const manifest = await manifestOf(plain);
+    expect(manifest.headers.get("content-type")).toBe("application/manifest+json");
+    await expect(manifest.json()).resolves.toStrictEqual({
+      name: "Chores",
+      id: "/",
+      start_url: "/",
+      scope: "/",
+      display: "standalone",
+      icons: [
+        {
+          src: `data:image/png;base64,${await readFile(appIconFile, "base64")}`,
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any maskable",
+        },
+      ],
+    });
+
+    const signedOut = await requestHost(host, contentEndpoints.webAppManifest, {
+      headers: manifestRequest,
+    });
+    expect(signedOut.status).toBe(404);
+    const framedGrant = await signInToDiorama(alice, plain);
+    const versionPage = await request(plain, "/", {
+      headers: framed,
+      cookie: framedGrant.cookie,
+    });
+    expect(splitPageTags(await versionPage.text()).tag).not.toContain("manifest");
+    const onVersionHost = await request(plain, contentEndpoints.webAppManifest, {
+      headers: manifestRequest,
+      cookie: framedGrant.cookie,
+    });
+    expect(onVersionHost.status).toBe(404);
+
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    const customized = await publish(alice, {
+      "index.html": "<title>Chores for the week</title>",
+      "icons/app.svg": icon,
+      "diorama.json": JSON.stringify({
+        version: 1,
+        app: {
+          short_name: "Chores",
+          display: "minimal-ui",
+          theme_color: "#1a2b3c",
+          icon: "icons/app.svg",
+        },
+      }),
+    });
+    await expect((await manifestOf(customized)).json()).resolves.toMatchObject({
+      name: "Chores for the week",
+      short_name: "Chores",
+      display: "minimal-ui",
+      theme_color: "#1a2b3c",
+      icons: [
+        { src: `data:image/svg+xml;base64,${utf8.encode(icon).toBase64()}`, type: "image/svg+xml" },
+      ],
+    });
   });
 
   it("on the diorama's own host, page loads renew an hour-old grant through the app, and open pages keep working", async () => {

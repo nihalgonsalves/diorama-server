@@ -7,7 +7,8 @@ import { unresolvableThread } from "../../comments/resolvable-threads.ts";
 import { type DioramaLocation, locationOf } from "../../content/file-store.ts";
 import { utf8 } from "../../crypto/encoding.ts";
 import { typeId } from "../../type-ids.ts";
-import { manifestPath, parseManifest } from "../diorama-manifest.ts";
+import { appIconLimits, isAppIcon } from "../app-icon.ts";
+import { type AppSettings, manifestPath, parseManifest } from "../diorama-manifest.ts";
 import { entryFile as entryPath } from "../diorama-paths.ts";
 import type {
   Diorama,
@@ -28,6 +29,12 @@ import {
 } from "../file-changes.ts";
 import { readPageMetadata, rewritePageDetails } from "../page-metadata.ts";
 import { reserveStorage } from "../storage-reservations.ts";
+import {
+  isJpeg,
+  isUploadedThumbnail,
+  type ThumbnailChange,
+  uploadedThumbnailPath,
+} from "../uploaded-thumbnail.ts";
 import { hashFiles, problemWithFiles, versionFile, writtenAndRemoved } from "../version-files.ts";
 
 import type { AccessLookup } from "./access-lookup.ts";
@@ -73,6 +80,13 @@ const unpublished = (
   if (failure.outcome === "draft-gone") return invalid(draftGone);
   return failure;
 };
+
+const appIconWarnings = (app: AppSettings | undefined, files: readonly VersionFile[]) =>
+  app?.icon === undefined || files.some((file) => file.path === app.icon && isAppIcon(file))
+    ? []
+    : [
+        `app.icon in ${manifestPath} isn't a ${appIconLimits.formats} file of this version of at most ${appIconLimits.maxBytes / 1024} KiB, so the installed app has the default icon.`,
+      ];
 
 const conflictWith = (diorama: Diorama, baseVersionId: string) =>
   diorama.currentVersion.id === baseVersionId
@@ -191,7 +205,8 @@ export const createPublishing = ({
     const { versionFiles, contents } = await hashFiles(newFiles);
     const stored = await storeContents(target, contents);
     if (stored.outcome === "invalid") return stored;
-    const { metadata: page, warnings } = readPageMetadata(html ?? "", versionFiles);
+    const { metadata: page, warnings: pageWarnings } = readPageMetadata(html ?? "", versionFiles);
+    const warnings = [...pageWarnings, ...appIconWarnings(manifest?.manifest.app, versionFiles)];
     if (target.kind === "create") {
       const created = await dioramas.createDiorama({
         id: target.id,
@@ -326,22 +341,40 @@ export const createPublishing = ({
       return publishFiles(base.target, versionFiles);
     },
 
-    /** Publishes on top of the current version, whichever version it is. Only the title and description of index.html change. */
     updateDetails: async ({
       dioramaId,
       title,
       description,
+      thumbnail,
     }: {
       dioramaId: string;
       title: string;
       description: string;
+      thumbnail?: ThumbnailChange | undefined;
     }): Promise<PublishResult> => {
+      if (thumbnail?.type === "replace" && !isJpeg(thumbnail.jpeg)) {
+        return invalid("The image isn't a JPEG.");
+      }
       const access = await getAllowed(dioramaId, "publish");
       if (access.outcome !== "allowed") return access;
       const baseFiles = await currentFiles(access);
       const entry = await textFileIn(locationOf(access.diorama), baseFiles, entryPath);
       if (entry.outcome !== "read") return invalid("The current version's index.html isn't text");
-      const content = utf8.encode(rewritePageDetails(entry.text, { title, description }));
+      const upload =
+        thumbnail?.type === "replace"
+          ? { path: await uploadedThumbnailPath(thumbnail.jpeg), content: thumbnail.jpeg }
+          : undefined;
+      const html = rewritePageDetails(entry.text, {
+        title,
+        description,
+        imagePath: thumbnail && (upload?.path ?? ""),
+      });
+      const previousPath = access.diorama.currentVersion.thumbnailPath;
+      const isPreviousUnused =
+        thumbnail !== undefined &&
+        previousPath !== undefined &&
+        isUploadedThumbnail(previousPath) &&
+        !html.includes(previousPath);
       return publishFiles(
         {
           kind: "replace",
@@ -350,7 +383,11 @@ export const createPublishing = ({
           baseFiles,
           resolves: undefined,
         },
-        patched<PublishFile>(baseFiles, [{ path: entryPath, content }]),
+        patched<PublishFile>(
+          baseFiles,
+          [{ path: entryPath, content: utf8.encode(html) }, ...(upload ? [upload] : [])],
+          isPreviousUnused ? [previousPath] : [],
+        ),
       );
     },
 

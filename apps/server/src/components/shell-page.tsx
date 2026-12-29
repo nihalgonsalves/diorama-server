@@ -17,7 +17,7 @@ const styles = {
   page: css({
     display: "flex",
     flexDirection: "column",
-    height: "[100vh]",
+    height: "[100dvh]",
     background: "background-primary",
   }),
 };
