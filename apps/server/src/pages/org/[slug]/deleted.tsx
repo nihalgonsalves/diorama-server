@@ -6,7 +6,7 @@ import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { DeletedList } from "../../../browser/deleted/deleted-list.tsx";
-import { HomeCrumbs } from "../../../browser/shell/shell.tsx";
+import { HomeCrumbs } from "../../../browser/shell/home-crumbs.tsx";
 import { AppPage } from "../../../components/app-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
 import { nextPageHref } from "../../../shared/diorama-grid.tsx";
