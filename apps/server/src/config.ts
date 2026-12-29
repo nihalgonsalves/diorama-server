@@ -35,6 +35,7 @@ const sharedEnvSchema = z.object({
     .min(1),
   OAUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(0).default(300),
   MCP_GRANT_MAX_DAYS: daysSchema.optional(),
+  DELETED_RETENTION_DAYS: daysSchema.prefault(30),
   ...pageSourcesEnvSchema.shape,
   ...telemetryEnvSchema.shape,
   SOURCE_URL: httpUrlSchema()
@@ -97,6 +98,7 @@ export const parseConfig = (env: Record<string, unknown>) => {
     trustedProxyHops: parsed.TRUSTED_PROXY_HOPS,
     oauthRateLimitPerMinute: parsed.OAUTH_RATE_LIMIT_PER_MINUTE,
     mcpGrantMaxAge: parsed.MCP_GRANT_MAX_DAYS,
+    deletedRetention: parsed.DELETED_RETENTION_DAYS,
     viewFontOrigins: parsed.VIEW_FONT_ORIGINS,
     egressProxy: parsed.EGRESS_PROXY === "none" ? undefined : new URL(parsed.EGRESS_PROXY),
   };

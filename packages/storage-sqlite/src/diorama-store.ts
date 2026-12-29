@@ -2,6 +2,7 @@ import { randomUUIDv7 } from "node:crypto";
 
 import { notFound } from "@diorama-server/core/auth/authorization";
 import { orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
+import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { DataRules } from "@diorama-server/core/data/data-rules";
 import type {
   Diorama,
@@ -71,6 +72,7 @@ import {
   isSame,
   isAmong,
   isPairAmong,
+  isPairBefore,
   now,
   selectRows,
 } from "./expressions.ts";
@@ -135,6 +137,7 @@ type VersionRow = Pick<
 
 const isLiveDiorama = isNull(dioramas.deletedAt);
 const isDeletedDiorama = isNotNull(dioramas.deletedAt);
+const wasDeletedFor = (duration: Temporal.Duration) => lte(dioramas.deletedAt, ago(duration));
 const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
 const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
 
@@ -350,6 +353,20 @@ const insertVersion = (
       .where(eq(dioramaVersions.id, version.id)),
   ] as const;
 
+export const purgeIf = async (
+  db: Database,
+  { orgId, dioramaId }: DioramaLocation,
+  condition: SQL | undefined,
+) => {
+  const purged = await commitIf(
+    db,
+    existsIn(dioramas, and(eq(dioramas.id, dioramaId), condition)),
+    db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
+    db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
+  );
+  return purged.type === "refused" ? notFound : { outcome: "purged" as const };
+};
+
 export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
     const [row] = await selectDioramas(db, principal, eq(dioramas.id, id)).limit(1);
@@ -361,11 +378,15 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, limit) => {
+  listDeletedBy: async (principal, { limit, after }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
-      and(readableThrough(db, principal).ownership, isDeletedDiorama),
+      and(
+        readableThrough(db, principal).ownership,
+        isDeletedDiorama,
+        after && isPairBefore([dioramas.deletedAt, dioramas.id], [after.deletedAt, after.id]),
+      ),
     )
       .orderBy(desc(dioramas.deletedAt), desc(dioramas.id))
       .limit(limit);
@@ -390,8 +411,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       conditions[scope],
       and(
         archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
-        after &&
-          sql`(${dioramas.updatedAt}, ${dioramas.id}) < (${sql.param(after.updatedAt, dioramas.updatedAt)}, ${after.id})`,
+        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
         ...terms.map(contains),
       ),
       limit,
@@ -612,15 +632,19 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     return restored.length === 0 ? notFound : { outcome: "restored" };
   },
 
-  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) => {
-    const purged = await commitIf(
-      db,
-      existsIn(dioramas, deletedDiorama(dioramaId)),
-      db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
-      db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
-    );
-    return purged.type === "refused" ? notFound : { outcome: "purged" };
-  },
+  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
+    purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
+
+  listLongDeleted: async (deletedFor, limit) =>
+    db
+      .select({ orgId: dioramas.orgId, dioramaId: dioramas.id })
+      .from(dioramas)
+      .where(wasDeletedFor(deletedFor))
+      .orderBy(dioramas.deletedAt)
+      .limit(limit),
+
+  purgeLongDeleted: async (location, deletedFor) =>
+    purgeIf(db, location, wasDeletedFor(deletedFor)),
 
   leaseUnusedFiles: async (reservedFor, leaseFor, limit) => {
     const due = db.$with("due").as(

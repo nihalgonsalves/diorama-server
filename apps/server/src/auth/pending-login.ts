@@ -15,6 +15,7 @@ const continuationSchema = z.discriminatedUnion("kind", [
     }),
   }),
   z.object({ kind: z.literal("browser"), returnTo: z.string() }),
+  z.object({ kind: z.literal("confirm-account-deletion"), sessionIdHash: z.string() }),
 ]);
 
 export type SignInContinuation = z.infer<typeof continuationSchema>;

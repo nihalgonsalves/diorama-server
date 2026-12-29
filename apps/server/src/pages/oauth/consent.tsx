@@ -8,12 +8,12 @@ import { button } from "#styled-system/recipes";
 
 import { accountName } from "../../auth/account-name.ts";
 import { ApproveButton } from "../../browser/approve-button.tsx";
-import { accountPath } from "../../components/account.tsx";
 import { ClientInHeading, SignInCard } from "../../components/sign-in-card.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import { type ConsentBrowser, consentPath, otherAccountPath } from "../../http/pages.ts";
 import { iconStyle } from "../../shared/icon.ts";
 import { CardRow, CardRows } from "../../shared/section.tsx";
+import { accountPath } from "../../shared/shell.ts";
 
 const styles = {
   notice: hstack({

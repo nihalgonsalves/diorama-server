@@ -99,6 +99,7 @@ services:
       OIDC_CLIENT_SECRET:
       OIDC_PROVIDER_NAME:
       MCP_GRANT_MAX_DAYS:
+      DELETED_RETENTION_DAYS:
       OAUTH_RATE_LIMIT_PER_MINUTE:
       VIEW_FONT_ORIGINS:
     networks: [default, storage]

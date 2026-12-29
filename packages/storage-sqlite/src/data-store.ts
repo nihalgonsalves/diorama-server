@@ -4,7 +4,7 @@ import { queryLimits } from "@diorama-server/core/data/data-quotas";
 import { accessAllowsData, dataRulesSchema } from "@diorama-server/core/data/data-rules";
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { readAccessFacts, readDataRules, recheckAccess } from "./access.ts";
 import { displayNamesOf, namePrivateAreas, withAuthorNames } from "./author-names.ts";
@@ -33,6 +33,28 @@ import { dioramaVersions, liveDioramas, pageDataWrites, pageDocuments } from "./
 const fitsOrgLimit = (orgId: string, addedBytes: number) => {
   if (addedBytes <= 0) return undefined;
   return fitsPersonalLimit(orgId, sql`${orgDataBytes(orgId)} + ${addedBytes}`);
+};
+
+const clearAtSeq = async (
+  db: Database,
+  dioramaId: string,
+  userId: string,
+  isStillAllowed?: SQL,
+) => {
+  const clear = await preparePrivateAreaClear(db, dioramaId, userId);
+  if (clear.type === "empty") return { outcome: "cleared" as const };
+  const { expectedSeq, statements } = clear;
+  const committed = await commitIf(
+    db,
+    and(isStillAllowed, isAtSeq(dioramaId, expectedSeq)),
+    ...statements,
+    recordChange(db, {
+      dioramaId,
+      topic: "data",
+      change: { seq: expectedSeq + 1, paths: null },
+    }),
+  );
+  return committed.type === "refused" ? ("stale" as const) : { outcome: "cleared" as const };
 };
 
 export const createSqliteDataStore = (db: Database, queries: Queries): DataStore => {
@@ -170,20 +192,11 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
         const { dioramaId } = access;
         const { current, isUnchanged } = await recheckAccess(db, access);
         if (current.outcome !== "allowed") return current;
-        const clear = await preparePrivateAreaClear(db, dioramaId, userId);
-        if (clear.type === "empty") return { outcome: "cleared" as const };
-        const { expectedSeq, statements } = clear;
-        const committed = await commitIf(
-          db,
-          and(isUnchanged, isAtSeq(dioramaId, expectedSeq)),
-          ...statements,
-          recordChange(db, {
-            dioramaId,
-            topic: "data",
-            change: { seq: expectedSeq + 1, paths: null },
-          }),
-        );
-        return committed.type === "refused" ? "stale" : { outcome: "cleared" as const };
+        return clearAtSeq(db, dioramaId, userId, isUnchanged);
       }),
+
+    erasePrivateAreaForAccountDeletion: async (dioramaId, userId) => {
+      await retryWhileStale(async () => clearAtSeq(db, dioramaId, userId));
+    },
   };
 };

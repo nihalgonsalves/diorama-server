@@ -1,3 +1,4 @@
+import type { AccountDeletionStore } from "./auth/account-deletion-store.ts";
 import type { MemberStore } from "./auth/member-store.ts";
 import type { OAuthStore } from "./auth/oauth-store.ts";
 import type { ProviderCheckStore } from "./auth/provider-check-store.ts";
@@ -15,6 +16,7 @@ import type { InvitationStore } from "./sharing/invitation-store.ts";
 import type { SharingStore } from "./sharing/sharing-store.ts";
 
 export type Stores = {
+  accountDeletions: AccountDeletionStore;
   dioramas: DioramaStore;
   changes: ChangeFeed;
   commentEvents: CommentEventStore;

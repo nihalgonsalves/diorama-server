@@ -6,11 +6,10 @@ import type { DioramaStore, ListScope } from "../diorama-store.ts";
 import { deletePurgedFiles } from "../file-deletions.ts";
 
 import type { AccessLookup } from "./access-lookup.ts";
-import { decodeCursor, encodeCursor } from "./list-cursor.ts";
+import { deletedCursor, listCursor } from "./list-cursor.ts";
 import { invalid } from "./outcomes.ts";
 
 const pinnedShown = 24;
-const maxListedDeleted = 200;
 
 const searchTerms = (query: string) => [...new Set(query.split(/\s+/).filter(Boolean))];
 
@@ -44,7 +43,7 @@ export const createLibrary = ({
       scope?: ListScope | undefined;
     }) => {
       const queried = searchTerms(query ?? "");
-      const after = cursor === undefined ? undefined : decodeCursor(cursor);
+      const after = cursor === undefined ? undefined : listCursor.decode(cursor);
       if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
       if (after && queried.length > 0 && queried.join(" ") !== after.terms.join(" ")) {
         return invalid("The cursor is from a different search");
@@ -83,7 +82,7 @@ export const createLibrary = ({
         pinnedDioramas: pinned,
         nextCursor:
           page.length > limit && last
-            ? encodeCursor({ ...last, terms, archived, scope })
+            ? listCursor.encode({ ...last, terms, archived, scope })
             : undefined,
       };
     },
@@ -108,7 +107,18 @@ export const createLibrary = ({
       return dioramas.deleteDiorama(access);
     },
 
-    listDeleted: async () => dioramas.listDeletedBy(principal, maxListedDeleted),
+    listDeleted: async ({ limit, cursor }: { limit: number; cursor?: string | undefined }) => {
+      const after = cursor === undefined ? undefined : deletedCursor.decode(cursor);
+      if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
+      const page = await dioramas.listDeletedBy(principal, { limit: limit + 1, after });
+      const shown = page.slice(0, limit);
+      const last = shown.at(-1);
+      return {
+        outcome: "listed" as const,
+        dioramas: shown,
+        nextCursor: page.length > limit && last ? deletedCursor.encode(last) : undefined,
+      };
+    },
 
     getDeleted: async (id: string) => {
       const access = await getAllowedDeleted(id, "restore");

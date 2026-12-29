@@ -1,5 +1,6 @@
 import type { Stores } from "@diorama-server/core/stores";
 
+import { createPostgresAccountDeletionStore } from "./account-deletion-store.ts";
 import { createPostgresChangeFeed } from "./change-feed.ts";
 import { createPostgresCommentEventStore } from "./comment-event-store.ts";
 import { createPostgresCommentStore } from "./comment-store.ts";
@@ -18,6 +19,7 @@ import { createPostgresSessionStore } from "./session-store.ts";
 import { createPostgresSharingStore } from "./sharing-store.ts";
 
 export const createPostgresStores = (db: Database): Stores => ({
+  accountDeletions: createPostgresAccountDeletionStore(db),
   dioramas: createPostgresDioramaStore(db),
   changes: createPostgresChangeFeed(db),
   commentEvents: createPostgresCommentEventStore(db),

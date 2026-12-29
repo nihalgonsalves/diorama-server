@@ -121,6 +121,45 @@ const withoutContent = {
   resolvedBy: null,
 };
 
+const deleteOwn = (
+  db: Database,
+  { id, dioramaId, threadId = id }: CommentRef,
+  authorId: string,
+) => {
+  const isOwnComment = and(
+    eq(comments.id, id),
+    eq(comments.dioramaId, dioramaId),
+    eq(comments.authorId, authorId),
+  );
+  const hasRepliesByOthers = existsIn(
+    replies,
+    and(eq(replies.threadId, id), ne(replies.authorId, authorId)),
+  );
+  return [
+    recordChange(
+      db,
+      { dioramaId, topic: "comments", change: {} },
+      existsIn(comments, isOwnComment),
+    ),
+    db
+      .update(comments)
+      .set(withoutContent)
+      .where(and(isOwnComment, hasRepliesByOthers))
+      .returning({ id: comments.id }),
+    db.delete(comments).where(isOwnComment).returning({ id: comments.id }),
+    db
+      .delete(comments)
+      .where(
+        and(
+          eq(comments.id, threadId),
+          eq(comments.dioramaId, dioramaId),
+          isNull(comments.authorId),
+          not(existsIn(replies, eq(replies.threadId, threadId))),
+        ),
+      ),
+  ] as const;
+};
+
 const refsOf = async (db: Database, ids: readonly string[]): Promise<CommentRef[]> => {
   if (ids.length === 0) return [];
   const rows = await db
@@ -246,43 +285,24 @@ export const createSqliteCommentStore = (db: Database): CommentStore => ({
       ]);
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
-      const threadId = comment?.threadId ?? id;
-      const isOwnComment = and(
-        eq(comments.id, id),
-        eq(comments.dioramaId, dioramaId),
-        eq(comments.authorId, principal.id),
-      );
-      const hasRepliesByOthers = existsIn(
-        replies,
-        and(eq(replies.threadId, id), ne(replies.authorId, principal.id)),
-      );
-      const committed = await commitIf(
-        db,
-        isUnchanged,
-        recordChange(
-          db,
-          { dioramaId, topic: "comments", change: {} },
-          existsIn(comments, isOwnComment),
-        ),
-        db
-          .update(comments)
-          .set(withoutContent)
-          .where(and(isOwnComment, hasRepliesByOthers))
-          .returning({ id: comments.id }),
-        db.delete(comments).where(isOwnComment).returning({ id: comments.id }),
-        db
-          .delete(comments)
-          .where(
-            and(
-              eq(comments.id, threadId),
-              eq(comments.dioramaId, dioramaId),
-              isNull(comments.authorId),
-              not(existsIn(replies, eq(replies.threadId, threadId))),
-            ),
-          ),
-      );
+      if (comment?.dioramaId !== dioramaId) return notFound;
+      const committed = await commitIf(db, isUnchanged, ...deleteOwn(db, comment, principal.id));
       if (committed.type === "refused") return "stale";
       const [, emptied, deleted] = committed.results;
       return emptied.length + deleted.length > 0 ? { outcome: "deleted" as const } : notFound;
     }),
+
+  listIdsBy: async (authorId, limit) => {
+    const rows = await db
+      .select({ id: comments.id })
+      .from(comments)
+      .where(eq(comments.authorId, authorId))
+      .limit(limit);
+    return rows.map(({ id }) => id);
+  },
+
+  eraseForAccountDeletion: async (authorId, id) => {
+    const [comment] = await refsOf(db, [id]);
+    if (comment) await db.batch(deleteOwn(db, comment, authorId));
+  },
 });

@@ -1,5 +1,5 @@
 import type { DioramaAccess, Refusal } from "../auth/authorization.ts";
-import type { Principal } from "../auth/principal.ts";
+import type { Principal, ProviderAccount } from "../auth/principal.ts";
 import type { GuestRole } from "../auth/roles.ts";
 
 export type NewInvitation = {
@@ -10,7 +10,7 @@ export type NewInvitation = {
 };
 
 export type EmailCounter =
-  | { kind: "sender"; userId: string }
+  | { kind: "sender"; account: ProviderAccount }
   | { kind: "recipient"; email: string };
 
 export type OpenInvitation = {

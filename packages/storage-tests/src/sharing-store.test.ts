@@ -373,7 +373,7 @@ describe("listing agrees with authorize", () => {
     const restorable = deleted.filter(
       (diorama) => authorize(person, "restore", diorama).outcome === "allowed",
     );
-    expect(ids(await store.listDeletedBy(person, limit))).toStrictEqual(
+    expect(ids(await store.listDeletedBy(person, { limit }))).toStrictEqual(
       ids(restorable.filter((diorama) => diorama !== undefined)),
     );
   });

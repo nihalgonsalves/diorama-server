@@ -22,7 +22,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { recheckAccess } from "./access.ts";
+import { holdDioramaUntilTransactionEnds, recheckAccess } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
 import { emailWithin, versionOf } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
@@ -167,6 +167,41 @@ const refsOf = async (
   );
 };
 
+const deleteOwn = async (
+  tx: Transaction,
+  { id, dioramaId, threadId = id }: CommentRef,
+  authorId: string,
+) => {
+  if (!(await lockThread(tx, { dioramaId, threadId }, "update"))) return notFound;
+  const isOwnComment = and(
+    eq(comments.id, id),
+    eq(comments.dioramaId, dioramaId),
+    eq(comments.authorId, authorId),
+  );
+  const hasRepliesByOthers = existsIn(
+    replies,
+    and(eq(replies.threadId, id), ne(replies.authorId, authorId)),
+  );
+  const emptied = await tx
+    .update(comments)
+    .set(withoutContent)
+    .where(and(isOwnComment, hasRepliesByOthers))
+    .returning({ id: comments.id });
+  const deleted = await tx.delete(comments).where(isOwnComment).returning({ id: comments.id });
+  if (emptied.length + deleted.length === 0) return notFound;
+  await tx
+    .delete(comments)
+    .where(
+      and(
+        eq(comments.id, threadId),
+        isNull(comments.authorId),
+        not(existsIn(replies, eq(replies.threadId, threadId))),
+      ),
+    );
+  await notifyChange(tx, dioramaId, "comments", {});
+  return { outcome: "deleted" as const };
+};
+
 export const createPostgresCommentStore = (db: Database): CommentStore => ({
   getRefs: async (ids) => refsOf(db, ids),
 
@@ -256,34 +291,23 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
       const [comment] = await refsOf(tx, [id]);
-      const threadId = comment?.threadId ?? id;
-      if (!(await lockThread(tx, { dioramaId, threadId }, "update"))) return notFound;
-      const isOwnComment = and(
-        eq(comments.id, id),
-        eq(comments.dioramaId, dioramaId),
-        eq(comments.authorId, principal.id),
-      );
-      const hasRepliesByOthers = existsIn(
-        replies,
-        and(eq(replies.threadId, id), ne(replies.authorId, principal.id)),
-      );
-      const emptied = await tx
-        .update(comments)
-        .set(withoutContent)
-        .where(and(isOwnComment, hasRepliesByOthers))
-        .returning({ id: comments.id });
-      const deleted = await tx.delete(comments).where(isOwnComment).returning({ id: comments.id });
-      if (emptied.length + deleted.length === 0) return notFound;
-      await tx
-        .delete(comments)
-        .where(
-          and(
-            eq(comments.id, threadId),
-            isNull(comments.authorId),
-            not(existsIn(replies, eq(replies.threadId, threadId))),
-          ),
-        );
-      await notifyChange(tx, dioramaId, "comments", {});
-      return { outcome: "deleted" as const };
+      return comment?.dioramaId === dioramaId ? deleteOwn(tx, comment, principal.id) : notFound;
+    }),
+
+  listIdsBy: async (authorId, limit) => {
+    const rows = await db
+      .select({ id: comments.id })
+      .from(comments)
+      .where(eq(comments.authorId, authorId))
+      .limit(limit);
+    return rows.map(({ id }) => id);
+  },
+
+  eraseForAccountDeletion: async (authorId, id) =>
+    db.transaction(async (tx) => {
+      const [comment] = await refsOf(tx, [id]);
+      if (!comment) return;
+      const diorama = await holdDioramaUntilTransactionEnds(tx, comment.dioramaId);
+      if (diorama === "held") await deleteOwn(tx, comment, authorId);
     }),
 });

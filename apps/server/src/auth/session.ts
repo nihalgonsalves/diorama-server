@@ -48,6 +48,7 @@ const signInPageQuerySchema = z.object({
   return_to: z.optional(returnPathSchema),
   account: accountChoiceSchema,
   signed_out: z.literal("true").optional().catch(undefined),
+  account_deleted: z.literal("true").optional().catch(undefined),
 });
 
 const loginQuerySchema = z.object({
@@ -73,7 +74,7 @@ export const createBrowserSessions = ({
   mode,
 }: {
   config: Config;
-  mode: Pick<Mode, "useExtendsAccess" | "signUp">;
+  mode: Pick<Mode, "useExtendsAccess" | "signUp" | "accountDeletion">;
   sessions: SessionStore;
   providerChecks: ProviderChecks;
   upstreamLogin: UpstreamLogin;
@@ -225,13 +226,24 @@ export const createBrowserSessions = ({
       result.success ? undefined : c.text("Invalid return_to.", 400),
     ),
     async (c) => {
-      const { return_to: returnTo = "/", account, signed_out: signedOut } = c.req.valid("query");
+      const {
+        return_to: returnTo = "/",
+        account,
+        signed_out: signedOut,
+        account_deleted: accountDeleted,
+      } = c.req.valid("query");
+      const hasDeletedAccount =
+        accountDeleted !== undefined &&
+        mode.accountDeletion === "offered" &&
+        !(await liveSession(c));
       return pages.renderSignIn(c, {
         choices: upstreamLogin.choices(c, (id) => signInAtProviderPath(returnTo, id, account)),
-        reason: {
-          type: signedOut === undefined ? "visiting" : "just-signed-out",
-          signUp: mode.signUp,
-        },
+        reason: hasDeletedAccount
+          ? { type: "account-deleted" }
+          : {
+              type: signedOut === undefined ? "visiting" : "just-signed-out",
+              signUp: mode.signUp,
+            },
       });
     },
   );
@@ -253,7 +265,7 @@ export const createBrowserSessions = ({
       );
       switch (beginning.type) {
         case "redirect":
-          return beginning.response;
+          return c.redirect(beginning.url, 303);
         case "request-too-long":
           return c.text("Invalid return_to.", 400);
         case "provider-unavailable":

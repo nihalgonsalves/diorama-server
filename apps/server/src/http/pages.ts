@@ -14,7 +14,7 @@ import {
 import type { OptionalSessionEnv } from "../auth/session.ts";
 import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
-import type { SignUp } from "../modes/mode.ts";
+import type { Mode, SignUp } from "../modes/mode.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData } from "../routes/index-page.ts";
@@ -45,6 +45,7 @@ export type SignInProps = {
   choices: ProviderChoice[];
   reason:
     | { type: "visiting" | "just-signed-out"; signUp: SignUp }
+    | { type: "account-deleted" }
     | { type: "connecting"; client: ClientName };
 };
 
@@ -64,6 +65,7 @@ export type PageContext = {
   legalNoticeUrl: string | undefined;
   version: string | undefined;
   signedIn: SignedIn;
+  accountDeletion: Mode["accountDeletion"];
   data: {
     index: IndexData;
     shell: ShellData;
@@ -131,10 +133,12 @@ const pageAt = (c: Context, path: string) =>
 
 export const createPages = ({
   config,
+  mode,
   renderer,
   data,
 }: {
   config: Config;
+  mode: Pick<Mode, "accountDeletion">;
   renderer: PageRenderer;
   data: PageContext["data"];
 }) => {
@@ -184,6 +188,7 @@ export const createPages = ({
       legalNoticeUrl: config.legalNoticeUrl,
       version: config.telemetry.serviceVersion,
       signedIn,
+      accountDeletion: mode.accountDeletion,
       data: loggableData,
       consent,
       signIn,

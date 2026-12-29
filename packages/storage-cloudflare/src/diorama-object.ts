@@ -252,7 +252,10 @@ export class Diorama extends DurableObject<Env> {
     const epoch = this.#epoch;
     const isAllowed = await this.#mayManageData(dioramaId, principal);
     if (this.#epoch !== epoch) return "stale";
-    if (!isAllowed) return notFound;
+    return isAllowed ? this.#clearAt(epoch, dioramaId, userId) : notFound;
+  }
+
+  async #clearAt(epoch: number, dioramaId: string, userId: string) {
     if (!this.#hasTables) return { outcome: "cleared" as const };
     const clear = await preparePrivateAreaClear(this.local, dioramaId, userId);
     if (clear.type === "empty") {
@@ -261,7 +264,7 @@ export class Diorama extends DurableObject<Env> {
     }
     const { expectedSeq: seq } = clear;
     const statements = clear.statements.map((statement) => statement.toSQL());
-    if (this.#commitAt({ epoch, seq }, statements) === "stale") return "stale";
+    if (this.#commitAt({ epoch, seq }, statements) === "stale") return "stale" as const;
     this.#broadcast({ topic: "data", change: { seq: seq + 1, paths: null } });
     await this.#lowerOrgUsage(dioramaId);
     return { outcome: "cleared" as const };
@@ -270,6 +273,12 @@ export class Diorama extends DurableObject<Env> {
   async #clearPrivateArea(dioramaId: string, principal: Principal, userId: string) {
     return this.#writes.run("all", async () =>
       retryWhileStale(async () => this.#attemptClear(dioramaId, principal, userId)),
+    );
+  }
+
+  async #erasePrivateArea(dioramaId: string, userId: string) {
+    return this.#writes.run("all", async () =>
+      retryWhileStale(async () => this.#clearAt(this.#epoch, dioramaId, userId)),
     );
   }
 
@@ -318,8 +327,16 @@ export class Diorama extends DurableObject<Env> {
   }
 
   #answerers(dioramaId: string) {
-    const { get, query, write, listPrivateAreas, clearPrivateArea, changed, purge } =
-      objectOperations;
+    const {
+      get,
+      query,
+      write,
+      listPrivateAreas,
+      clearPrivateArea,
+      erasePrivateArea,
+      changed,
+      purge,
+    } = objectOperations;
     return [
       answerer(get, async ({ principal, path }) => this.#get(dioramaId, principal, path)),
       answerer(query, async ({ principal, query: wanted, maxBytes }) =>
@@ -332,6 +349,7 @@ export class Diorama extends DurableObject<Env> {
       answerer(clearPrivateArea, async ({ principal, userId }) =>
         this.#clearPrivateArea(dioramaId, principal, userId),
       ),
+      answerer(erasePrivateArea, async ({ userId }) => this.#erasePrivateArea(dioramaId, userId)),
       answerer(changed, async ({ topics }) => {
         this.#changed(topics);
         return null;

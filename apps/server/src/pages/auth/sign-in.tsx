@@ -70,6 +70,8 @@ const Header = ({ choices, reason }: SignInProps) => {
           )}
         </div>
       );
+    case "account-deleted":
+      return <h1 className={styles.heading}>Sign in to {appName}</h1>;
     default:
       return reason satisfies never;
   }
@@ -90,6 +92,13 @@ export default function SignInPage() {
         <p className={styles.signedOut}>
           <Check className={styles.icon} aria-hidden="true" />
           You’re signed out.
+        </p>
+      )}
+      {reason.type === "account-deleted" && (
+        <p className={styles.signedOut}>
+          <Check className={styles.icon} aria-hidden="true" />
+          Your account is deleted, and nobody can open your dioramas any more. Your comments,
+          private page data and files are being erased over the next few hours.
         </p>
       )}
       <Header choices={choices} reason={reason} />

@@ -1,5 +1,5 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
-import type { Principal } from "../auth/principal.ts";
+import type { Principal, ProviderAccount } from "../auth/principal.ts";
 import type { GuestRole } from "../auth/roles.ts";
 import { hashSecret } from "../crypto/secrets.ts";
 import { generateToken, isToken } from "../crypto/tokens.ts";
@@ -43,12 +43,12 @@ export const createInvitationService = ({
     }
   };
 
-  return (principal: Principal) => {
+  return (principal: Principal & ProviderAccount) => {
     const getAllowed = dioramaAuthorizer(dioramas, principal);
 
     const save = async (access: DioramaAccess<"share">, email: string, role: GuestRole) => {
       const sent = await invitations.countEmail(
-        { kind: "sender", userId: principal.id },
+        { kind: "sender", account: principal },
         invitationLimits.emailsFromOnePerson,
       );
       if (sent === "over-limit") return { outcome: "sender-limit" as const };

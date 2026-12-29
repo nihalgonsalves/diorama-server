@@ -1,4 +1,4 @@
-import { orgUserOf } from "@diorama-server/core/auth/principal";
+import { type OrgMember, orgUserOf } from "@diorama-server/core/auth/principal";
 import { locationOf } from "@diorama-server/core/content/file-store";
 import {
   accessTo,
@@ -16,6 +16,7 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
+import { lockMembers } from "./access.ts";
 import { endAccess } from "./accounts.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { sameMembership } from "./columns.ts";
@@ -107,8 +108,33 @@ describe("a sign-in whose account's access is ending", () => {
     await expect(opening).resolves.toStrictEqual([ended, ended, ended, { type: ended }]);
   });
 
-  it("loses what it opened if the end came second", async () => {
-    const { member, hash, openAll } = await signInWithIssuers("ended-second");
+  it("opens nothing if a deletion came first", async () => {
+    const { member, openAll } = await signInWithIssuers("deleted-first");
+    const { opening, deleting } = await getDb().transaction(async (tx) => {
+      // Holds up the deletion after it deletes the account, when it hides the dioramas.
+      await tx.select().from(dioramas).where(eq(dioramas.ownerId, member.id)).for("update");
+      const deletion = storage().accountDeletions.request(member.id);
+      await waitForBlockedQuery(getDb());
+      const started = openAll();
+      await waitForBlockedQuery(getDb(), 5);
+      return { opening: started, deleting: deletion };
+    });
+    await deleting;
+    const ended = "access-ended-since-sign-in";
+    await expect(opening).resolves.toStrictEqual([ended, ended, ended, { type: ended }]);
+  });
+
+  it.each([
+    {
+      name: "end",
+      end: async (member: OrgMember) => storage().members.endAccessFromEarlierSignIns(member),
+    },
+    {
+      name: "deletion",
+      end: async (member: OrgMember) => storage().accountDeletions.request(member.id),
+    },
+  ])("loses what it opened if the $name came second", async ({ end }) => {
+    const { member, hash, openAll } = await signInWithIssuers(crypto.randomUUID());
     const { opening, ending } = await getDb().transaction(async (tx) => {
       // Holds up the inserts after they lock the account, when they check their membership.
       await tx
@@ -118,9 +144,9 @@ describe("a sign-in whose account's access is ending", () => {
         .for("update");
       const started = openAll();
       await waitForBlockedQuery(getDb(), 4);
-      const end = storage().members.endAccessFromEarlierSignIns(member);
+      const ended = end(member);
       await waitForBlockedQuery(getDb(), 5);
-      return { opening: started, ending: end };
+      return { opening: started, ending: ended };
     });
     await expect(opening).resolves.toMatchObject([
       "created",
@@ -136,6 +162,30 @@ describe("a sign-in whose account's access is ending", () => {
     await expect(oauth.takePendingConsent(hash)).resolves.toBeUndefined();
     await expect(oauth.takeAuthorizationCode(hash)).resolves.toBeUndefined();
   });
+});
+
+it("an account deletion waits for a publish that holds the membership, then hides its diorama", async () => {
+  const { owner, diorama } = await setUp();
+  const deleting = startWhileLocked(
+    async (tx) => {
+      await lockMembers(tx, owner.orgId, [owner.id]);
+      await tx.select().from(dioramas).where(eq(dioramas.id, diorama.id)).for("no key update");
+    },
+    async () => {
+      const started = storage().accountDeletions.request(owner.id);
+      await waitForBlockedQuery(getDb());
+      const [blocked] = (
+        await getDb().$client.query<{ query: string }>(
+          "select query from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+        )
+      ).rows;
+      expect(blocked?.query).toContain('from "memberships"');
+      return started;
+    },
+  );
+  await deleting;
+  const [hidden] = await getDb().select().from(dioramas).where(eq(dioramas.id, diorama.id));
+  expect(hidden?.deletedAt).not.toBeNull();
 });
 
 it("the cleanup leaves a file that an upload is reserving again", async () => {

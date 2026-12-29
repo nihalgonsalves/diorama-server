@@ -93,3 +93,9 @@ export const isPairAmong = (
   columns: readonly [SQLiteColumn, SQLiteColumn],
   pairs: readonly (readonly [string, string])[],
 ) => sql`(${columns[0]}, ${columns[1]}) in (select value ->> 0, value ->> 1 from ${eachOf(pairs)})`;
+
+export const isPairBefore = <First extends SQLiteColumn, Second extends SQLiteColumn>(
+  [first, second]: readonly [First, Second],
+  [firstValue, secondValue]: readonly [GetColumnData<First, "raw">, GetColumnData<Second, "raw">],
+) =>
+  sql`(${first}, ${second}) < (${sql.param(firstValue, first)}, ${sql.param(secondValue, second)})`;

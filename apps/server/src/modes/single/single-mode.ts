@@ -15,6 +15,7 @@ export const createSingleMode = async (
   return {
     signUp: { type: "members-only", orgName: org.name },
     useExtendsAccess: false,
+    accountDeletion: "not-offered",
     decideAdmission: async (user, during) => {
       const { identity } = user;
       if (!isAdmitted(config.admissionRule, identity)) {

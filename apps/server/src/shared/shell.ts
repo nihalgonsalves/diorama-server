@@ -15,6 +15,11 @@ export const signInPath = (returnTo: string, account: AccountChoice = "any") =>
   `${signInPagePath}?${signInQuery(returnTo, account).toString()}`;
 
 export const justSignedOutPath = `${signInPagePath}?signed_out=true`;
+export const accountDeletedPath = `${signInPagePath}?account_deleted=true`;
+
+export const accountPath = "/account";
+export const confirmedAnotherAccount = "confirmed-another-account";
+export const confirmedAnotherAccountPath = `${accountPath}?deletion=${confirmedAnotherAccount}`;
 
 export const providerSignInPath = "/auth/login";
 

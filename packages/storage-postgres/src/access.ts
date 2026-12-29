@@ -126,6 +126,18 @@ const currentDiorama = async (
   return row && { ...row, deletedAt: row.deletedAt ?? undefined };
 };
 
+export const holdDioramaUntilTransactionEnds = async (
+  tx: Transaction,
+  dioramaId: string,
+): Promise<"held" | "purged"> => {
+  const [diorama] = await tx
+    .select({ id: dioramas.id })
+    .from(dioramas)
+    .where(eq(dioramas.id, dioramaId))
+    .for("key share");
+  return diorama ? "held" : "purged";
+};
+
 /** Call before locking a diorama: ending a membership locks in that order. */
 export const lockMembers = async (tx: Transaction, orgId: string, userIds: string[]) => {
   const members = await tx

@@ -292,6 +292,30 @@ describe("comments", () => {
     await expect(list()).resolves.toStrictEqual([]);
   });
 
+  it("erases every comment of someone who lost access, but not other people's replies", async () => {
+    const { diorama, threadId, replyId, list } = await threadWithReplyBy(bob);
+    const store = storage().comments;
+    const alone = created(await comments(bob).create(diorama.id, { body: "Alone" }));
+    const answered = created(await comments(bob).create(diorama.id, { body: "Answered" }));
+    const answer = created(await comments(alice).reply(answered, "Answer"));
+    await shareDiorama(storage(), alice, diorama.id, []);
+
+    await store.eraseForAccountDeletion(bob.id, answer);
+    const ids = await store.listIdsBy(bob.id, 100);
+    expect(ids).toStrictEqual(expect.arrayContaining([replyId, alone, answered]));
+    await expect(store.listIdsBy(bob.id, 1)).resolves.toHaveLength(1);
+    for (const id of ids) await store.eraseForAccountDeletion(bob.id, id);
+
+    await expect(store.listIdsBy(bob.id, 100)).resolves.toStrictEqual([]);
+    await expect(list()).resolves.toMatchObject([
+      { id: threadId, type: "written", replies: [] },
+      { id: answered, type: "deleted", replies: [{ id: answer }] },
+    ]);
+
+    await store.eraseForAccountDeletion(alice.id, answer);
+    await expect(list()).resolves.toMatchObject([{ id: threadId }]);
+  });
+
   it("a reply and the deletion of its thread at the same time never lose the reply", async () => {
     for (let round = 0; round < 10; round += 1) {
       const { threadId, replyId, list } = await threadWithReplyBy(alice);

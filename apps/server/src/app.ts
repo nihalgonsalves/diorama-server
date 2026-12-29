@@ -1,3 +1,4 @@
+import type { AccountDeletionStore } from "@diorama-server/core/auth/account-deletion-store";
 import type { MemberStore } from "@diorama-server/core/auth/member-store";
 import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
 import type { ProviderCheckStore } from "@diorama-server/core/auth/provider-check-store";
@@ -22,6 +23,7 @@ import { rateLimiter } from "hono-rate-limiter";
 import { contextStorage } from "hono/context-storage";
 import type { BlankEnv, BlankInput } from "hono/types";
 
+import { createAccountDeletion, type SendAccountDeleted } from "./auth/account-deletion.ts";
 import { createProviderChecks } from "./auth/provider-checks.ts";
 import { requireSameOrigin } from "./auth/same-origin.ts";
 import { createBrowserSessions, type SessionEnv } from "./auth/session.ts";
@@ -79,6 +81,8 @@ export const createApp = ({
   members,
   providerCheckStore,
   sessions,
+  accountDeletions,
+  sendAccountDeleted,
   draftAccess,
   fetchClientMetadata,
   healthChecks,
@@ -101,6 +105,8 @@ export const createApp = ({
   members: MemberStore;
   providerCheckStore: ProviderCheckStore;
   sessions: SessionStore;
+  accountDeletions: AccountDeletionStore;
+  sendAccountDeleted: SendAccountDeleted | undefined;
   invitations: InvitationStore;
   pageRenderer: PageRenderer;
   fetchClientMetadata: JsonFetcher;
@@ -147,11 +153,12 @@ export const createApp = ({
   const connectedApps = createConnectedAppsData({ store, clientNames });
   const pages = createPages({
     config,
+    mode,
     renderer: pageRenderer,
     data: {
       index: createIndexData({ config, dioramasFor }),
       shell: createShellData({ config, dioramasFor }),
-      deleted: createDeletedData({ dioramasFor }),
+      deleted: createDeletedData({ config, dioramasFor }),
       connectedApps,
       signedInBrowsers: createSignedInBrowsersData({ sessions }),
       invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
@@ -172,6 +179,13 @@ export const createApp = ({
     providerChecks,
     upstreamLogin,
     pages,
+    mode,
+  });
+  const accountDeletion = createAccountDeletion({
+    store: accountDeletions,
+    sendAccountDeleted,
+    browserSessions,
+    upstreamLogin,
     mode,
   });
   const requesterKey = (c: Context) =>
@@ -252,6 +266,7 @@ export const createApp = ({
     upstreamLogin.callbackRoutes({
       mcp: authorizationServer.finishSignIn,
       browser: browserSessions.finishSignIn,
+      "confirm-account-deletion": accountDeletion.finishConfirmation,
     }),
   );
 
@@ -265,6 +280,7 @@ export const createApp = ({
   api.all(
     "*",
     createApiHandler({
+      accountDeletion,
       config,
       contentAccess,
       getSession: browserSessions.getSession,

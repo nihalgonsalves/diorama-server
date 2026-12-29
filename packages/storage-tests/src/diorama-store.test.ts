@@ -4,6 +4,8 @@ import { locationOf } from "@diorama-server/core/content/file-store";
 import { sha256Hex } from "@diorama-server/core/crypto/digest";
 import { utf8 } from "@diorama-server/core/crypto/encoding";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
+import { purgeAfterRetention } from "@diorama-server/core/dioramas/deleted-retention";
+import type { DeletedDiorama } from "@diorama-server/core/dioramas/diorama-store";
 import type { Draft } from "@diorama-server/core/dioramas/draft-store";
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
 import type { ThumbnailChange } from "@diorama-server/core/dioramas/uploaded-thumbnail";
@@ -659,6 +661,36 @@ describe("dioramas", () => {
     ).resolves.toStrictEqual({ outcome: "not-found" });
   });
 
+  const deletedBy = async (person: Principal, limit = 100) => {
+    const found: DeletedDiorama[] = [];
+    let cursor: string | undefined;
+    do {
+      const listed = await service(person).listDeleted({ limit, cursor });
+      if (listed.outcome !== "listed") throw new Error(listed.outcome);
+      found.push(...listed.dioramas);
+      cursor = listed.nextCursor;
+    } while (cursor !== undefined);
+    return found;
+  };
+
+  it("pages through deleted dioramas in one order, each once", async () => {
+    const deletedAt = Temporal.Now.instant();
+    const deleted: string[] = [];
+    for (const title of ["One", "Two", "Three"]) {
+      const { id } = await publishNew(alice, title);
+      await service(alice).delete(id);
+      await storage().rows.update("dioramas", { id }, { deletedAt });
+      deleted.push(id);
+    }
+    const inOnePage = (await deletedBy(alice)).map(({ id }) => id);
+    expect(inOnePage).toStrictEqual(expect.arrayContaining(deleted));
+    expect((await deletedBy(alice, 1)).map(({ id }) => id)).toStrictEqual(inOnePage);
+    expect((await deletedBy(alice, 2)).map(({ id }) => id)).toStrictEqual(inOnePage);
+    await expect(
+      service(alice).listDeleted({ limit: 1, cursor: "not-a-cursor" }),
+    ).resolves.toMatchObject({ outcome: "invalid" });
+  });
+
   it("the owner lists and restores deleted dioramas, or purges them with their files", async () => {
     const restored = await publishNew(alice, "Restored");
     const purged = await publishNew(alice, "Purged");
@@ -674,13 +706,13 @@ describe("dioramas", () => {
     await service(alice).delete(restored.id);
     await nextMillisecond();
     await service(alice).delete(purged.id);
-    const deleted = await service(alice).listDeleted();
+    const deleted = await deletedBy(alice);
     expect(deleted.map((diorama) => diorama.id).slice(0, 2)).toStrictEqual([
       purged.id,
       restored.id,
     ]);
     expect(deleted[0]?.currentVersion.title).toBe("Purged");
-    await expect(service(bob).listDeleted()).resolves.toStrictEqual([]);
+    await expect(deletedBy(bob)).resolves.toStrictEqual([]);
     await expect(service(bob).restore(restored.id)).resolves.toStrictEqual({
       outcome: "not-found",
     });
@@ -706,9 +738,55 @@ describe("dioramas", () => {
       outcome: "not-found",
     });
     await expect(service(alice).purge(purged.id)).resolves.toStrictEqual({ outcome: "not-found" });
-    expect((await service(alice).listDeleted()).map((diorama) => diorama.id)).not.toContain(
-      purged.id,
+    expect((await deletedBy(alice)).map((diorama) => diorama.id)).not.toContain(purged.id);
+  });
+
+  it("the cleanup purges what was deleted longer ago than the retention", async () => {
+    const retention = Temporal.Duration.from({ hours: 30 * 24 });
+    const deletedAgo = async (title: string, ago: Temporal.Duration) => {
+      const diorama = await publishNew(alice, title);
+      await service(alice).delete(diorama.id);
+      const deletedAt = Temporal.Now.instant().subtract(ago);
+      await storage().rows.update("dioramas", { id: diorama.id }, { deletedAt });
+      return diorama;
+    };
+    const live = await publishNew(alice, "Live");
+    const recent = await deletedAgo("Recent", retention.subtract({ hours: 1 }));
+    const restored = await deletedAgo("Restored", retention.add({ hours: 1 }));
+    await service(alice).restore(restored.id);
+    const old = await Promise.all(
+      Array.from({ length: 3 }, async (_, index) =>
+        deletedAgo(`Old ${String(index)}`, retention.add({ hours: 1 })),
+      ),
     );
+
+    const isOld = ({ id }: { id: string }) => old.some((each) => each.id === id);
+    const { dioramas } = storage();
+    const failure = new Error("Failed");
+    const failingFirst = {
+      ...dioramas,
+      purgeLongDeleted: vi
+        .fn<typeof dioramas.purgeLongDeleted>(dioramas.purgeLongDeleted)
+        .mockRejectedValueOnce(failure),
+    };
+    await expect(purgeAfterRetention(failingFirst, retention)).resolves.toStrictEqual([failure]);
+    expect((await deletedBy(alice)).filter(isOld)).toHaveLength(1);
+    await expect(purgeAfterRetention(dioramas, retention)).resolves.toStrictEqual([]);
+
+    const deleted = await deletedBy(alice);
+    expect(deleted.map(({ id }) => id)).toContain(recent.id);
+    expect(deleted.filter(isOld)).toStrictEqual([]);
+    await expect(dioramas.purgeLongDeleted(locationOf(recent), retention)).resolves.toStrictEqual({
+      outcome: "not-found",
+    });
+    await expect(dioramas.purgeLongDeleted(locationOf(restored), retention)).resolves.toStrictEqual(
+      { outcome: "not-found" },
+    );
+    await expect(service(alice).restore(old[0]?.id ?? "")).resolves.toStrictEqual({
+      outcome: "not-found",
+    });
+    await expect(service(alice).open(live.id)).resolves.toBeDefined();
+    await expect(service(alice).open(restored.id)).resolves.toBeDefined();
   });
 
   it("files a purge fails to delete stay queued until the cleanup deletes them", async () => {

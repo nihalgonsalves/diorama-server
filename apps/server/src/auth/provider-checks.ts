@@ -1,5 +1,5 @@
 import type { MemberStore } from "@diorama-server/core/auth/member-store";
-import type { ProviderAccount, UserIdentity } from "@diorama-server/core/auth/principal";
+import { isSameAccount, type ProviderAccount } from "@diorama-server/core/auth/principal";
 import {
   type ProviderCheck,
   type ProviderCheckResult,
@@ -36,9 +36,6 @@ export const createRefreshTokenSealer = (secrets: ServerSecrets) => {
   };
 };
 
-const isAbout = (identity: UserIdentity, { issuer, subject }: ProviderAccount) =>
-  identity.issuer === issuer && identity.subject === subject;
-
 export const createProviderChecks = ({
   store,
   members,
@@ -72,7 +69,7 @@ export const createProviderChecks = ({
           sealedRefreshToken: await refreshTokens.seal(check, refresh.nextRefreshToken),
         };
       case "identified": {
-        if (!isAbout(refresh.user.identity, check)) {
+        if (!isSameAccount(refresh.user.identity, check)) {
           logger.error("The provider answered a refresh with another account");
           return { type: "failed" };
         }

@@ -118,6 +118,20 @@ export const accounts = pgTable(
   (table) => [primaryKey({ columns: [table.issuer, table.subject] }), index().on(table.userId)],
 );
 
+export const accountDeletions = pgTable("account_deletions", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  requestedAt: timestamptzDefaultNow(),
+  lastRunAt: timestamptz(),
+});
+
+export const orgsToDelete = pgTable("orgs_to_delete", {
+  orgId: uuid()
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+});
+
 export const memberships = pgTable(
   "memberships",
   {
@@ -306,6 +320,7 @@ export const dioramas = pgTable(
   (table) => [
     unique().on(table.id, table.orgId),
     index().on(table.orgId),
+    index().on(table.ownerId),
     index("dioramas_org_listed_index")
       .on(table.orgId, table.updatedAt, table.id)
       .where(sql`${table.archivedAt} is null and ${table.deletedAt} is null`),
@@ -343,6 +358,7 @@ export const dioramaAccess = pgTable(
     // Not checked for everyone's entries, which have no user.
     membershipReference(table),
     index().on(table.userId, table.orgId, table.dioramaId),
+    index().on(table.grantedBy),
     index("diorama_access_everyone_index")
       .on(table.orgId, table.dioramaId)
       .where(sql`${table.subject} = 'everyone'`),
@@ -371,6 +387,7 @@ export const guestAccess = pgTable(
   (table) => [
     primaryKey({ columns: [table.dioramaId, table.userId] }),
     index().on(table.userId, table.dioramaId),
+    index().on(table.grantedBy),
     check("guest_access_role", sql`${table.role} in (${inList(guestRoleSchema.options)})`),
   ],
 );
@@ -396,6 +413,7 @@ export const invitations = pgTable(
   },
   (table) => [
     unique().on(table.dioramaId, table.foldedEmail),
+    index().on(table.invitedBy),
     index().on(table.expiresAt),
     check("invitations_role", sql`${table.role} in (${inList(guestRoleSchema.options)})`),
   ],
@@ -458,7 +476,11 @@ export const dioramaVersions = pgTable(
       .references(() => users.id),
     createdAt: timestamptzDefaultNow(),
   },
-  (table) => [unique().on(table.dioramaId, table.number), unique().on(table.dioramaId, table.id)],
+  (table) => [
+    unique().on(table.dioramaId, table.number),
+    unique().on(table.dioramaId, table.id),
+    index().on(table.createdBy),
+  ],
 );
 
 /** Named, as Drizzle shortens the default to a hash. */
@@ -482,6 +504,7 @@ export const dioramaContributors = pgTable(
   },
   (table) => [
     unique().on(table.dioramaId, table.userId, table.kind),
+    index().on(table.userId),
     check("diorama_contributors_kind", sql`${table.kind} in (${inList(contributionKinds)})`),
   ],
 );
@@ -705,6 +728,7 @@ export const comments = pgTable(
     index().on(table.versionId),
     index().on(table.threadId),
     index().on(table.authorId, table.createdAt),
+    index().on(table.resolvedBy),
     check(
       "comments_deleted",
       sql`(${table.authorId} is null) = (${table.body} is null) and (${table.authorId} is not null or ${table.threadId} is null)`,

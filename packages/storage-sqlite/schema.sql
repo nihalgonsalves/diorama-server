@@ -6,6 +6,13 @@ CREATE TABLE `access_tokens` (
 	CONSTRAINT `fk_access_tokens_grant_id_grants_id_fk` FOREIGN KEY (`grant_id`) REFERENCES `grants`(`id`) ON DELETE CASCADE
 );
 
+CREATE TABLE `account_deletions` (
+	`user_id` text PRIMARY KEY,
+	`requested_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`last_run_at` integer,
+	CONSTRAINT `fk_account_deletions_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+);
+
 CREATE TABLE `accounts` (
 	`issuer` text NOT NULL,
 	`subject` text NOT NULL,
@@ -348,6 +355,11 @@ CREATE TABLE `orgs` (
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL
 );
 
+CREATE TABLE `orgs_to_delete` (
+	`org_id` text PRIMARY KEY,
+	CONSTRAINT `fk_orgs_to_delete_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE
+);
+
 CREATE TABLE `page_data` (
 	`diorama_id` text PRIMARY KEY,
 	`seq` integer DEFAULT 0 NOT NULL,
@@ -449,17 +461,22 @@ CREATE INDEX `comments_diorama_id_created_at_index` ON `comments` (`diorama_id`,
 CREATE INDEX `comments_version_id_index` ON `comments` (`version_id`);
 CREATE INDEX `comments_thread_id_index` ON `comments` (`thread_id`);
 CREATE INDEX `comments_author_id_created_at_index` ON `comments` (`author_id`,`created_at`);
+CREATE INDEX `comments_resolved_by_index` ON `comments` (`resolved_by`);
 CREATE INDEX `content_bootstraps_expires_at_index` ON `content_bootstraps` (`expires_at`);
 CREATE INDEX `content_bootstraps_session_id_hash_index` ON `content_bootstraps` (`session_id_hash`);
 CREATE INDEX `content_bootstraps_version_id_index` ON `content_bootstraps` (`version_id`);
 CREATE INDEX `content_bootstraps_grant_id_index` ON `content_bootstraps` (`grant_id`);
 CREATE UNIQUE INDEX `diorama_access_subject_unique` ON `diorama_access` (`diorama_id`,`subject`,coalesce("user_id", ''));
 CREATE INDEX `diorama_access_user_id_org_id_diorama_id_index` ON `diorama_access` (`user_id`,`org_id`,`diorama_id`);
+CREATE INDEX `diorama_access_granted_by_index` ON `diorama_access` (`granted_by`);
 CREATE INDEX `diorama_access_everyone_index` ON `diorama_access` (`org_id`,`diorama_id`) WHERE "diorama_access"."subject" = 'everyone';
+CREATE INDEX `diorama_contributors_user_id_index` ON `diorama_contributors` (`user_id`);
 CREATE INDEX `diorama_files_to_delete_requested_at_index` ON `diorama_files_to_delete` (`requested_at`);
 CREATE INDEX `diorama_pins_user_id_pinned_at_index` ON `diorama_pins` (`user_id`,`pinned_at`);
 CREATE INDEX `diorama_pins_diorama_id_index` ON `diorama_pins` (`diorama_id`);
+CREATE INDEX `diorama_versions_created_by_index` ON `diorama_versions` (`created_by`);
 CREATE INDEX `dioramas_org_id_index` ON `dioramas` (`org_id`);
+CREATE INDEX `dioramas_owner_id_index` ON `dioramas` (`owner_id`);
 CREATE INDEX `dioramas_org_listed_index` ON `dioramas` (`org_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 CREATE INDEX `dioramas_listed_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 CREATE INDEX `dioramas_archived_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
@@ -481,7 +498,9 @@ CREATE INDEX `grants_user_id_created_at_index` ON `grants` (`user_id`,`created_a
 CREATE INDEX `grants_issuer_subject_index` ON `grants` (`issuer`,`subject`);
 CREATE INDEX `grants_expires_at_index` ON `grants` (`expires_at`);
 CREATE INDEX `guest_access_user_id_diorama_id_index` ON `guest_access` (`user_id`,`diorama_id`);
+CREATE INDEX `guest_access_granted_by_index` ON `guest_access` (`granted_by`);
 CREATE UNIQUE INDEX `invitations_diorama_id_folded_email_index` ON `invitations` (`diorama_id`,`folded_email`);
+CREATE INDEX `invitations_invited_by_index` ON `invitations` (`invited_by`);
 CREATE INDEX `invitations_expires_at_index` ON `invitations` (`expires_at`);
 CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
 CREATE INDEX `page_documents_diorama_id_collection_path_index` ON `page_documents` (`diorama_id`,`collection`,`path`);

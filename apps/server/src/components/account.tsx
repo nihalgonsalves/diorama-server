@@ -8,8 +8,7 @@ import { focusRing } from "../shared/focus-ring.ts";
 import { iconStyle } from "../shared/icon.ts";
 import { menuStyles } from "../shared/menu.ts";
 import { popoverStyle } from "../shared/popover.ts";
-
-export const accountPath = "/account";
+import { accountPath } from "../shared/shell.ts";
 
 const menuId = "account-menu";
 

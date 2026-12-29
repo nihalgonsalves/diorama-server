@@ -23,6 +23,7 @@ import { implement, onError, ORPCError } from "@orpc/server";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import type { AccountDeletion } from "../auth/account-deletion.ts";
 import type { SessionEnv } from "../auth/session.ts";
 import type { Config } from "../config.ts";
 import { dioramaAttributes } from "../diorama-attributes.ts";
@@ -128,7 +129,11 @@ const createApiRouter = ({
 }) => {
   const hosts = createContentHosts(config);
   const openStreams = createConcurrencyLimiter(maxOpenStreamsPerPerson);
-  const api = implement(apiContract).$context<{ principal: OrgMember; sessionIdHash: string }>();
+  const api = implement(apiContract).$context<{
+    principal: OrgMember;
+    sessionIdHash: string;
+    confirmAccountDeletion: () => ReturnType<AccountDeletion["confirmAtProvider"]>;
+  }>();
 
   /**
    * What `watch` sends, failing as not found once it sends nothing, and as unauthorized once the
@@ -360,6 +365,23 @@ const createApiRouter = ({
         sessionStore.endSessions(context.principal.id, { allExceptIdHash: context.sessionIdHash }),
       ),
     },
+    accountDeletion: {
+      confirmAtProvider: api.accountDeletion.confirmAtProvider.handler(
+        async ({ context, errors }) => {
+          const beginning = await context.confirmAccountDeletion();
+          switch (beginning.type) {
+            case "redirect":
+              return { url: beginning.url };
+            case "not-offered":
+              throw errors.NOT_FOUND();
+            case "provider-unavailable":
+              throw errors.SERVICE_UNAVAILABLE();
+            default:
+              return beginning satisfies never;
+          }
+        },
+      ),
+    },
     session: {
       me: api.session.me.handler(({ context }) => memberSummary(context.principal)),
     },
@@ -393,7 +415,10 @@ export const apiBodyLimit = bodyLimit({
   onError: () => apiErrorResponse("PAYLOAD_TOO_LARGE"),
 });
 
-export const createApiHandler = (dependencies: Parameters<typeof createApiRouter>[0]) => {
+export const createApiHandler = ({
+  accountDeletion,
+  ...dependencies
+}: Parameters<typeof createApiRouter>[0] & { accountDeletion: AccountDeletion }) => {
   const handler = new OpenAPIHandler(createApiRouter(dependencies), {
     clientInterceptors: [
       async (call) => {
@@ -411,10 +436,15 @@ export const createApiHandler = (dependencies: Parameters<typeof createApiRouter
   });
 
   return async (c: Context<SessionEnv>): Promise<Response> => {
-    const { matched, response } = await handler.handle(c.req.raw, {
-      prefix: apiPrefix,
-      context: { principal: c.var.principal, sessionIdHash: c.var.sessionIdHash },
-    });
-    return matched ? response : apiErrorResponse("NOT_FOUND");
+    const { principal, sessionIdHash } = c.var;
+    const context = {
+      principal,
+      sessionIdHash,
+      confirmAccountDeletion: async () =>
+        accountDeletion.confirmAtProvider(c, { principal, sessionIdHash }),
+    };
+    const { matched, response } = await handler.handle(c.req.raw, { prefix: apiPrefix, context });
+    // Through the context, for the cookies that procedures set.
+    return matched ? c.newResponse(response.body, response) : apiErrorResponse("NOT_FOUND");
   };
 };
