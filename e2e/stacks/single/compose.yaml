@@ -154,7 +154,7 @@ services:
       retries: 30
 
   s3:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.59
     command:
       - server
       - -ip.bind=0.0.0.0
@@ -175,7 +175,7 @@ services:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
 
   s3-create-bucket:
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.59
     entrypoint:
       - sh
       - -c

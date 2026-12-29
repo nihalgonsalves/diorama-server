@@ -344,7 +344,7 @@ services:
   # repo's server list into a writable catalog.
   inspector:
     attach: false
-    image: ghcr.io/modelcontextprotocol/inspector:2.18.0
+    image: ghcr.io/modelcontextprotocol/inspector:2.21.0
     entrypoint:
       - /usr/bin/tini
       - --
@@ -418,7 +418,7 @@ services:
 
   s3:
     attach: false
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.59
     command:
       - server
       - -ip.bind=0.0.0.0
@@ -439,7 +439,7 @@ services:
 
   s3-create-bucket:
     attach: false
-    image: chrislusf/seaweedfs:4.56
+    image: chrislusf/seaweedfs:4.59
     entrypoint:
       - sh
       - -c
