@@ -8,7 +8,7 @@ import { ConnectedApps } from "../browser/account/connected-apps.tsx";
 import { DeleteAccount } from "../browser/account/delete-account.tsx";
 import { SignedInBrowsers } from "../browser/account/signed-in-browsers.tsx";
 import { PersonLabel } from "../browser/sharing/person-label.tsx";
-import { HomeCrumbs } from "../browser/shell/shell.tsx";
+import { HomeCrumbs } from "../browser/shell/home-crumbs.tsx";
 import { withVisibleCharacters } from "../browser/visible-characters.ts";
 import { AppPage } from "../components/app-page.tsx";
 import { signedInPageContext } from "../http/page-context.ts";

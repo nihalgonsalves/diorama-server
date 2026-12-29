@@ -4,7 +4,8 @@ import { css } from "#styled-system/css";
 
 import { accountName } from "../auth/account-name.ts";
 import { DeletedNotice } from "../browser/shell/deleted-notice.tsx";
-import { HomeCrumbs, Shell } from "../browser/shell/shell.tsx";
+import { HomeCrumbs } from "../browser/shell/home-crumbs.tsx";
+import { Shell } from "../browser/shell/shell.tsx";
 import { signedInPageContext } from "../http/page-context.ts";
 import { documentTitle } from "../shared/document-title.ts";
 import { statusStyle } from "../shared/status.ts";
