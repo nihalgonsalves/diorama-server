@@ -41,8 +41,8 @@ const postgresStorage = (host: string, login: string) => `storage:
     ssl:
       mode: disable`;
 
-/** Separate from other tests' people, as Dex fails overlapping sign-ins of one person. */
-const hostedPeople = ["erin", "frank"]
+/** For test files that share the Dex on Postgres, which fails overlapping sign-ins of one person. */
+const extraPeople = ["erin", "frank", "grace", "heidi", "ivan"]
   .map(
     (name, index) => `  - email: ${name}@example.com
     username: ${name}
@@ -66,7 +66,7 @@ const startDex = async (name: string, issuer: string, storage: string) => {
     .withReuse()
     .withCommand(["dex", "serve", "/etc/dex/config.yaml"])
     .withCopyContentToContainer([
-      { content: `${config}${hostedPeople}`, target: "/etc/dex/config.yaml" },
+      { content: `${config}${extraPeople}`, target: "/etc/dex/config.yaml" },
     ])
     .withExposedPorts({ container: 5556, host: Number(new URL(issuer).port) })
     .withWaitStrategy(Wait.forHttp("/dex/.well-known/openid-configuration", 5556))
@@ -94,6 +94,8 @@ export const setup = async (project: TestProject) => {
 
   const postgres = await new PostgreSqlContainer("postgres:19-alpine")
     .withName(containerName("postgres"))
+    // Dropping a database flushes it to disk, which can outlast a hook's timeout on a busy machine.
+    .withCommand(["postgres", "-c", "fsync=off", "-c", "full_page_writes=off"])
     .withReuse()
     .start();
   const template = await createTemplateDatabase(postgres.getConnectionUri());

@@ -166,23 +166,19 @@ describe("a sign-in whose account's access is ending", () => {
 
 it("an account deletion waits for a publish that holds the membership, then hides its diorama", async () => {
   const { owner, diorama } = await setUp();
-  const deleting = startWhileLocked(
-    async (tx) => {
-      await lockMembers(tx, owner.orgId, [owner.id]);
-      await tx.select().from(dioramas).where(eq(dioramas.id, diorama.id)).for("no key update");
-    },
-    async () => {
-      const started = storage().accountDeletions.request(owner.id);
-      await waitForBlockedQuery(getDb());
-      const [blocked] = (
-        await getDb().$client.query<{ query: string }>(
-          "select query from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
-        )
-      ).rows;
-      expect(blocked?.query).toContain('from "memberships"');
-      return started;
-    },
-  );
+  const { deleting } = await getDb().transaction(async (tx) => {
+    await lockMembers(tx, owner.orgId, [owner.id]);
+    await tx.select().from(dioramas).where(eq(dioramas.id, diorama.id)).for("no key update");
+    const deletion = storage().accountDeletions.request(owner.id);
+    await waitForBlockedQuery(getDb());
+    const [blocked] = (
+      await getDb().$client.query<{ query: string }>(
+        "select query from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+      )
+    ).rows;
+    expect(blocked?.query).toContain('from "memberships"');
+    return { deleting: deletion };
+  });
   await deleting;
   const [hidden] = await getDb().select().from(dioramas).where(eq(dioramas.id, diorama.id));
   expect(hidden?.deletedAt).not.toBeNull();

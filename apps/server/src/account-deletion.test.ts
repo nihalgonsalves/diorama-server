@@ -28,8 +28,8 @@ const config = parseConfig(hostedTestEnv(dexAsGoogle(inject("persistentOidcIssue
 const appUrl = (path: string) => new URL(path, config.publicUrl);
 const query = async (text: string) => (await getDb().$client.query(text)).rows as unknown[];
 
-const erin = "erin@example.com";
-const frank = "frank@example.com";
+const grace = "grace@example.com";
+const heidi = "heidi@example.com";
 
 const sent: Email[] = [];
 let appFetch: typeof fetch;
@@ -74,29 +74,29 @@ const deleteAccount = async (login: string) => {
 const pending = async () => query("select user_id from account_deletions");
 
 it("a person deletes their account by confirming it at the provider", async () => {
-  const other = await signInToApp(appFetch, erin);
+  const other = await signInToApp(appFetch, grace);
   const oauthClient = createTestOAuthClient();
-  await signInToMcp(appFetch, oauthClient, erin);
+  await signInToMcp(appFetch, oauthClient, grace);
 
-  const { browse } = await deleteAccount(erin);
+  const { browse } = await deleteAccount(grace);
   for (const browser of [browse, other.browse]) {
     expect((await browser(appUrl("/api/me"))).response.status).toBe(401);
   }
   const listTools = { jsonrpc: "2.0", id: 1, method: "tools/list" };
   expect((await postMcp(appFetch, listTools, oauthClient.accessToken())).status).toBe(401);
-  expect(sent).toMatchObject([{ to: erin, subject: "Your Diorama account was deleted" }]);
+  expect(sent).toMatchObject([{ to: grace, subject: "Your Diorama account was deleted" }]);
 });
 
 it("a link can't tell a signed-in person that their account is deleted", async () => {
-  const { browse } = await signInToApp(appFetch, erin);
+  const { browse } = await signInToApp(appFetch, grace);
   const { response } = await browse(appUrl(accountDeletedPath));
   const { signIn } = renderedPageSchema.parse(await response.json());
   expect(signIn?.reason.type).toBe("visiting");
 });
 
 it("confirming with another account deletes neither, and creates no account", async () => {
-  const { browse } = await signInToApp(appFetch, erin);
-  const { url } = await submitLogin(browse, await beginDeletion(browse), frank);
+  const { browse } = await signInToApp(appFetch, grace);
+  const { url } = await submitLogin(browse, await beginDeletion(browse), heidi);
   expect(`${url.pathname}${url.search}`).toBe(confirmedAnotherAccountPath);
   await expect(pending()).resolves.toStrictEqual([]);
   await expect(query("select from users")).resolves.toHaveLength(1);
@@ -112,18 +112,18 @@ it.each(["signed out", "signed in again"] as const)(
       const headers = new Headers(init?.headers);
       headers.set("cookie", [...replayed, headers.get("cookie") ?? ""].join("; "));
       return appFetch(input, { ...init, headers });
-    }, erin);
+    }, grace);
     const beginning = await post(browse, "/api/account-deletion/confirm-at-provider");
     const [loginCookie] = beginning.headers.getSetCookie();
     const { url } = z.object({ url: z.url() }).parse(await beginning.json());
     const loginForm = await browse(new URL(url));
     if (since === "signed out") await query("delete from browser_sessions");
-    else await submitLogin(browse, appUrl(signInPath("/")), erin);
+    else await submitLogin(browse, appUrl(signInPath("/")), grace);
 
     replayed.push(loginCookie?.split(";")[0] ?? "");
     const { response } = await browse(loginForm.url, {
       method: "POST",
-      body: new URLSearchParams({ login: erin, password: "password" }),
+      body: new URLSearchParams({ login: grace, password: "password" }),
     });
     expect(response.status).toBe(400);
     await expect(response.text()).resolves.toContain("since you started");
@@ -132,7 +132,7 @@ it.each(["signed out", "signed in again"] as const)(
 );
 
 it("refusing at the provider goes back to the account", async () => {
-  const { browse } = await signInToApp(appFetch, erin);
+  const { browse } = await signInToApp(appFetch, grace);
   const state = (await beginDeletion(browse)).searchParams.get("state") ?? "";
   const { url } = await browse(
     appUrl(

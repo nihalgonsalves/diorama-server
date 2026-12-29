@@ -5,7 +5,7 @@ import {
   sharedRoleSchema,
 } from "@diorama-server/core/auth/roles";
 import { Check, ChevronDown, UserMinus } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { css, cx } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
@@ -73,7 +73,7 @@ export type ChoiceMenuProps<Value> = {
   align?: "start" | "end";
   disabled: boolean;
   onChange: (value: Value) => void;
-  removal?: { nextFocus: () => HTMLElement | null; onRemove: () => void };
+  onRemove?: () => void;
 };
 
 export const ChoiceMenu = <Value extends string>({
@@ -83,13 +83,11 @@ export const ChoiceMenu = <Value extends string>({
   align = "end",
   disabled,
   onChange,
-  removal,
+  onRemove,
   className,
 }: ChoiceMenuProps<Value> & { className: string }) => {
   const [open, setOpen] = useState(false);
   if (open && disabled) setOpen(false);
-  const removing = useRef(false);
-  const focusAfterRemoval = useRef<HTMLElement>(null);
   const shown = options.find((option) => option.value === value)?.label ?? "";
   return (
     <Menu.Root
@@ -99,7 +97,6 @@ export const ChoiceMenu = <Value extends string>({
           change.cancel();
           return;
         }
-        if (nowOpen) removing.current = false;
         setOpen(nowOpen);
       }}
     >
@@ -113,10 +110,7 @@ export const ChoiceMenu = <Value extends string>({
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align={align} sideOffset={4}>
-          <Menu.Popup
-            className={styles.popup}
-            finalFocus={() => (removing.current && focusAfterRemoval.current) || true}
-          >
+          <Menu.Popup className={styles.popup}>
             <Menu.RadioGroup
               value={value}
               onValueChange={(picked: Value) => {
@@ -127,17 +121,10 @@ export const ChoiceMenu = <Value extends string>({
                 <Choice key={option.value} {...option} />
               ))}
             </Menu.RadioGroup>
-            {removal && (
+            {onRemove && (
               <>
                 <Menu.Separator className={styles.separator} />
-                <Menu.Item
-                  className={cx(styles.item, styles.danger)}
-                  onClick={() => {
-                    removing.current = true;
-                    focusAfterRemoval.current = removal.nextFocus();
-                    removal.onRemove();
-                  }}
-                >
+                <Menu.Item className={cx(styles.item, styles.danger)} onClick={onRemove}>
                   <UserMinus className={iconStyle} />
                   Remove
                 </Menu.Item>
