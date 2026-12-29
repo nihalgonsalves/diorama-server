@@ -1,3 +1,5 @@
+-- Generated from the migrations by dev/database-schemas.ts. Run pnpm codegen.
+
 CREATE TABLE `access_tokens` (
 	`token_hash` text PRIMARY KEY,
 	`grant_id` text NOT NULL,
@@ -5,6 +7,10 @@ CREATE TABLE `access_tokens` (
 	`expires_at` integer NOT NULL,
 	CONSTRAINT `fk_access_tokens_grant_id_grants_id_fk` FOREIGN KEY (`grant_id`) REFERENCES `grants`(`id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `access_tokens_expires_at_index` ON `access_tokens` (`expires_at`);
+
+CREATE INDEX `access_tokens_grant_id_index` ON `access_tokens` (`grant_id`);
 
 CREATE TABLE `account_deletions` (
 	`user_id` text PRIMARY KEY,
@@ -28,6 +34,8 @@ CREATE TABLE `accounts` (
 	CONSTRAINT `accounts_pk` PRIMARY KEY(`issuer`, `subject`),
 	CONSTRAINT `fk_accounts_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `accounts_user_id_index` ON `accounts` (`user_id`);
 
 CREATE TABLE `authorization_codes` (
 	`code_hash` text PRIMARY KEY,
@@ -60,6 +68,12 @@ CREATE TABLE `browser_sessions` (
 	CONSTRAINT `fk_browser_sessions_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
 
+CREATE INDEX `browser_sessions_expires_at_index` ON `browser_sessions` (`expires_at`);
+
+CREATE INDEX `browser_sessions_issuer_subject_index` ON `browser_sessions` (`issuer`,`subject`);
+
+CREATE INDEX `browser_sessions_user_id_index` ON `browser_sessions` (`user_id`);
+
 CREATE TABLE `changes` (
 	`id` integer PRIMARY KEY AUTOINCREMENT,
 	`diorama_id` text NOT NULL,
@@ -67,13 +81,30 @@ CREATE TABLE `changes` (
 	`change` text NOT NULL
 );
 
+CREATE TRIGGER `changes_kept` BEFORE INSERT ON `changes`
+WHEN EXISTS (SELECT 1 FROM `changes` WHERE `id` = NEW.`id`)
+BEGIN
+  SELECT RAISE(ABORT, 'changes are never replaced');
+END;
+
+CREATE TRIGGER `changes_numbered` AFTER INSERT ON `changes`
+WHEN NEW.`id` <> coalesce((SELECT max(`id`) FROM `changes` WHERE `id` <> NEW.`id`), 0) + 1
+BEGIN
+  SELECT RAISE(ABORT, 'changes are numbered in order');
+END;
+
+CREATE TRIGGER `changes_pruned` AFTER INSERT ON `changes`
+BEGIN
+  DELETE FROM `changes` WHERE `id` <= NEW.`id` - 10000;
+END;
+
 CREATE TABLE `comment_feeds` (
 	`diorama_id` text PRIMARY KEY,
 	`seq` integer NOT NULL,
 	CONSTRAINT `fk_comment_feeds_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE
 );
 
-CREATE TABLE `comments` (
+CREATE TABLE "comments" (
 	`id` text PRIMARY KEY,
 	`diorama_id` text NOT NULL,
 	`version_id` text NOT NULL,
@@ -89,13 +120,23 @@ CREATE TABLE `comments` (
 	`resolved_at` integer,
 	`resolved_by` text,
 	CONSTRAINT `fk_comments_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
-	CONSTRAINT `fk_comments_thread_id_comments_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `comments`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_comments_diorama_id_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_comments_thread_id_comments_id_fk` FOREIGN KEY (`thread_id`) REFERENCES "comments"(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_comments_author_id_users_id_fk` FOREIGN KEY (`author_id`) REFERENCES `users`(`id`),
 	CONSTRAINT `fk_comments_resolved_by_users_id_fk` FOREIGN KEY (`resolved_by`) REFERENCES `users`(`id`) ON DELETE SET NULL,
-	CONSTRAINT `fk_comments_diorama_id_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE,
 	CONSTRAINT `comments_diorama_id_seq_unique` UNIQUE(`diorama_id`,`seq`),
 	CONSTRAINT "comments_deleted" CHECK(("author_id" is null) = ("body" is null) and ("author_id" is not null or "thread_id" is null))
 );
+
+CREATE INDEX `comments_author_id_created_at_index` ON `comments` (`author_id`,`created_at`);
+
+CREATE INDEX `comments_diorama_id_created_at_index` ON `comments` (`diorama_id`,`created_at`);
+
+CREATE INDEX `comments_resolved_by_index` ON `comments` (`resolved_by`);
+
+CREATE INDEX `comments_thread_id_index` ON `comments` (`thread_id`);
+
+CREATE INDEX `comments_version_id_index` ON `comments` (`version_id`);
 
 CREATE TABLE `content_bootstraps` (
 	`token_hash` text PRIMARY KEY,
@@ -119,6 +160,14 @@ CREATE TABLE `content_bootstraps` (
 	CONSTRAINT "content_bootstraps_unbound_links" CHECK("binding_hash" is not null or ("grant_id" is not null and json_array_length("frame_ancestors") = 0))
 );
 
+CREATE INDEX `content_bootstraps_expires_at_index` ON `content_bootstraps` (`expires_at`);
+
+CREATE INDEX `content_bootstraps_grant_id_index` ON `content_bootstraps` (`grant_id`);
+
+CREATE INDEX `content_bootstraps_session_id_hash_index` ON `content_bootstraps` (`session_id_hash`);
+
+CREATE INDEX `content_bootstraps_version_id_index` ON `content_bootstraps` (`version_id`);
+
 CREATE TABLE `diorama_access` (
 	`diorama_id` text NOT NULL,
 	`org_id` text NOT NULL,
@@ -134,6 +183,19 @@ CREATE TABLE `diorama_access` (
 	CONSTRAINT "diorama_access_subject" CHECK(case "subject" when 'person' then "user_id" is not null when 'everyone' then "user_id" is null else false end)
 );
 
+CREATE INDEX `diorama_access_everyone_index` ON `diorama_access` (`org_id`,`diorama_id`) WHERE "diorama_access"."subject" = 'everyone';
+
+CREATE INDEX `diorama_access_granted_by_index` ON `diorama_access` (`granted_by`);
+
+CREATE UNIQUE INDEX `diorama_access_subject_unique` ON `diorama_access` (`diorama_id`,`subject`,coalesce("user_id", ''));
+
+CREATE INDEX `diorama_access_user_id_org_id_diorama_id_index` ON `diorama_access` (`user_id`,`org_id`,`diorama_id`);
+
+CREATE TRIGGER `diorama_access_removed` AFTER DELETE ON `diorama_access`
+BEGIN
+  UPDATE `dioramas` SET `access_version` = `access_version` + 1 WHERE `id` = OLD.`diorama_id`;
+END;
+
 CREATE TABLE `diorama_contributors` (
 	`diorama_id` text NOT NULL,
 	`user_id` text,
@@ -143,12 +205,16 @@ CREATE TABLE `diorama_contributors` (
 	CONSTRAINT `diorama_contributors_diorama_id_user_id_kind_unique` UNIQUE(`diorama_id`,`user_id`,`kind`)
 );
 
+CREATE INDEX `diorama_contributors_user_id_index` ON `diorama_contributors` (`user_id`);
+
 CREATE TABLE `diorama_files_to_delete` (
 	`diorama_id` text PRIMARY KEY,
 	`org_id` text NOT NULL,
 	`requested_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	CONSTRAINT `fk_diorama_files_to_delete_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`)
 );
+
+CREATE INDEX `diorama_files_to_delete_requested_at_index` ON `diorama_files_to_delete` (`requested_at`);
 
 CREATE TABLE `diorama_pins` (
 	`user_id` text NOT NULL,
@@ -158,6 +224,10 @@ CREATE TABLE `diorama_pins` (
 	CONSTRAINT `fk_diorama_pins_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_diorama_pins_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `diorama_pins_diorama_id_index` ON `diorama_pins` (`diorama_id`);
+
+CREATE INDEX `diorama_pins_user_id_pinned_at_index` ON `diorama_pins` (`user_id`,`pinned_at`);
 
 CREATE TABLE `diorama_versions` (
 	`id` text PRIMARY KEY,
@@ -176,6 +246,8 @@ CREATE TABLE `diorama_versions` (
 	CONSTRAINT `diorama_versions_diorama_id_id_unique` UNIQUE(`diorama_id`,`id`)
 );
 
+CREATE INDEX `diorama_versions_created_by_index` ON `diorama_versions` (`created_by`);
+
 CREATE TABLE `dioramas` (
 	`id` text PRIMARY KEY,
 	`org_id` text NOT NULL,
@@ -191,6 +263,18 @@ CREATE TABLE `dioramas` (
 	CONSTRAINT `dioramas_id_org_id_unique` UNIQUE(`id`,`org_id`)
 );
 
+CREATE INDEX `dioramas_archived_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
+
+CREATE INDEX `dioramas_deleted_index` ON `dioramas` (`owner_id`,`deleted_at`,`id`) WHERE ("dioramas"."deleted_at" is not null);
+
+CREATE INDEX `dioramas_listed_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
+
+CREATE INDEX `dioramas_org_id_index` ON `dioramas` (`org_id`);
+
+CREATE INDEX `dioramas_org_listed_index` ON `dioramas` (`org_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
+
+CREATE INDEX `dioramas_owner_id_index` ON `dioramas` (`owner_id`);
+
 CREATE TABLE `download_tokens` (
 	`token_hash` text PRIMARY KEY,
 	`user_id` text NOT NULL,
@@ -204,6 +288,12 @@ CREATE TABLE `download_tokens` (
 	CONSTRAINT `fk_download_tokens_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_download_tokens_diorama_id_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `download_tokens_expires_at_index` ON `download_tokens` (`expires_at`);
+
+CREATE INDEX `download_tokens_grant_id_index` ON `download_tokens` (`grant_id`);
+
+CREATE INDEX `download_tokens_version_id_index` ON `download_tokens` (`version_id`);
 
 CREATE TABLE `draft_files` (
 	`draft_id` text NOT NULL,
@@ -231,6 +321,14 @@ CREATE TABLE `drafts` (
 	CONSTRAINT `fk_drafts_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_drafts_diorama_id_base_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`base_version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `drafts_base_version_id_index` ON `drafts` (`base_version_id`);
+
+CREATE INDEX `drafts_diorama_id_index` ON `drafts` (`diorama_id`);
+
+CREATE INDEX `drafts_expires_at_index` ON `drafts` (`expires_at`);
+
+CREATE INDEX `drafts_grant_id_index` ON `drafts` (`grant_id`);
 
 CREATE TABLE `email_counts` (
 	`counts` text NOT NULL,
@@ -269,6 +367,16 @@ CREATE TABLE `event_subscriptions` (
 	CONSTRAINT `fk_event_subscriptions_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE
 );
 
+CREATE INDEX `event_subscriptions_diorama_id_index` ON `event_subscriptions` (`diorama_id`);
+
+CREATE INDEX `event_subscriptions_expires_at_index` ON `event_subscriptions` (`expires_at`);
+
+CREATE INDEX `event_subscriptions_grant_id_index` ON `event_subscriptions` (`grant_id`);
+
+CREATE INDEX `event_subscriptions_next_attempt_at_index` ON `event_subscriptions` (`next_attempt_at`) WHERE ("event_subscriptions"."suspended_at" is null);
+
+CREATE INDEX `event_subscriptions_user_id_org_id_index` ON `event_subscriptions` (`user_id`,`org_id`);
+
 CREATE TABLE `grants` (
 	`id` text PRIMARY KEY,
 	`user_id` text NOT NULL,
@@ -287,6 +395,14 @@ CREATE TABLE `grants` (
 	CONSTRAINT `fk_grants_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_grants_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX `grants_connection_hash_index` ON `grants` (`connection_hash`);
+
+CREATE INDEX `grants_expires_at_index` ON `grants` (`expires_at`);
+
+CREATE INDEX `grants_issuer_subject_index` ON `grants` (`issuer`,`subject`);
+
+CREATE INDEX `grants_user_id_created_at_index` ON `grants` (`user_id`,`created_at`);
 
 CREATE TABLE `guards` (
 	`holds` integer NOT NULL,
@@ -307,6 +423,10 @@ CREATE TABLE `guest_access` (
 	CONSTRAINT "guest_access_role" CHECK("role" in ('viewer', 'commenter'))
 );
 
+CREATE INDEX `guest_access_granted_by_index` ON `guest_access` (`granted_by`);
+
+CREATE INDEX `guest_access_user_id_diorama_id_index` ON `guest_access` (`user_id`,`diorama_id`);
+
 CREATE TABLE `invitations` (
 	`id` text PRIMARY KEY,
 	`token_hash` text NOT NULL UNIQUE,
@@ -321,6 +441,12 @@ CREATE TABLE `invitations` (
 	CONSTRAINT `fk_invitations_invited_by_users_id_fk` FOREIGN KEY (`invited_by`) REFERENCES `users`(`id`) ON DELETE CASCADE,
 	CONSTRAINT "invitations_role" CHECK("role" in ('viewer', 'commenter'))
 );
+
+CREATE UNIQUE INDEX `invitations_diorama_id_folded_email_index` ON `invitations` (`diorama_id`,`folded_email`);
+
+CREATE INDEX `invitations_expires_at_index` ON `invitations` (`expires_at`);
+
+CREATE INDEX `invitations_invited_by_index` ON `invitations` (`invited_by`);
 
 CREATE TABLE `membership_groups` (
 	`user_id` text NOT NULL,
@@ -340,6 +466,8 @@ CREATE TABLE `memberships` (
 	CONSTRAINT `fk_memberships_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`)
 );
 
+CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
+
 CREATE TABLE `org_publishes` (
 	`org_id` text PRIMARY KEY,
 	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
@@ -351,9 +479,8 @@ CREATE TABLE `orgs` (
 	`id` text PRIMARY KEY,
 	`slug` text NOT NULL UNIQUE,
 	`name` text NOT NULL,
-	`kind` text DEFAULT 'team' NOT NULL,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL
-);
+, `kind` text DEFAULT 'team' NOT NULL);
 
 CREATE TABLE `orgs_to_delete` (
 	`org_id` text PRIMARY KEY,
@@ -393,6 +520,10 @@ CREATE TABLE `page_documents` (
 	CONSTRAINT `fk_page_documents_diorama_id_page_data_diorama_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `page_data`(`diorama_id`) ON DELETE CASCADE
 );
 
+CREATE INDEX `page_documents_diorama_id_collection_path_index` ON `page_documents` (`diorama_id`,`collection`,`path`);
+
+CREATE INDEX `page_documents_diorama_id_updated_by_bytes_index` ON `page_documents` (`diorama_id`,`updated_by`,`bytes`);
+
 CREATE TABLE `pending_consents` (
 	`id_hash` text PRIMARY KEY,
 	`session_id_hash` text NOT NULL,
@@ -412,12 +543,18 @@ CREATE TABLE `pending_consents` (
 	CONSTRAINT `fk_pending_consents_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
 
+CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`session_id_hash`);
+
+CREATE INDEX `pending_consents_user_id_index` ON `pending_consents` (`user_id`);
+
 CREATE TABLE `person_searches` (
 	`user_id` text PRIMARY KEY,
 	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	`count` integer NOT NULL,
 	CONSTRAINT `fk_person_searches_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
+
+CREATE TABLE sqlite_sequence(name,seq);
 
 CREATE TABLE `stored_files` (
 	`diorama_id` text NOT NULL,
@@ -431,6 +568,10 @@ CREATE TABLE `stored_files` (
 	CONSTRAINT `fk_stored_files_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`)
 );
 
+CREATE INDEX `stored_files_org_id_index` ON `stored_files` (`org_id`);
+
+CREATE INDEX `stored_files_reserved_at_index` ON `stored_files` (`reserved_at`) WHERE ("stored_files"."reserved_at" is not null);
+
 CREATE TABLE `users` (
 	`id` text PRIMARY KEY,
 	`email` text,
@@ -440,6 +581,8 @@ CREATE TABLE `users` (
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	`updated_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL
 );
+
+CREATE INDEX `users_folded_email_index` ON `users` (`folded_email`);
 
 CREATE TABLE `version_files` (
 	`version_id` text NOT NULL,
@@ -451,64 +594,6 @@ CREATE TABLE `version_files` (
 	CONSTRAINT `fk_version_files_version_id_diorama_versions_id_fk` FOREIGN KEY (`version_id`) REFERENCES `diorama_versions`(`id`) ON DELETE CASCADE
 );
 
-CREATE INDEX `access_tokens_grant_id_index` ON `access_tokens` (`grant_id`);
-CREATE INDEX `access_tokens_expires_at_index` ON `access_tokens` (`expires_at`);
-CREATE INDEX `accounts_user_id_index` ON `accounts` (`user_id`);
-CREATE INDEX `browser_sessions_user_id_index` ON `browser_sessions` (`user_id`);
-CREATE INDEX `browser_sessions_issuer_subject_index` ON `browser_sessions` (`issuer`,`subject`);
-CREATE INDEX `browser_sessions_expires_at_index` ON `browser_sessions` (`expires_at`);
-CREATE INDEX `comments_diorama_id_created_at_index` ON `comments` (`diorama_id`,`created_at`);
-CREATE INDEX `comments_version_id_index` ON `comments` (`version_id`);
-CREATE INDEX `comments_thread_id_index` ON `comments` (`thread_id`);
-CREATE INDEX `comments_author_id_created_at_index` ON `comments` (`author_id`,`created_at`);
-CREATE INDEX `comments_resolved_by_index` ON `comments` (`resolved_by`);
-CREATE INDEX `content_bootstraps_expires_at_index` ON `content_bootstraps` (`expires_at`);
-CREATE INDEX `content_bootstraps_session_id_hash_index` ON `content_bootstraps` (`session_id_hash`);
-CREATE INDEX `content_bootstraps_version_id_index` ON `content_bootstraps` (`version_id`);
-CREATE INDEX `content_bootstraps_grant_id_index` ON `content_bootstraps` (`grant_id`);
-CREATE UNIQUE INDEX `diorama_access_subject_unique` ON `diorama_access` (`diorama_id`,`subject`,coalesce("user_id", ''));
-CREATE INDEX `diorama_access_user_id_org_id_diorama_id_index` ON `diorama_access` (`user_id`,`org_id`,`diorama_id`);
-CREATE INDEX `diorama_access_granted_by_index` ON `diorama_access` (`granted_by`);
-CREATE INDEX `diorama_access_everyone_index` ON `diorama_access` (`org_id`,`diorama_id`) WHERE "diorama_access"."subject" = 'everyone';
-CREATE INDEX `diorama_contributors_user_id_index` ON `diorama_contributors` (`user_id`);
-CREATE INDEX `diorama_files_to_delete_requested_at_index` ON `diorama_files_to_delete` (`requested_at`);
-CREATE INDEX `diorama_pins_user_id_pinned_at_index` ON `diorama_pins` (`user_id`,`pinned_at`);
-CREATE INDEX `diorama_pins_diorama_id_index` ON `diorama_pins` (`diorama_id`);
-CREATE INDEX `diorama_versions_created_by_index` ON `diorama_versions` (`created_by`);
-CREATE INDEX `dioramas_org_id_index` ON `dioramas` (`org_id`);
-CREATE INDEX `dioramas_owner_id_index` ON `dioramas` (`owner_id`);
-CREATE INDEX `dioramas_org_listed_index` ON `dioramas` (`org_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
-CREATE INDEX `dioramas_listed_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
-CREATE INDEX `dioramas_archived_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
-CREATE INDEX `dioramas_deleted_index` ON `dioramas` (`owner_id`,`deleted_at`,`id`) WHERE ("dioramas"."deleted_at" is not null);
-CREATE INDEX `download_tokens_version_id_index` ON `download_tokens` (`version_id`);
-CREATE INDEX `download_tokens_grant_id_index` ON `download_tokens` (`grant_id`);
-CREATE INDEX `download_tokens_expires_at_index` ON `download_tokens` (`expires_at`);
-CREATE INDEX `drafts_expires_at_index` ON `drafts` (`expires_at`);
-CREATE INDEX `drafts_grant_id_index` ON `drafts` (`grant_id`);
-CREATE INDEX `drafts_base_version_id_index` ON `drafts` (`base_version_id`);
-CREATE INDEX `drafts_diorama_id_index` ON `drafts` (`diorama_id`);
-CREATE INDEX `event_subscriptions_user_id_org_id_index` ON `event_subscriptions` (`user_id`,`org_id`);
-CREATE INDEX `event_subscriptions_diorama_id_index` ON `event_subscriptions` (`diorama_id`);
-CREATE INDEX `event_subscriptions_grant_id_index` ON `event_subscriptions` (`grant_id`);
-CREATE INDEX `event_subscriptions_expires_at_index` ON `event_subscriptions` (`expires_at`);
-CREATE INDEX `event_subscriptions_next_attempt_at_index` ON `event_subscriptions` (`next_attempt_at`) WHERE ("event_subscriptions"."suspended_at" is null);
-CREATE UNIQUE INDEX `grants_connection_hash_index` ON `grants` (`connection_hash`);
-CREATE INDEX `grants_user_id_created_at_index` ON `grants` (`user_id`,`created_at`);
-CREATE INDEX `grants_issuer_subject_index` ON `grants` (`issuer`,`subject`);
-CREATE INDEX `grants_expires_at_index` ON `grants` (`expires_at`);
-CREATE INDEX `guest_access_user_id_diorama_id_index` ON `guest_access` (`user_id`,`diorama_id`);
-CREATE INDEX `guest_access_granted_by_index` ON `guest_access` (`granted_by`);
-CREATE UNIQUE INDEX `invitations_diorama_id_folded_email_index` ON `invitations` (`diorama_id`,`folded_email`);
-CREATE INDEX `invitations_invited_by_index` ON `invitations` (`invited_by`);
-CREATE INDEX `invitations_expires_at_index` ON `invitations` (`expires_at`);
-CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
-CREATE INDEX `page_documents_diorama_id_collection_path_index` ON `page_documents` (`diorama_id`,`collection`,`path`);
-CREATE INDEX `page_documents_diorama_id_updated_by_bytes_index` ON `page_documents` (`diorama_id`,`updated_by`,`bytes`);
-CREATE INDEX `pending_consents_user_id_index` ON `pending_consents` (`user_id`);
-CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`session_id_hash`);
-CREATE INDEX `stored_files_org_id_index` ON `stored_files` (`org_id`);
-CREATE INDEX `stored_files_reserved_at_index` ON `stored_files` (`reserved_at`) WHERE ("stored_files"."reserved_at" is not null);
-CREATE INDEX `users_folded_email_index` ON `users` (`folded_email`);
 CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);
+
 CREATE VIEW `live_drafts` AS select "drafts"."id", "drafts"."user_id", "drafts"."org_id", "drafts"."diorama_id", "drafts"."base_version_id" from "drafts" inner join "grants" on (("grants"."id" = "drafts"."grant_id") and ("grants"."user_id" = "drafts"."user_id") and ("grants"."org_id" = "drafts"."org_id")) where (("drafts"."expires_at" > (cast(round(unixepoch('subsec') * 1000) as integer))) and ("grants"."expires_at" > (cast(round(unixepoch('subsec') * 1000) as integer))));

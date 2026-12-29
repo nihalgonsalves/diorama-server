@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  drizzle-orm>@electric-sql/pglite: '-'
+
 patchedDependencies:
   zod@4.6.7: 80a46ee769a44f0ecc34e9ae24fbc0f862f1ac5968c0c672e1c764086974b58e
 
@@ -197,6 +200,12 @@ importers:
       '@diorama-server/storage-postgres':
         specifier: workspace:*
         version: link:packages/storage-postgres
+      '@electric-sql/pglite':
+        specifier: 0.6.4
+        version: 0.6.4
+      '@electric-sql/pglite-tools':
+        specifier: 0.5.4
+        version: 0.5.4(@electric-sql/pglite@0.6.4)
       '@nihalgonsalves/esconfig':
         specifier: ^0.19.2
         version: 0.19.2(eslint-plugin-jest-dom@5.12.5(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1)))(eslint-plugin-storybook@11.1.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(tsrs@7.1.0)(typescript@7.1.2))(eslint-plugin-testing-library@7.16.3(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(tsrs@7.1.0)(typescript@7.1.2))(oxlint@1.100.0)(tsrs@7.1.0)(typescript@7.1.2)
@@ -926,6 +935,14 @@ packages:
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
+
+  '@electric-sql/pglite-tools@0.5.4':
+    resolution: {integrity: sha512-sBjDE0tdN0C7YJ+Kfze4uYd6lL1bP14pyBg/5PSq9AeCWvxc+UoU7IsC0a1I9pp2TK1f+6sOkkIExQ0WwQ6imw==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.4
+
+  '@electric-sql/pglite@0.6.4':
+    resolution: {integrity: sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ==}
 
   '@emnapi/core@2.0.0-beta.3':
     resolution: {integrity: sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg==}
@@ -3731,7 +3748,6 @@ packages:
       '@effect/sql-sqlite-do': '>=4.0.0'
       '@effect/sql-sqlite-node': '>=4.0.0'
       '@effect/sql-sqlite-wasm': '>=4.0.0'
-      '@electric-sql/pglite': '>=0.2.0'
       '@libsql/client': '>=0.10.0'
       '@libsql/client-wasm': '>=0.10.0'
       '@neondatabase/serverless': '>=0.10.0'
@@ -3792,8 +3808,6 @@ packages:
       '@effect/sql-sqlite-node':
         optional: true
       '@effect/sql-sqlite-wasm':
-        optional: true
-      '@electric-sql/pglite':
         optional: true
       '@libsql/client':
         optional: true
@@ -5908,6 +5922,12 @@ snapshots:
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
+
+  '@electric-sql/pglite-tools@0.5.4(@electric-sql/pglite@0.6.4)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.4
+
+  '@electric-sql/pglite@0.6.4': {}
 
   '@emnapi/core@2.0.0-beta.3':
     dependencies:
