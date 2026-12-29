@@ -10,9 +10,9 @@ export const signInAtIdentityProvider = async (
   issuerUrl = e2eIssuerUrl,
 ) => {
   await page.waitForURL((url) => url.href.startsWith(issuerUrl.href));
-  await page.locator('input[name="login"]').fill(login);
-  await page.locator('input[name="password"]').fill(password);
-  await page.locator('button[type="submit"]').click();
+  await page.locator("#login").fill(login);
+  await page.locator("#password").fill(password);
+  await page.locator("#submit-login").click();
 };
 
 export const signIn = async (page: Page, login: string, issuerUrl = e2eIssuerUrl) => {

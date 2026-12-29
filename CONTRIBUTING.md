@@ -24,9 +24,8 @@ side by side.
 | Single organisation | <https://localhost:4000>        | PostgreSQL | `https://localhost:4000/mcp`        |
 | Hosted              | <https://hosted.localhost:4000> | SQLite     | `https://hosted.localhost:4000/mcp` |
 
-Sign in as `alice@example.com` with the password `password`. In hosted mode, choose Google. Both
-apps use [Dex](http://dex.localhost:5556/dex) locally. The
-[other test accounts](dev/dex/config.yaml) share the same password.
+Both apps use [Dex](http://dex.localhost:5556/dex) locally: click a test account to sign in. In
+hosted mode, choose Google first.
 
 ### Publish sample pages
 
