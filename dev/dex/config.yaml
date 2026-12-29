@@ -15,6 +15,10 @@ storage:
 web:
   http: 0.0.0.0:5556
 
+# Dex serves the templates embedded in its binary, not the mounted sign-in page, unless this is set.
+frontend:
+  dir: /srv/dex/web
+
 telemetry:
   http: 0.0.0.0:5558
 
@@ -35,6 +39,7 @@ staticClients:
 
 enablePasswordDB: true
 
+# Each account needs a button in password.html.
 staticPasswords:
   - email: alice@example.com
     username: alice

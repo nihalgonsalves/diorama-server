@@ -407,6 +407,7 @@ services:
       - "127.0.0.1:5556:5556"
     volumes:
       - ./dev/dex/config.yaml:/etc/dex/config.yaml:ro
+      - ./dev/dex/password.html:/srv/dex/web/templates/password.html:ro
     depends_on:
       dex-postgres:
         condition: service_healthy
