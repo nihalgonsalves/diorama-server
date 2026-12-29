@@ -19,8 +19,13 @@ const styles = {
     css({
       width: "8",
       borderRadius: "full",
-      background: "background-secondary",
-      _hover: { background: "background-tertiary" },
+      borderColor: "border-ghost",
+      background: "background-avatar",
+      color: "text-on-avatar",
+      _hover: {
+        background:
+          "[color-mix(in oklch, var(--color-background-avatar), var(--color-text-on-avatar) 12%)]",
+      },
       anchorName: "--account-menu",
     }),
   ),

@@ -22,7 +22,7 @@ import {
 } from "../test/testing.ts";
 
 import { parseConfig } from "./config.ts";
-import { signInPath } from "./shared/shell.ts";
+import { signInAtProviderPath, signInPath } from "./shared/shell.ts";
 
 const getDb = useTestDatabase();
 
@@ -55,11 +55,11 @@ type Browse = ReturnType<typeof createBrowser>;
 
 const chooserIn = async (response: Response) => {
   const page = renderedPageSchema.parse(await response.json());
-  expect(page.path).toBe("/auth/login");
+  expect(page.path).toBe("/auth/sign-in");
   if (!page.signIn) throw new Error("The page offers no providers");
-  const { choices, connecting } = page.signIn;
+  const { choices, reason } = page.signIn;
   return {
-    connecting,
+    reason,
     lastUsed: choices.filter(({ use }) => use === "last-used").map(({ name }) => name),
     urlOf: (provider: string) => {
       const choice = choices.find(({ name }) => name === provider);
@@ -69,7 +69,7 @@ const chooserIn = async (response: Response) => {
   };
 };
 
-const openChooser = async (browse: Browse, url = appUrl("/auth/login")) =>
+const openChooser = async (browse: Browse, url = appUrl("/auth/sign-in")) =>
   chooserIn((await browse(url)).response);
 
 const signInWithGitHub = async (browse: Browse, returnTo: string) => {
@@ -118,8 +118,11 @@ describe("choosing a provider", () => {
   it("for a client, names it and leads to consent, which a signed-in person sees at once", async () => {
     const authorizationUrl = await requestAuthorization(appFetch, createTestOAuthClient());
     const browse = createClientBrowser(appFetch);
-    const { connecting, urlOf } = await openChooser(browse, authorizationUrl);
-    expect(connecting).toStrictEqual({ type: "self-chosen", name: "integration test" });
+    const { reason, urlOf } = await openChooser(browse, authorizationUrl);
+    expect(reason).toStrictEqual({
+      type: "connecting",
+      client: { type: "self-chosen", name: "integration test" },
+    });
 
     const first = await consentIn((await browse(urlOf("GitHub"))).response);
     expect(first).toMatchObject({
@@ -164,6 +167,14 @@ describe("choosing a provider", () => {
     });
   });
 
+  it("in the browser, has GitHub ask which account if the link to the page says so", async () => {
+    const browse = createBrowser(appFetch);
+    const { urlOf } = await openChooser(browse, appUrl(signInPath("/api/me", "ask-which")));
+    await browse(urlOf("GitHub"));
+
+    expect(github.authorizations.map(({ prompt }) => prompt)).toStrictEqual(["select_account"]);
+  });
+
   it("checks the client again after the choice", async () => {
     const authorizationUrl = await requestAuthorization(appFetch, createTestOAuthClient());
     const { urlOf } = await openChooser(createBrowser(appFetch), authorizationUrl);
@@ -177,12 +188,27 @@ describe("choosing a provider", () => {
   });
 
   it("can't be made by another site", async () => {
-    const { response } = await createBrowser(appFetch)(appUrl(signInPath("/", "github")), {
-      headers: { "sec-fetch-site": "cross-site" },
-    });
+    const { response } = await createBrowser(appFetch)(
+      appUrl(signInAtProviderPath("/", "github")),
+      {
+        headers: { "sec-fetch-site": "cross-site" },
+      },
+    );
 
     const { urlOf } = await chooserIn(response);
     expect(urlOf("GitHub").pathname).toBe("/auth/login");
+    expect(github.authorizations).toStrictEqual([]);
+  });
+
+  it("can't be made by another site for a client either", async () => {
+    const authorizationUrl = await requestAuthorization(appFetch, createTestOAuthClient());
+    const { urlOf } = await openChooser(createBrowser(appFetch), authorizationUrl);
+
+    const { response } = await createBrowser(appFetch)(urlOf("GitHub"), {
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+
+    await expect(chooserIn(response)).resolves.toMatchObject({ reason: { type: "connecting" } });
     expect(github.authorizations).toStrictEqual([]);
   });
 
@@ -204,13 +230,26 @@ describe("choosing a provider", () => {
     await expect(answerFrom("google")).resolves.toBe("Signing in was cancelled.");
   });
 
-  it("never happens with one provider", async () => {
-    const onlyGitHub = await startServer(getDb, configWith(githubProvider));
+  it("also happens with one provider, which isn't marked as the last used", async () => {
+    const browse = createBrowser(await startServer(getDb, configWith(githubProvider)));
 
-    const { response } = await createBrowser(onlyGitHub)(appUrl(signInPath("/api/me")));
+    const { response } = await signInWithGitHub(browse, "/api/me");
 
     await expect(response.json()).resolves.toMatchObject({ name: "octocat" });
+    await expect(openChooser(browse)).resolves.toMatchObject({ lastUsed: [] });
   });
+
+  it.each(["", "&provider=unknown"])(
+    "a sign-in with %j as its provider asks for one",
+    async (provider) => {
+      const { url } = await createBrowser(appFetch)(
+        appUrl(`/auth/login?return_to=/api/me${provider}`),
+      );
+
+      expect(url.href).toBe(appUrl(signInPath("/api/me")).href);
+      expect(github.authorizations).toStrictEqual([]);
+    },
+  );
 });
 
 const people = async () => query("select name, email, email_verified from users order by name");

@@ -8,7 +8,7 @@ import { alice, expect, test } from "../../src/fixtures.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { clipboardPage, neverLoadedPage, pageWithLink } from "../../src/pages.ts";
 import { publishSample } from "../../src/sample-pages.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, dioramaOrigin, versionOrigin, versionUrl } from "../../src/stack.ts";
 
 const consoleErrors = (page: Page) => {
@@ -192,7 +192,7 @@ test("after signing out, the open page signs in again and keeps its version", as
   expect((await page.request.get("/api/me")).status()).toBe(401);
 
   await page.frameLocator("#page").getByRole("link", { name: "Again" }).click();
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page).toHaveURL(versionUrl(first));
   await expect(page.frameLocator("#page").getByRole("heading")).toHaveText("First");
 });
@@ -215,7 +215,7 @@ test("another user's diorama looks like one that doesn't exist", async ({ page, 
 
   await page.goto(diorama.url);
   const notFound = page.waitForResponse(diorama.url);
-  await signInAtIdentityProvider(page, "bob@example.com");
+  await signIn(page, "bob@example.com");
 
   expect((await notFound).status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();

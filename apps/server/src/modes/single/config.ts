@@ -16,6 +16,7 @@ export const singleModeEnvSchema = z
     OIDC_ISSUER: httpUrlSchema(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
+    OIDC_PROVIDER_NAME: z.string().trim().min(1).optional(),
     OIDC_ALLOW_INSECURE_HTTP: z.stringbool().default(false),
     ORG_NAME: z.string().trim().min(1),
     ORG_SLUG: orgSlugSchema,
@@ -61,7 +62,7 @@ export const singleModeEnvSchema = z
     const provider: OidcProviderSettings = {
       protocol: "oidc",
       id: "oidc",
-      name: "OpenID Connect",
+      name: env.OIDC_PROVIDER_NAME ?? env.ORG_NAME,
       callbackPath: "/auth/callback",
       issuer: new URL(env.OIDC_ISSUER),
       clientId: env.OIDC_CLIENT_ID,

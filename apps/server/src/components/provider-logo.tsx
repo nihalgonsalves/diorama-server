@@ -1,3 +1,5 @@
+import { KeyRound } from "lucide-react";
+
 import { css } from "#styled-system/css";
 
 const logoStyle = css({ flexShrink: "0", width: "[1.25rem]", height: "[1.25rem]" });
@@ -36,6 +38,6 @@ export const ProviderLogo = ({ providerId }: { providerId: string }) => {
     case "github":
       return <GitHubLogo />;
     default:
-      return null;
+      return <KeyRound className={logoStyle} aria-hidden="true" />;
   }
 };

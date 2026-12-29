@@ -16,27 +16,28 @@ import {
 import { numberBadge } from "./styles.ts";
 import { withChangedNote } from "./thread-text.ts";
 
+const markerStyle = {
+  ...numberBadge,
+  position: "absolute",
+  padding: "0",
+  borderWidth: "thick",
+  borderStyle: "solid",
+  borderColor: "background-primary",
+  borderBottomLeftRadius: "xs",
+  boxShadow: "sm",
+  translate: "[-50% -100%]",
+  pointerEvents: "auto",
+  cursor: "pointer",
+} as const;
+
 const styles = {
   markers: css({ position: "absolute", inset: "0", overflow: "clip", pointerEvents: "none" }),
   markersHidden: css({ visibility: "hidden" }),
-  marker: css({
-    ...numberBadge,
-    position: "absolute",
-    padding: "0",
-    borderWidth: "thick",
-    borderStyle: "solid",
-    borderColor: "background-primary",
-    borderBottomLeftRadius: "xs",
-    boxShadow: "sm",
-    translate: "[-50% -100%]",
-    pointerEvents: "auto",
-    cursor: "pointer",
-  }),
+  marker: css(markerStyle),
   approximateMarker: css({
+    ...markerStyle,
     borderStyle: "dashed",
-    borderColor: "background-brand",
-    background: "background-primary",
-    color: "text-primary",
+    borderColor: "text-on-comment",
   }),
   target: css({ position: "absolute", anchorName: "--comments-target", pointerEvents: "none" }),
   /** Limits the height for tall targets, to keep the popover near the marker. */
@@ -101,7 +102,7 @@ export const CommentMarkers = () => {
             key={thread.id}
             ref={thread.id === toFocus && rect ? focusMarker : undefined}
             type="button"
-            className={cx(styles.marker, position?.approximate && styles.approximateMarker)}
+            className={position?.approximate ? styles.approximateMarker : styles.marker}
             title={label}
             aria-label={`Comment ${number}: ${label}`}
             hidden={rect === undefined}

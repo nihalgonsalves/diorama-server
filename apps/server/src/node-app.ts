@@ -3,6 +3,7 @@ import { configureServerLogging } from "@diorama-server/logging/configure-loggin
 import { createS3FileStore } from "@diorama-server/storage-s3/file-store";
 import { openStorage } from "@diorama-server/storage/open-storage";
 import { startTelemetry } from "@diorama-server/telemetry/start-telemetry";
+import { compress } from "hono/compress";
 
 import { createAppDependencies } from "./app-dependencies.ts";
 import { createApp } from "./app.ts";
@@ -70,5 +71,9 @@ export const createNodeApp = async (pageRenderer: PageRenderer) => {
     throw error;
   });
   const { close, config, dependencies } = await connected;
-  return { close, config, app: createApp({ ...dependencies, pageRenderer }) };
+  return {
+    close,
+    config,
+    app: createApp({ ...dependencies, pageRenderer, compressResponses: compress() }),
+  };
 };

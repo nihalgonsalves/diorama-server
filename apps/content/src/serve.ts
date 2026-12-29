@@ -92,10 +92,12 @@ export const servePage = async (
   { file, openBody }: Resolved,
   {
     parentOrigin,
+    installable,
     browserAssets,
     status = 200,
   }: {
     parentOrigin: string | undefined;
+    installable: boolean;
     browserAssets: GetBrowserAssets;
     status?: 200 | 404;
   },
@@ -104,9 +106,14 @@ export const servePage = async (
     return serveFile(c, { file, openBody });
   }
   const { runtime, theme } = await browserAssets();
-  const tags = pageTags({ themeHref: theme.src, runtimeSrc: runtime.src, parentOrigin });
+  const tags = pageTags({
+    themeHref: theme.src,
+    runtimeSrc: runtime.src,
+    parentOrigin,
+    installable,
+  });
   return serveBody(c, {
-    etag: `"${file.sha256}-runtime-${runtime.build}-theme-${theme.build}-${parentOrigin ?? "top"}"`,
+    etag: `"${file.sha256}-runtime-${runtime.build}-theme-${theme.build}-${parentOrigin ?? (installable ? "installable" : "top")}"`,
     status,
     contentType: file.contentType,
     size: file.size + tags.byteLength,

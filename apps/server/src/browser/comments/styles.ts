@@ -9,8 +9,8 @@ export const numberBadge = {
   width: "6",
   height: "6",
   borderRadius: "full",
-  background: "background-brand",
-  color: "text-on-brand",
+  background: "background-comment",
+  color: "text-on-comment",
   fontSize: "text-xs",
   fontWeight: "semibold",
 } as const;

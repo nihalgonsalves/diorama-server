@@ -66,6 +66,7 @@ export const contentEndpoints = {
   runtime: `/${reservedPathSegment}/runtime.v1.js`,
   /** Pages never name it. The content host adds it to every page. */
   theme: `/${reservedPathSegment}/theme.v1.css`,
+  webAppManifest: `/${reservedPathSegment}/manifest.webmanifest`,
   /** For download tokens only. It returns the version's files as an uncompressed tar archive. */
   archive: `/${reservedPathSegment}/archive.tar`,
   frame: `/${reservedPathSegment}/frame/v1`,

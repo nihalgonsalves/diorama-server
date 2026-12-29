@@ -7,7 +7,7 @@ import { alice, bob, expect, test } from "../../src/fixtures.ts";
 import { callTool, publish } from "../../src/mcp.ts";
 import { chooseFromFilterMenu, chooseFromMenu } from "../../src/menus.ts";
 import { pageWithLink } from "../../src/pages.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, dioramaOrigin, deletedUrl, homeUrl } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
@@ -24,7 +24,7 @@ test("deleting from a card on the index removes it at once, and Undo brings it b
   const title = `Index delete ${crypto.randomUUID()}`;
   await publish(await mcp(alice), "<h1>Doomed</h1>", title);
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 
   await chooseFromMenu(page, title, "Delete");
@@ -87,7 +87,7 @@ test("the deleted page restores dioramas, or deletes them permanently, for their
   await bobContext.close();
 
   await page.goto(appUrl.href);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await chooseFromFilterMenu(page, "Deleted");
   await expect(page).toHaveURL(deletedUrl);
 

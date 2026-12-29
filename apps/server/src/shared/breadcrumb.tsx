@@ -35,7 +35,7 @@ const styles = {
   home: cx(
     button({ variant: "link" }),
     css({
-      gap: "1",
+      gap: "2",
       fontSize: "heading-xs",
       fontWeight: "medium",
       _hover: { color: "text-primary" },
@@ -45,7 +45,7 @@ const styles = {
   upLabel: css({ _narrow: { srOnly: true } }),
   homeLabel: css({ maxWidth: "[12rem]", truncate: true }),
   separator: css({ color: "text-tertiary", fontWeight: "normal", _narrow: { display: "none" } }),
-  current: css({ truncate: true, color: "text-primary", fontWeight: "semibold" }),
+  current: css({ truncate: true, color: "text-primary" }),
   titleLink: cx(
     button({ variant: "link" }),
     css({
@@ -55,7 +55,7 @@ const styles = {
       _hover: { color: "text-primary" },
     }),
   ),
-  currentTitle: css({ color: "text-primary", fontWeight: "semibold" }),
+  currentTitle: css({ color: "text-primary" }),
   pageLoading: css({
     display: "flex",
     alignItems: "center",

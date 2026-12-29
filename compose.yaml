@@ -120,6 +120,7 @@ services:
       ORG_ADMIN_VALUES: '["admins"]'
       OIDC_ISSUER: http://localhost:5556/dex
       OIDC_ALLOW_INSECURE_HTTP: "true"
+      OIDC_PROVIDER_NAME: Dex
       OIDC_CLIENT_ID: diorama-dev
       OIDC_CLIENT_SECRET: diorama-dev-secret
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres

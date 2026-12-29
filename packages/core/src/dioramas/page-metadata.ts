@@ -42,6 +42,7 @@ type Places = {
   insertAt: number;
   title?: { text: Span; end: number };
   description?: Span;
+  ogImage: Span[];
 };
 
 /** The parser searches all open elements for each tag, so without a limit its work is quadratic. */
@@ -53,7 +54,7 @@ const maxScannedDepth = 64;
  */
 const scanFields = (html: string) => {
   const fields: Partial<Record<Field, string>> = {};
-  const places: Places = { insertAt: 0 };
+  const places: Places = { insertAt: 0, ogImage: [] };
   let insertAfter: "doctype" | "html" | "head" | undefined;
   let depth = 0;
   let foreignDepth = 0;
@@ -87,6 +88,9 @@ const scanFields = (html: string) => {
         }
         const content = attributes["content"];
         const key = (attributes["name"] ?? attributes["property"])?.toLowerCase();
+        if (name === "meta" && (key === "og:image" || key?.startsWith("og:image:"))) {
+          places.ogImage.push({ start: parser.startIndex, end: parser.endIndex + 1 });
+        }
         if (name !== "meta" || content === undefined || key === undefined || !isMetaKey(key)) {
           return;
         }
@@ -150,12 +154,12 @@ const thumbnailOf = (
   const file = files.find((candidate) => candidate.path === path);
   if (!file) {
     return {
-      warning: `og:image isn't a file of this version, so it has no thumbnail. Give a path relative to index.html.`,
+      warning: `og:image isn't a file of this version, so listings show a title card instead of a thumbnail. Give a path relative to index.html.`,
     };
   }
   if (!thumbnailContentTypes.has(file.contentType) || file.size > thumbnailLimits.maxBytes) {
     return {
-      warning: `og:image ${file.path} must be a ${thumbnailLimits.formats} file of at most ${thumbnailLimits.maxBytes / 1024 / 1024} MiB, so it has no thumbnail.`,
+      warning: `og:image ${file.path} must be a ${thumbnailLimits.formats} file of at most ${thumbnailLimits.maxBytes / 1024 / 1024} MiB, so listings show a title card instead of a thumbnail.`,
     };
   }
   return { thumbnailPath: file.path };
@@ -169,13 +173,19 @@ export const readPageMetadata = (html: string, files: readonly VersionFile[]) =>
   if (title === undefined) {
     warnings.push(`index.html has no <title>, so the diorama is listed as "${untitled}".`);
   }
+  const description =
+    clean(fields.description, limits.descriptionLength) ??
+    clean(fields.ogDescription, limits.descriptionLength);
+  if (description === undefined) {
+    warnings.push(
+      `index.html has no <meta name="description">, so listings show no description. Give it one sentence.`,
+    );
+  }
   const thumbnail = fields.ogImage === undefined ? {} : thumbnailOf(fields.ogImage.trim(), files);
   if (thumbnail.warning !== undefined) warnings.push(thumbnail.warning);
   const metadata: PageMetadata = {
     title,
-    description:
-      clean(fields.description, limits.descriptionLength) ??
-      clean(fields.ogDescription, limits.descriptionLength),
+    description,
     thumbnailPath: thumbnail.thumbnailPath,
   };
   return { metadata, warnings };
@@ -186,14 +196,29 @@ const escapeAttribute = (text: string) => text.replaceAll("&", "&amp;").replaceA
 
 const at = (position: number, text: string) => ({ start: position, end: position, text });
 
-/** An empty description removes the meta element. The function adds missing elements after `<head>`. */
+/** An empty description or image path removes its meta elements. */
 export const rewritePageDetails = (
   html: string,
-  { title, description }: { title?: string | undefined; description?: string | undefined },
+  {
+    title,
+    description,
+    imagePath,
+  }: {
+    title?: string | undefined;
+    description?: string | undefined;
+    imagePath?: string | undefined;
+  },
 ) => {
   const { places } = scanFields(html);
-  // Apply replacements from the end. Where replacements start at the same place, apply them in reverse order.
+  // The sort is stable: insertions at one position stay in push order.
   const replacements: (Span & { text: string })[] = [];
+  if (title !== undefined) {
+    replacements.push(
+      places.title === undefined
+        ? at(places.insertAt, `<title>${escapeText(title)}</title>`)
+        : { ...places.title.text, text: escapeText(title) },
+    );
+  }
   if (description !== undefined) {
     const meta =
       description === ""
@@ -205,17 +230,23 @@ export const rewritePageDetails = (
         : { ...places.description, text: meta },
     );
   }
-  if (title !== undefined) {
+  if (imagePath !== undefined) {
+    const meta =
+      imagePath === "" ? "" : `<meta property="og:image" content="${escapeAttribute(imagePath)}">`;
+    const [first, ...others] = places.ogImage;
     replacements.push(
-      places.title === undefined
-        ? at(places.insertAt, `<title>${escapeText(title)}</title>`)
-        : { ...places.title.text, text: escapeText(title) },
+      first === undefined
+        ? at(places.description?.end ?? places.title?.end ?? places.insertAt, meta)
+        : { ...first, text: meta },
     );
+    for (const { start, end } of others) replacements.push({ start, end, text: "" });
   }
-  return replacements
-    .toSorted((a, b) => b.start - a.start)
-    .reduce(
-      (text, { start, end, text: inserted }) => text.slice(0, start) + inserted + text.slice(end),
-      html,
-    );
+  const parts: string[] = [];
+  let copiedTo = 0;
+  for (const { start, end, text } of replacements.toSorted((a, b) => a.start - b.start)) {
+    parts.push(html.slice(copiedTo, start), text);
+    copiedTo = end;
+  }
+  parts.push(html.slice(copiedTo));
+  return parts.join("");
 };

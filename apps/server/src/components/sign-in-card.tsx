@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { css } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 
+import illustration from "../assets/diorama.svg?inline";
 import { type ClientName, clientLabel } from "../shared/connected-apps.ts";
 import { iconStyle } from "../shared/icon.ts";
 import { pillStyle } from "../shared/pill.ts";
@@ -53,6 +54,9 @@ export const ClientInHeading = ({ client }: { client: ClientName }) => (
   <bdi>{client.type === "unnamed" ? "an unnamed app" : clientLabel(client)}</bdi>
 );
 
+export const UnverifiedPill = ({ client }: { client: ClientName }) =>
+  client.type === "verified-host" ? null : <span className={pillStyle}>Unverified</span>;
+
 export const SignInCard = ({
   title,
   Icon,
@@ -62,7 +66,7 @@ export const SignInCard = ({
   children,
 }: {
   title: string;
-  Icon: LucideIcon;
+  Icon: LucideIcon | "app-illustration";
   heading: ReactNode;
   client?: ClientName | undefined;
   footnote?: ReactNode;
@@ -71,11 +75,15 @@ export const SignInCard = ({
   <AppFrame title={title} width="card">
     <div className={styles.card}>
       <div className={styles.header}>
-        <span className={styles.icon}>
-          <Icon className={iconStyle} aria-hidden="true" />
-        </span>
+        {Icon === "app-illustration" ? (
+          <img src={illustration} width="48" height="48" alt="" />
+        ) : (
+          <span className={styles.icon}>
+            <Icon className={iconStyle} aria-hidden="true" />
+          </span>
+        )}
         <h1 className={styles.heading}>{heading}</h1>
-        {client && client.type !== "verified-host" && <span className={pillStyle}>Unverified</span>}
+        {client && <UnverifiedPill client={client} />}
       </div>
       {children}
       {footnote !== undefined && <p className={styles.footnote}>{footnote}</p>}

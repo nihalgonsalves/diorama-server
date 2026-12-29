@@ -13,7 +13,7 @@ import { chromium } from "@playwright/test";
 
 import { callTool, connectMcp, type McpTarget } from "./mcp.ts";
 import { publishSampleVersions } from "./sample-pages.ts";
-import { signInAtIdentityProvider } from "./sign-in.ts";
+import { signIn } from "./sign-in.ts";
 
 const findByTitle = async (client: Client, title: string, archived: boolean) => {
   const { dioramas } = await callTool(client, listDioramasOutputSchema, "list_dioramas", {
@@ -84,7 +84,7 @@ if (import.meta.main) {
   const target: McpTarget = {
     mcpUrl: new URL("/mcp", appUrl),
     caCertificate: pathToFileURL(resolve(values.ca)),
-    signIn: async (page, login) => signInAtIdentityProvider(page, login, issuerUrl),
+    signIn: async (page, login) => signIn(page, login, issuerUrl),
   };
   await access(values.ca).catch(() => {
     throw new Error(`No CA certificate at ${values.ca}: run mise run setup, or pass --ca`);

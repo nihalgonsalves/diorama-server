@@ -1,4 +1,5 @@
 import { createContentReader } from "@diorama-server/core/content/content-access";
+import appIcon from "@diorama-server/design-tokens/app-icon.png?inline";
 import tokens from "@diorama-server/design-tokens/theme.css?raw";
 import { configureServerLogging } from "@diorama-server/logging/configure-logging";
 import {
@@ -32,7 +33,7 @@ const start = (env: ContentBindings) => {
     grants: createGrantCookieSealer(config.contentSecrets),
     browserAssets: createBrowserAssets({
       reload: false,
-      readSources: async () => ({ frame, runtime, tokens }),
+      readSources: async () => ({ frame, runtime, tokens, appIcon }),
     }),
     data,
     changes,

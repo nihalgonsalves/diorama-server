@@ -69,6 +69,7 @@ export const createShellData = ({
       dioramaId: typeId("dio", dioramaId),
       title: displayTitle(viewed.version),
       description: viewed.version.description,
+      hasThumbnail: viewed.version.thumbnailPath !== undefined,
       pinned: viewed.diorama.pinned ?? false,
       archived: viewed.diorama.archived,
       versionId: versionId === undefined ? undefined : typeId("ver", versionId),

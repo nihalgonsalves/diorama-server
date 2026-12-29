@@ -8,7 +8,7 @@ import { z } from "zod";
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
-import { openSignedIn, signInAtIdentityProvider } from "../../src/sign-in.ts";
+import { openSignedIn, signIn } from "../../src/sign-in.ts";
 
 const reportPage = `<!doctype html>
 <h1>Quarterly report</h1>
@@ -59,7 +59,7 @@ test("in the shell, a viewer comments on an element and on text, and sees number
   const client = await mcp(alice);
   const diorama = await publish(client, reportPage, "Report");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const frame = page.frameLocator("#page");
   await expect(frame.getByRole("heading", { name: "Quarterly report" })).toBeVisible();
 
@@ -169,7 +169,7 @@ test("after edits, markers find what was commented on, say when it changed, and 
     "Plans",
   );
   await page.goto(first.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const frame = page.frameLocator("#page");
   await expect(frame.getByRole("heading", { name: "Plans" })).toBeVisible();
 
@@ -266,7 +266,7 @@ test("a group comment has one marker, and says how many of its parts a later ver
   });
 
   await page.goto(first.url);
-  await signInAtIdentityProvider(page, bob);
+  await signIn(page, bob);
   const frame = page.frameLocator("#page");
   await expect(frame.getByRole("heading", { name: "Plans" })).toBeVisible();
   const marker = page.getByRole("button", { name: /^Comment \d+:/ });
@@ -301,7 +301,7 @@ test("holding Cmd/Ctrl, a viewer clicks elements and selects text, and letting g
     "Plans",
   );
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const frame = page.frameLocator("#page");
   await expect(frame.getByRole("heading", { name: "Plans" })).toBeVisible();
 
@@ -352,7 +352,7 @@ test("dragging a box from where there's no text picks the cards inside it, not t
   const client = await mcp(carol);
   const diorama = await publish(client, cardsPage, "Cards");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, carol);
+  await signIn(page, carol);
   const frame = page.frameLocator("#page");
   await expect(frame.getByRole("heading", { name: "Plans" })).toBeVisible();
 
@@ -388,7 +388,7 @@ test("from the keyboard, a viewer picks with arrow keys, out to wrappers, and ca
 }) => {
   const diorama = await publish(await mcp(bob), sectionedPage, "Sections");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, bob);
+  await signIn(page, bob);
   await expect(
     page.frameLocator("#page").getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
@@ -457,7 +457,7 @@ test("from the keyboard, Cmd/Ctrl+Enter adds and removes targets, and Enter comm
 }) => {
   const diorama = await publish(await mcp(bob), sectionedPage, "Sections");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, bob);
+  await signIn(page, bob);
   await expect(
     page.frameLocator("#page").getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
@@ -728,7 +728,7 @@ test("in a view, a button whose write is under way is busy, and keeps the focus"
 test("the comments button opens and closes the list", async ({ page, mcp }) => {
   const diorama = await publish(await mcp(alice), reportPage, "Report");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(
     page.frameLocator("#page").getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
@@ -834,7 +834,7 @@ test("in the shell, comments written elsewhere show up live, and go when deleted
   const client = await mcp(alice);
   const diorama = await publish(client, reportPage, "Report");
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   await expect(
     page.frameLocator("#page").getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
@@ -905,7 +905,7 @@ test("in the shell, a thread resolved by an agent's publish closes live", async 
     },
   });
   await page.goto(diorama.url);
-  await signInAtIdentityProvider(page, alice);
+  await signIn(page, alice);
   const marker = page.getByRole("button", { name: /^Comment 1: h1 "Quarterly report"/ });
   await expect(marker).toBeVisible();
   await expect(page.getByRole("button", { name: "Comments: 1 open" })).toBeVisible();

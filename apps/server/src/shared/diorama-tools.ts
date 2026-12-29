@@ -1,5 +1,8 @@
 import { roleSchema } from "@diorama-server/core/auth/roles";
-import { pageDetailCharacterLimits } from "@diorama-server/core/dioramas/diorama-limits";
+import {
+  pageDetailCharacterLimits,
+  uploadedThumbnailLimits,
+} from "@diorama-server/core/dioramas/diorama-limits";
 import { dioramaPathSchema } from "@diorama-server/core/dioramas/diorama-paths";
 import { listScopes, visibilities } from "@diorama-server/core/dioramas/diorama-store";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
@@ -81,6 +84,20 @@ export const dioramaDetailsSchema = z.object({
     .trim()
     .max(pageDetailCharacterLimits.descriptionLength)
     .describe("Empty for none."),
+});
+
+export const updateDetailsInputSchema = dioramaDetailsSchema.extend({
+  diorama_id: dioramaUuidSchema,
+  thumbnail: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("remove") }),
+      z.object({
+        type: z.literal("replace"),
+        jpeg: z.base64().max(uploadedThumbnailLimits.maxBase64Length),
+      }),
+    ])
+    .optional()
+    .describe("Omit to keep the current one."),
 });
 
 export const duplicateDioramaInputSchema = z.object({
@@ -202,7 +219,11 @@ export const dioramaSummarySchema = z.object({
   share_url: httpUrlSchema()
     .optional()
     .describe("For the user, as its owner, to choose who can open it. No tool can do that."),
-  has_thumbnail: z.boolean().describe("Whether index.html's og:image names a usable thumbnail."),
+  has_thumbnail: z
+    .boolean()
+    .describe(
+      "Whether index.html's og:image names a usable thumbnail. If not, listings show a card with the title and description.",
+    ),
   current_version: versionSummarySchema,
   updated_at: z.string(),
   pinned: z.boolean().optional().describe("Whether you pinned it, to list it first."),

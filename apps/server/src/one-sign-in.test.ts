@@ -15,6 +15,7 @@ import {
   createUpstream,
   letTimePass,
   oidcSettingsOf,
+  onlyProviderUrlIn,
   requestAuthorization,
   startServer,
   submitLogin,
@@ -43,7 +44,7 @@ type Browser = ReturnType<typeof createBrowser>;
 
 const signedInBrowser = async (appFetch: typeof fetch, login = carol) => {
   const browse = createClientBrowser(appFetch);
-  await submitLogin(browse, appUrl("/auth/login?return_to=/api/me"), login);
+  await submitLogin(browse, appUrl("/auth/sign-in?return_to=/api/me"), login);
   return browse;
 };
 
@@ -133,7 +134,8 @@ describe("a person who is signed in to the app connects an MCP client", () => {
 
     const { landing } = await startAuthorization(appFetch, browse);
 
-    expect(landing.url.origin).toBe(oidcSettingsOf(config).issuer.origin);
+    const { url } = await browse(await onlyProviderUrlIn(landing.response));
+    expect(url.origin).toBe(oidcSettingsOf(config).issuer.origin);
   });
 
   it("but sees no consent if their access ended", async () => {
@@ -146,7 +148,8 @@ describe("a person who is signed in to the app connects an MCP client", () => {
 
     const { landing } = await startAuthorization(appFetch, browse);
 
-    expect(landing.url.origin).toBe(oidcSettingsOf(config).issuer.origin);
+    const { url } = await browse(await onlyProviderUrlIn(landing.response));
+    expect(url.origin).toBe(oidcSettingsOf(config).issuer.origin);
     await expect(query("select 1 from pending_consents")).resolves.toHaveLength(0);
     await expect(signedInAs(browse)).resolves.toBe("nobody");
   });
@@ -226,12 +229,13 @@ describe("using another account for an MCP client", () => {
     const appFetch = await startServer(getDb);
     let stopAtProvider = false;
     const browse = createBrowser(appFetch, (url) => stopAtProvider && url.origin === issuer.origin);
-    await submitLogin(browse, appUrl("/auth/login?return_to=/api/me"), alice);
+    await submitLogin(browse, appUrl("/auth/sign-in?return_to=/api/me"), alice);
     const { landing } = await startAuthorization(appFetch, browse);
     const { consentId } = await consentIn(landing.response);
 
     stopAtProvider = true;
-    const { url: asked } = await browse(otherAccountUrl(consentId));
+    const { response: picker } = await browse(otherAccountUrl(consentId));
+    const { url: asked } = await browse(await onlyProviderUrlIn(picker));
     expect(asked.searchParams.get("prompt")).toBe("login");
 
     const refusal = new URLSearchParams({

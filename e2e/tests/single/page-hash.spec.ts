@@ -4,7 +4,7 @@ import { alice, expect, test } from "../../src/fixtures.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { hashPage } from "../../src/pages.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
-import { versionUrl } from "../../src/stack.ts";
+import { appUrl, versionUrl } from "../../src/stack.ts";
 
 test("a link's hash reaches the page through sign-in, and the URL follows the page's", async ({
   page,
@@ -19,6 +19,16 @@ test("a link's hash reaches the page through sign-in, and the URL follows the pa
   await expect(page).toHaveURL(`${diorama.url}#costs`);
   await page.reload();
   await expect(frame.getByText("Loaded at #costs, now at #costs")).toBeVisible();
+});
+
+test("a link's hash is kept for people who sign in before the app's scripts load", async ({
+  page,
+}) => {
+  await page.route("**/*.js", async (route) => route.abort());
+  await page.goto(new URL("/auth/sign-in?return_to=/account#part", appUrl).href);
+
+  const link = page.getByRole("link", { name: /^Continue with / });
+  await expect(link).toHaveAttribute("href", /return_to=%2Faccount%23part/);
 });
 
 test("changing the URL's hash moves the page without loading it again", async ({ page, mcp }) => {

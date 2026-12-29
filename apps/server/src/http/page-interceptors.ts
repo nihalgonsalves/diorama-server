@@ -9,18 +9,16 @@ import {
   unstable_setNonce as setNonce,
 } from "waku/router/server";
 
-import { signedOutPath } from "../auth/session.ts";
 import { unsubscribedPath, unsubscribePath } from "../shared/invitations.ts";
-import { loginPath, signInFromPagePath } from "../shared/shell.ts";
+import { signInPagePath, signInPath } from "../shared/shell.ts";
 
 import { consentPath } from "./pages.ts";
 
 type Resolve = (pathname: string, query: string) => Promise<unknown>;
 
 const pagesWithoutSession: ReadonlySet<string> = new Set([
-  signedOutPath,
   consentPath,
-  loginPath,
+  signInPagePath,
   unsubscribePath,
   unsubscribedPath,
   "/404",
@@ -55,6 +53,6 @@ export const sessionInterceptor =
 
     const query = request.query ? `?${request.query}` : "";
     // Absolute, so that a client navigation loads the sign-in as a document.
-    requestRedirect(new URL(signInFromPagePath(`${request.path}${query}`), page.publicUrl), 303);
+    requestRedirect(new URL(signInPath(`${request.path}${query}`), page.publicUrl), 303);
     return next();
   };

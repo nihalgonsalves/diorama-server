@@ -4,7 +4,7 @@ import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
 import type { Role } from "@diorama-server/core/auth/roles";
 import { pageDetailCharacterLimits } from "@diorama-server/core/dioramas/diorama-limits";
 import { ORPCError } from "@orpc/client";
-import type { UseMutationResult } from "@tanstack/react-query";
+import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -32,7 +32,7 @@ import { vstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { dialogStyles } from "../../shared/dialog.ts";
-import type { dioramaDetailsSchema } from "../../shared/diorama-tools.ts";
+import type { dioramaDetailsSchema, updateDetailsInputSchema } from "../../shared/diorama-tools.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
 import { iconStyle } from "../../shared/icon.ts";
 import { inputStyle } from "../../shared/input.ts";
@@ -43,6 +43,9 @@ import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
 import { refusalReason } from "../refusal-reason.ts";
 import { isBehindLatest, type VersionChoice, type VersionSubmenuChoice } from "../versions.ts";
+
+import { ThumbnailField } from "./thumbnail-field.tsx";
+import { thumbnailFromFile } from "./thumbnail-from-file.ts";
 
 const styles = {
   ...menuStyles,
@@ -66,6 +69,8 @@ const styles = {
 };
 
 export type DioramaDetails = z.output<typeof dioramaDetailsSchema>;
+export type EditedDetails = Omit<z.input<typeof updateDetailsInputSchema>, "diorama_id">;
+type EditableThumbnail = { current: string | undefined };
 
 const VersionSubmenu = ({ versions, shownId, onPick }: VersionSubmenuChoice) => {
   const now = Temporal.Now.instant();
@@ -122,7 +127,7 @@ type DetailsAction = {
 const detailsActions = {
   edit: {
     heading: "Edit details",
-    note: "Saving publishes a new version with this title and description in its page.",
+    note: "Saving publishes a new version with these details in its page.",
     submit: "Save",
     pending: "Saving…",
     failure: "The details couldn’t be saved.",
@@ -149,28 +154,42 @@ const DetailsDialog = ({
   onOpenChange,
   initial,
   mutation,
+  thumbnail,
 }: {
   action: DetailsAction;
   onOpenChange: (open: boolean) => void;
   initial: DioramaDetails;
-  mutation: UseMutationResult<unknown, Error, DioramaDetails>;
+  mutation: UseMutationResult<unknown, Error, EditedDetails>;
+  thumbnail?: EditableThumbnail | undefined;
 }) => {
   const ids = { title: useId(), description: useId() };
   const [details, setDetails] = useState(initial);
+  const [thumbnailChange, setThumbnailChange] = useState<EditedDetails["thumbnail"]>();
+  const reading = useMutation({
+    mutationFn: thumbnailFromFile,
+    onSuccess: (jpeg) => {
+      setThumbnailChange({ type: "replace", jpeg });
+    },
+  });
   const edited = { title: details.title.trim(), description: details.description.trim() };
   const savable =
     !mutation.isPending &&
+    !reading.isPending &&
     edited.title !== "" &&
     (!action.needsChange ||
       edited.title !== initial.title ||
-      edited.description !== initial.description);
+      edited.description !== initial.description ||
+      thumbnailChange !== undefined);
   const save = () => {
     if (!savable) return;
-    mutation.mutate(edited, {
-      onSuccess: () => {
-        onOpenChange(false);
+    mutation.mutate(
+      { ...edited, thumbnail: thumbnailChange },
+      {
+        onSuccess: () => {
+          onOpenChange(false);
+        },
       },
-    });
+    );
   };
   const saveOnEnter = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -219,6 +238,15 @@ const DetailsDialog = ({
                 onKeyDown={saveOnEnter}
               />
             </label>
+            {thumbnail && (
+              <ThumbnailField
+                current={thumbnail.current}
+                change={thumbnailChange}
+                onChange={setThumbnailChange}
+                reading={reading}
+                disabled={mutation.isPending}
+              />
+            )}
             <Dialog.Description className={styles.description}>{action.note}</Dialog.Description>
           </div>
           <ErrorMessage
@@ -293,6 +321,7 @@ export const DioramaMenu = ({
   leave,
   title,
   description,
+  thumbnail,
   pinned,
   archived,
   deletion,
@@ -312,13 +341,14 @@ export const DioramaMenu = ({
   leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
   title: string;
   description: string | undefined;
+  thumbnail?: EditableThumbnail | undefined;
   pinned: boolean;
   pinning: UseMutationResult<unknown, Error, boolean>;
   archived: boolean;
   archiving: UseMutationResult<unknown, Error, boolean>;
   deletion: UseMutationResult<unknown, Error, void>;
   undoable?: boolean;
-  update: UseMutationResult<unknown, Error, DioramaDetails>;
+  update: UseMutationResult<unknown, Error, EditedDetails>;
   duplication: UseMutationResult<unknown, Error, DioramaDetails>;
   download: { href: string } | { open: () => void } | undefined;
   copyLink?: (() => void) | undefined;
@@ -338,7 +368,7 @@ export const DioramaMenu = ({
   const details = { title, description: description ?? "" };
   const detailed =
     detailing === "edit"
-      ? { action: detailsActions.edit, mutation: update, initial: details }
+      ? { action: detailsActions.edit, mutation: update, initial: details, thumbnail }
       : detailing === "duplicate"
         ? {
             action: detailsActions.duplicate,

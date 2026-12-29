@@ -4,7 +4,7 @@ import { useSetAtom } from "jotai";
 import { css } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
 
-import { ThumbnailPlaceholder } from "../../shared/diorama-grid.tsx";
+import { TitleCard } from "../../shared/title-card.tsx";
 
 import { HostRefusalNotice } from "./host-refusal.tsx";
 import { OpenInBrowser } from "./open-in-browser.tsx";
@@ -47,7 +47,7 @@ export const PublishedCard = ({ diorama }: { diorama: DioramaSummary }) => {
         {diorama.has_thumbnail ? (
           <Thumbnail diorama={diorama} className={styles.thumbnail} />
         ) : (
-          <ThumbnailPlaceholder className={styles.thumbnail} />
+          <TitleCard diorama={diorama} className={styles.thumbnail} />
         )}
         <div className={styles.details}>
           <span className={styles.title}>{diorama.title}</span>

@@ -13,6 +13,7 @@ export const createHostedMode = async (orgs: OrgStore): Promise<Omit<Mode, "prov
   await orgs.ensureNoTeamOrgs();
 
   return {
+    signUp: { type: "open" },
     useExtendsAccess: true,
     decideAdmission: async (user) => ({
       outcome: "admitted",

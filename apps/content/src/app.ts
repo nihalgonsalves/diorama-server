@@ -67,6 +67,7 @@ import { returnPathOf, withReturnPath } from "./paths.ts";
 import type { RequestLimiter } from "./request-limiter.ts";
 import { methodAllowed, notFound, refuseHead, serveBody, serveFile, servePage } from "./serve.ts";
 import { addVersionsRoute } from "./versions-route.ts";
+import { serveWebAppManifest } from "./web-app-manifest.ts";
 
 export type DioramaHostEnv = {
   Bindings: PageHost;
@@ -251,7 +252,12 @@ export const createContentApp = ({
   dioramaHost.use(async (c, next) => {
     const authorization = c.req.header("authorization");
     if (authorization === undefined || !fromHttpClient(c.req.raw.headers)) {
-      return fetchMetadataAllows(c) ? next() : notFound(c);
+      if (fetchMetadataAllows(c)) return next();
+      const isLinkPreview =
+        fromHttpClient(c.req.raw.headers) &&
+        filePathFrom(new URL(c.req.url).pathname)?.endsWith(".html") === true;
+      // Don't add the path: it can contain a token.
+      return isLinkPreview ? c.redirect(config.appOrigin, 303) : notFound(c);
     }
     c.header("cache-control", "no-store");
     const token = bearerToken("download", authorization);
@@ -301,6 +307,12 @@ export const createContentApp = ({
   for (const name of ["runtime", "theme"] as const) {
     dioramaHost.get(contentEndpoints[name], serveAsset(name));
   }
+
+  dioramaHost.get(contentEndpoints.webAppManifest, async (c) => {
+    const grant = await grantFor(c);
+    const app = grant && (await reader.installableApp(grant, c.env));
+    return app ? serveWebAppManifest(c, app, browserAssets) : notFound(c);
+  });
 
   dioramaHost.get(contentEndpoints.begin, async (c) => {
     const headRefused = refuseHead(c);
@@ -402,14 +414,15 @@ export const createContentApp = ({
     }
 
     if (grant && resolved) {
-      const parentOrigin = grant.frameAncestors?.[0];
+      const pageOptions = {
+        parentOrigin: grant.frameAncestors?.[0],
+        installable: c.env.kind === "diorama",
+        browserAssets,
+      };
       if (filePath !== undefined) {
         if (resolved.served) {
           c.set("shows", "file");
-          return servePage(c, resolved.served, {
-            parentOrigin,
-            browserAssets,
-          });
+          return servePage(c, resolved.served, pageOptions);
         }
         const directory = await reader.resolve(grant, c.env, `${filePath}/${entryFile}`);
         if (directory?.served) return c.redirect(`/${filePath}/${search}`, 307);
@@ -419,7 +432,7 @@ export const createContentApp = ({
       const fallback = await reader.resolve(grant, c.env, notFoundPage);
       if (!fallback?.served) return notFound(c);
       c.set("shows", "file");
-      return servePage(c, fallback.served, { parentOrigin, browserAssets, status: 404 });
+      return servePage(c, fallback.served, { ...pageOptions, status: 404 });
     }
 
     // Signing in again fixes a missing or expired grant and an ended app session.

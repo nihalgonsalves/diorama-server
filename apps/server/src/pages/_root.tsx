@@ -3,6 +3,9 @@ import "../styles/panda.css";
 
 import type { ReactNode } from "react";
 
+import { favicon, fullBleedPng, versionedImagePath } from "../assets/app-images.ts";
+import cube from "../assets/cube.svg?inline";
+import { manifestPath } from "../assets/paths.ts";
 import { PageErrorBoundary, ReloadButton } from "../browser/page-error-boundary.tsx";
 import { QueryProvider } from "../browser/query-provider.tsx";
 import { Toasts } from "../browser/toasts.tsx";
@@ -10,13 +13,25 @@ import { UnnamedAppPage } from "../components/app-page.tsx";
 
 const loadFailed = "This page couldn't be loaded";
 
-export default function Root({ children }: { children: ReactNode }) {
+export default async function Root({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="data:," />
+        <link
+          rel="icon"
+          href={await versionedImagePath(favicon)}
+          type="image/png"
+          sizes="512x512"
+        />
+        <link rel="icon" href={cube} type="image/svg+xml" sizes="any" />
+        <link
+          rel="apple-touch-icon"
+          href={await versionedImagePath(fullBleedPng)}
+          sizes="512x512"
+        />
+        <link rel="manifest" href={manifestPath} />
       </head>
       <body>
         <QueryProvider>

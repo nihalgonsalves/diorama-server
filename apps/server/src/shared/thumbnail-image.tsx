@@ -1,16 +1,16 @@
 "use client";
 
-import { type RefCallback, useCallback, useState } from "react";
-
-import { ThumbnailPlaceholder } from "./diorama-grid.tsx";
+import { type ReactNode, type RefCallback, useCallback, useState } from "react";
 
 export const ThumbnailImage = ({
   src,
   className,
+  fallback,
   ref,
 }: {
   src: string | undefined;
   className: string;
+  fallback: ReactNode;
   ref?: RefCallback<HTMLImageElement> | undefined;
 }) => {
   const [failedSrc, setFailedSrc] = useState<string>();
@@ -23,7 +23,7 @@ export const ThumbnailImage = ({
     [src, ref],
   );
 
-  if (src !== undefined && src === failedSrc) return <ThumbnailPlaceholder className={className} />;
+  if (src !== undefined && src === failedSrc) return <>{fallback}</>;
   return (
     <img
       ref={attach}

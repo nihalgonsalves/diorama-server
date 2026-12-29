@@ -92,6 +92,43 @@
     },
     {
       "files": [
+        "apps/server/src/browser/**",
+        "apps/server/src/shared/**",
+        "apps/server/src/waku.client.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:process",
+                "importNames": ["env"],
+                "message": "Read configuration from apps/server/src/config.ts."
+              },
+              {
+                "name": "process",
+                "importNames": ["env"],
+                "message": "Read configuration from apps/server/src/config.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@diorama-server/*/**",
+                  "!@diorama-server/core/**",
+                  "!@diorama-server/design-tokens/**",
+                  "!@diorama-server/protocol/**"
+                ],
+                "message": "This code runs in browsers, so it can't import server packages."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/core/src/json-codec.ts",
         "packages/protocol/**",
         "apps/content/browser/**"

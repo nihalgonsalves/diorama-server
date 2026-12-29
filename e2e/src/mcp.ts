@@ -19,7 +19,7 @@ import type { Browser, Page } from "@playwright/test";
 import { Agent, setGlobalDispatcher } from "undici";
 import type { z } from "zod";
 
-import { signInAtIdentityProvider } from "./sign-in.ts";
+import { signIn } from "./sign-in.ts";
 import { appUrl, caddyRootCertificate } from "./stack.ts";
 
 export type McpTarget = {
@@ -31,7 +31,7 @@ export type McpTarget = {
 export const e2eTarget: McpTarget = {
   mcpUrl: new URL("/mcp", appUrl),
   caCertificate: caddyRootCertificate,
-  signIn: signInAtIdentityProvider,
+  signIn,
 };
 
 const defaultRedirectUrl = "http://127.0.0.1:43210/callback";

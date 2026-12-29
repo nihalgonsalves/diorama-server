@@ -8,7 +8,6 @@ import { z } from "zod";
 import {
   beginMcpSignIn,
   callClientInfo,
-  clientRedirectUrl,
   config,
   createBrowser,
   createTestOAuthClient,
@@ -21,12 +20,14 @@ import {
   requestRefresh,
   signInToApp,
   signInToMcp,
+  renderedPageSchema,
   startServer,
   submitLogin,
   testEnv,
 } from "../test/testing.ts";
 
 import { parseConfig } from "./config.ts";
+import { signInAtProviderPath } from "./shared/shell.ts";
 
 const getDb = useTestDatabase();
 
@@ -106,11 +107,7 @@ describe("signing in to the MCP server", () => {
   it("a user signs in through the identity provider and calls tools as themselves", async () => {
     const { info, consentPage } = await signIn(createTestOAuthClient());
 
-    // The consent's answers redirect to the client, which browsers check against form-action.
-    expect(directivesOf(consentPage.policy).get("form-action")).toStrictEqual([
-      "'self'",
-      new URL(clientRedirectUrl).origin,
-    ]);
+    expect(directivesOf(consentPage.policy).get("form-action")).toStrictEqual(["'self'"]);
     expect(info.principal).toStrictEqual({
       email: "alice@example.com",
       groups: ["admins", "engineering", "staff"],
@@ -273,7 +270,7 @@ describe("signing in to the browser UI", () => {
   const signIn = async (returnTo: string) => {
     const browse = createBrowser(appFetch);
     const signInUrl = appUrl(
-      `/auth/login?${new URLSearchParams({ return_to: returnTo }).toString()}`,
+      `/auth/sign-in?${new URLSearchParams({ return_to: returnTo }).toString()}`,
     );
     const landing = await submitLogin(browse, signInUrl, "bob@example.com");
     const me = async () => (await browse(appUrl("/api/me"))).response.status;
@@ -309,7 +306,7 @@ describe("signing in to the browser UI", () => {
       url.href.startsWith(oidcSettingsOf(config).issuer.href),
     ),
   ) => {
-    const { url } = await browse(appUrl("/auth/login"));
+    const { url } = await browse(appUrl(signInAtProviderPath("/", "oidc")));
     return { browse, state: url.searchParams.get("state") ?? "" };
   };
 
@@ -326,7 +323,7 @@ describe("signing in to the browser UI", () => {
     await query("delete from browser_sessions");
     const { browse } = await signIn("/api/me");
 
-    await submitLogin(browse, appUrl("/auth/login"), "bob@example.com");
+    await submitLogin(browse, appUrl("/auth/sign-in"), "bob@example.com");
 
     const { rows } = await query("select 1 from browser_sessions");
     expect(rows).toHaveLength(1);
@@ -344,6 +341,30 @@ describe("signing in to the browser UI", () => {
 
     await expect(logout({ "sec-fetch-site": "same-origin" })).resolves.toBe(200);
     await expect(me()).resolves.toBe(401);
+  });
+
+  it("signing out leads to the sign-in page, which says so", async () => {
+    const { browse } = await signIn("/api/me");
+
+    const { url, response } = await browse(appUrl("/auth/logout"), {
+      method: "POST",
+      headers: { "sec-fetch-site": "same-origin" },
+    });
+
+    expect(url.pathname).toBe("/auth/sign-in");
+    expect(renderedPageSchema.parse(await response.json()).signIn?.reason).toMatchObject({
+      type: "just-signed-out",
+    });
+  });
+
+  it.each([
+    [{}, "Test Org"],
+    [{ OIDC_PROVIDER_NAME: "Okta" }, "Okta"],
+  ])("with %o, the provider is called %s", async (env, name) => {
+    const browse = createBrowser(await startServer(getDb, parseConfig({ ...testEnv, ...env })));
+    const { response } = await browse(appUrl("/auth/sign-in"));
+    const { signIn: page } = renderedPageSchema.parse(await response.json());
+    expect(page?.choices.map((choice) => choice.name)).toStrictEqual([name]);
   });
 
   it("other cookie-authenticated forms refuse cross-origin posts", async () => {
@@ -400,7 +421,11 @@ describe("admission", () => {
     const browse = createBrowser(
       await startServer(getDb, parseConfig({ ...withoutRule, ...rule })),
     );
-    const { response } = await submitLogin(browse, appUrl("/auth/login?return_to=/api/me"), login);
+    const { response } = await submitLogin(
+      browse,
+      appUrl("/auth/sign-in?return_to=/api/me"),
+      login,
+    );
     return { browse, status: response.status };
   };
 
@@ -428,7 +453,7 @@ describe("admission", () => {
     {
       flow: "browser",
       attempt: async (appFetch: typeof fetch) =>
-        submitLogin(createBrowser(appFetch), appUrl("/auth/login"), "dave@contractor.example"),
+        submitLogin(createBrowser(appFetch), appUrl("/auth/sign-in"), "dave@contractor.example"),
     },
     {
       flow: "MCP",
@@ -458,7 +483,7 @@ describe("admission", () => {
       await startServer(getDb, parseConfig({ ...withoutRule, ORG_GROUP: "staff" })),
       (url) => url.href.startsWith(oidcSettingsOf(config).issuer.href),
     );
-    const { url } = await browse(appUrl("/auth/login"));
+    const { url } = await browse(appUrl(signInAtProviderPath("/", "oidc")));
 
     await browse(callbackUrl({ state: url.searchParams.get("state") ?? "", ...params }));
 

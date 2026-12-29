@@ -6,13 +6,11 @@ import { defineConfig, defineRecipe } from "@pandacss/dev";
 import { focusRing } from "./src/shared/focus-ring.ts";
 import { stableScrollbar } from "./src/shared/scrollbar.ts";
 
-const designTokenNames = ["theme.css", "tokens.css"].flatMap((file) =>
-  [
-    ...readFileSync(
-      fileURLToPath(import.meta.resolve(`@diorama-server/design-tokens/${file}`)),
-      "utf8",
-    ).matchAll(/^\s*--([\w-]+):/gm),
-  ].map(([, name = ""]) => name),
+const designTokenFiles = ["theme.css", "tokens.css"].map((file) =>
+  fileURLToPath(import.meta.resolve(`@diorama-server/design-tokens/${file}`)),
+);
+const designTokenNames = designTokenFiles.flatMap((file) =>
+  [...readFileSync(file, "utf8").matchAll(/^\s*--([\w-]+):/gm)].map(([, name = ""]) => name),
 );
 
 const aliasesOf = (pattern: RegExp) =>
@@ -161,6 +159,7 @@ export default defineConfig({
   include: ["./src/**/*.{ts,tsx}"],
   exclude: ["./src/**/*.test.ts", "./src/browser/view/**"],
   outdir: "styled-system",
+  dependencies: designTokenFiles,
   importMap: "#styled-system",
   preflight: false,
   strictTokens: true,

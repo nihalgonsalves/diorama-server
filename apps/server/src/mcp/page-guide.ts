@@ -2,6 +2,7 @@ import type { PageSources } from "@diorama-server/core/config/page-sources";
 import { contentRequestLimit } from "@diorama-server/core/content/request-limit";
 import { dataQuotas } from "@diorama-server/core/data/data-quotas";
 import { maxDocumentBytes } from "@diorama-server/core/data/data-writes";
+import { appIconLimits } from "@diorama-server/core/dioramas/app-icon";
 import { thumbnailLimits } from "@diorama-server/core/dioramas/page-metadata";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { dataLimits } from "@diorama-server/protocol/data";
@@ -55,7 +56,8 @@ const guide = (types: string, sources: PageSources) => `# Diorama pages
 ## Every page
 
 - Start with <!doctype html>, or the page renders in quirks mode and can't shrink to fit in chats.
-- Listings take the diorama's title, description and thumbnail from index.html's <title>, <meta name="description" content="…"> (one sentence) and <meta property="og:image" content="…">. Give every page a title and description. Where a picture would help people find it, add an og:image: a ${thumbnailLimits.formats} file of the diorama at a path relative to index.html, at most ${mib(thumbnailLimits.maxBytes)} MiB, ideally 1200×630, such as an SVG you write.
+- Listings take the diorama's title, description and thumbnail from index.html's <title>, <meta name="description" content="…"> (one sentence) and <meta property="og:image" content="…">. Give every page a title and description. Without an og:image, the thumbnail is a card with both, cut to a few lines, so say first what the page is for. Where a picture says more, such as for a chart, a game or a visual design, add an og:image that shows the page's subject rather than repeating its title: a ${thumbnailLimits.formats} file of the diorama at a path relative to index.html, at most ${mib(thumbnailLimits.maxBytes)} MiB, ideally 1200×630, such as an SVG you write. Everyone who can open the diorama sees it, so keep out page data that only some of them may read.
+- People can install a diorama as an app from its own host, with its title as the name. To customize the app, add "app" to a diorama.json beside index.html, with any of these keys: \`{"version": 1, "app": {"short_name": "Chores", "display": "standalone", "theme_color": "#1a2b3c", "icon": "icon.svg"}}\`. display is standalone (the default) or minimal-ui. icon is a square ${appIconLimits.formats} file of the diorama, at most ${appIconLimits.maxBytes / 1024} KiB and ideally at least 512×512 (give an SVG width and height attributes). Fill it to the edges, and keep what matters in the middle 80%, because devices crop it. A web app manifest that the page links itself is ignored.
 - The names _diorama, _headers and _redirects are reserved in the main folder: a publish with one fails.
 - A folder's index.html opens at /folder/. /folder redirects there. A 404.html next to the main index.html shows for addresses with no file. It can show at any depth, so use absolute paths for its files, such as /style.css.
 
@@ -167,7 +169,7 @@ const skillDescription =
 const pageEssentials = (
   sources: PageSources,
 ) => `How to write pages, in short. Call page_guide (or read the ${skillName} skill) before using the runtime or page data: it has the full guide, the runtime's types, data rules and patterns.
-- Start every page with <!doctype html>. Give it a <title> and a one-sentence <meta name="description">: listings show them.
+- Start every page with <!doctype html>. Give it a <title> and a one-sentence <meta name="description">: listings show them, on a card if the page names no thumbnail in <meta property="og:image">.
 - Pages are shown in light and dark: declare \`color-scheme: light dark\` on :root and use \`light-dark()\` or system colours, never fixed light-only colours. The theme's variables, such as \`var(--color-text-primary)\`, are always defined and match the app and the chat.
 - Scripts load ${andFrom("inline or from the diorama's own files", sources.script)}; images ${andFrom("only from its own files, data: or blob: URIs", sources.media)}; and fetch reaches ${andFrom("only its own files and page data", sources.connect)}. page_guide lists the rest.
 - Every page has the runtime's global \`diorama\`, without a script tag of its own. \`await diorama.use("data")\` returns a live store of JSON documents shared by everyone who can open the diorama, or null. Every write gives the version it replaces as ifVersion. Without rules in a diorama.json, only the owner may read or write. Seed data with write_data after publishing, not from the page.`;

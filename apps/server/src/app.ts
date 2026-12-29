@@ -17,7 +17,7 @@ import {
   oauthMetadataResponse,
   requireBearerAuth,
 } from "@modelcontextprotocol/server";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { rateLimiter } from "hono-rate-limiter";
 import { contextStorage } from "hono/context-storage";
 import type { BlankEnv, BlankInput } from "hono/types";
@@ -47,6 +47,7 @@ import { createPendingConsents } from "./oauth/pending-consents.ts";
 import type { JsonFetcher } from "./oauth/safe-fetch.ts";
 import { createConnectedAppsData, createSignedInBrowsersData } from "./routes/account-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
+import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
@@ -54,7 +55,6 @@ import { createIndexData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createOpenRoutes } from "./routes/open.ts";
 import { createShellData } from "./routes/shell.ts";
-import { createSignInPage } from "./routes/sign-in-page.ts";
 import { createThumbnailRoutes } from "./routes/thumbnails.ts";
 import { createUnsubscribeRoutes } from "./routes/unsubscribe.ts";
 import { apiPrefix } from "./shared/api.ts";
@@ -89,6 +89,7 @@ export const createApp = ({
   contentAccess,
   pageRenderer,
   oauthRateLimit,
+  compressResponses,
 }: Services & {
   config: Config;
   mode: Mode;
@@ -102,6 +103,8 @@ export const createApp = ({
   fetchClientMetadata: JsonFetcher;
   healthChecks: HealthChecks;
   oauthRateLimit?: RateLimitBinding;
+  /** Not on Workers, where Cloudflare does it. */
+  compressResponses?: MiddlewareHandler;
 }) => {
   const metadataOptions = {
     oauthMetadata: authorizationServerMetadata(config),
@@ -198,6 +201,7 @@ export const createApp = ({
   app.use(contextStorage());
   // Before the same-origin check: drafts' files authenticate without cookies and refuse browsers outright.
   app.route("/", createDraftRoutes(draftAccess));
+  if (compressResponses) app.use(compressResponses);
   // Endpoints for MCP clients and mail apps, which call cross-origin and authenticate without cookies.
   app.use(
     requireSameOrigin({
@@ -236,9 +240,9 @@ export const createApp = ({
     app.get(assetsRoute, pageRenderer.assets, async (c) => c.notFound());
   }
 
+  app.route("/", createAppIconRoutes(config.appName));
   app.route("/", authorizationServer.routes);
   app.route("/", browserSessions.routes);
-  app.route("/", createSignInPage());
   app.route(
     "/",
     upstreamLogin.callbackRoutes({

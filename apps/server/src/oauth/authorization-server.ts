@@ -31,9 +31,11 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { z } from "zod";
 
+import { favicon, versionedImagePath } from "../assets/app-images.ts";
 import { accessLifetime } from "../auth/access-lifetime.ts";
 import type { SignInContinuation } from "../auth/pending-login.ts";
 import { type ProviderChecks, retryFailedAfter } from "../auth/provider-checks.ts";
+import { isFromAnotherSite } from "../auth/same-origin.ts";
 import type { BrowserSessions } from "../auth/session.ts";
 import type { UpstreamLogin, UpstreamSignInResult } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
@@ -47,11 +49,6 @@ import type { PendingConsents } from "./pending-consents.ts";
 import { isLoopbackHttp, redirectUriMatches } from "./redirect-uris.ts";
 import { createClientIdCodec, registrationSchema } from "./registered-clients.ts";
 import type { UpstreamLoginOptions } from "./upstream.ts";
-
-const formActionSource = (redirectUri: string) => {
-  const url = new URL(redirectUri);
-  return url.protocol === "http:" || url.protocol === "https:" ? url.origin : url.protocol;
-};
 
 const browserAfter = async (
   start: { type: "started" } | { type: "already-live"; principal: OrgMember },
@@ -258,17 +255,42 @@ export const createAuthorizationServer = ({
     resource !== undefined &&
     !checkResourceAllowed({ requestedResource: resource, configuredResource: config.mcpUrl });
 
-  const redirectToClient = (
-    c: Context,
-    redirectUri: string,
-    params: Record<string, string | undefined>,
-  ) => {
+  const clientUrl = (redirectUri: string, params: Record<string, string | undefined>) => {
     const url = new URL(redirectUri);
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) url.searchParams.set(key, value);
     }
     url.searchParams.set("iss", config.issuer);
-    return c.redirect(url.href, 303);
+    return url.href;
+  };
+
+  const redirectToClient = (
+    c: Context,
+    redirectUri: string,
+    params: Record<string, string | undefined>,
+  ) => c.redirect(clientUrl(redirectUri, params), 303);
+
+  const onlyFaviconPolicy = [
+    "default-src 'none'",
+    `img-src ${new URL(favicon.path, config.publicUrl).href}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+
+  /**
+   * Browsers check every redirect after a form against its page's `form-action`, and a client's
+   * callback can redirect to any origin.
+   */
+  const leaveFormForClient = async (
+    c: Context,
+    { redirectUri, state }: AuthorizationRequest,
+    params: { code: string } | { error: OAuthErrorCode },
+  ) => {
+    c.header("cache-control", "no-store");
+    c.header("refresh", `0; url=${clientUrl(redirectUri, { ...params, state })}`);
+    c.header("content-security-policy", onlyFaviconPolicy);
+    return c.html(`<!doctype html><link rel="icon" href="${await versionedImagePath(favicon)}">`);
   };
 
   const redirectWithError = (
@@ -287,11 +309,7 @@ export const createAuthorizationServer = ({
     const beginning = await upstreamLogin.begin(
       c,
       { kind: "mcp", request },
-      {
-        providerId,
-        account,
-        choiceUrl: (provider) => signInChoiceUrl(request, { provider, account }),
-      },
+      { providerId, account },
     );
     switch (beginning.type) {
       case "redirect":
@@ -302,8 +320,10 @@ export const createAuthorizationServer = ({
         return redirectWithError(c, request, OAuthErrorCode.TemporarilyUnavailable);
       case "choice-needed":
         return pages.renderSignIn(c, {
-          choices: beginning.choices,
-          connecting: await clientNames(request.clientId),
+          choices: upstreamLogin.choices(c, (provider) =>
+            signInChoiceUrl(request, { provider, account }),
+          ),
+          reason: { type: "connecting", client: await clientNames(request.clientId) },
         });
       default:
         return beginning satisfies never;
@@ -332,20 +352,15 @@ export const createAuthorizationServer = ({
         return opening;
       case "opened": {
         const redirectUrl = new URL(request.redirectUri);
-        const response = await pages.renderConsent(
-          c,
-          {
-            consentId: opening.consentId,
-            client: await clientNames(request.clientId),
-            returnsTo: { origin: redirectUrl.origin, isThisComputer: isLoopbackHttp(redirectUrl) },
-            principal: member.principal,
-            provider: await upstreamLogin.providerNameOf(member.principal),
-            account,
-            browser,
-          },
-          // Both answers redirect to the client, which browsers check against form-action.
-          { formActions: [formActionSource(request.redirectUri)] },
-        );
+        const response = await pages.renderConsent(c, {
+          consentId: opening.consentId,
+          client: await clientNames(request.clientId),
+          returnsTo: { origin: redirectUrl.origin, isThisComputer: isLoopbackHttp(redirectUrl) },
+          principal: member.principal,
+          provider: await upstreamLogin.providerNameOf(member.principal),
+          account,
+          browser,
+        });
         return { type: "asked", response };
       }
       default:
@@ -450,7 +465,9 @@ export const createAuthorizationServer = ({
     decision: z.infer<typeof consentFormSchema>["decision"],
   ) => {
     const { request } = authorization;
-    if (decision === "deny") return redirectWithError(c, request, OAuthErrorCode.AccessDenied);
+    if (decision === "deny") {
+      return leaveFormForClient(c, request, { error: OAuthErrorCode.AccessDenied });
+    }
 
     const code = generateSecret();
     const codeSaving = await store.saveAuthorizationCode(hashSecret(code), authorization, codeTtl);
@@ -458,7 +475,7 @@ export const createAuthorizationServer = ({
       case "access-ended-since-sign-in":
         return signInExpired(c);
       case "saved":
-        return redirectToClient(c, request.redirectUri, { code, state: request.state });
+        return leaveFormForClient(c, request, { code });
       default:
         return codeSaving satisfies never;
     }
@@ -579,8 +596,9 @@ export const createAuthorizationServer = ({
         resource: config.mcpUrl.href,
       };
 
-      const { provider, account } = params.data;
-      if (upstreamLogin.isChoice(provider) || account === "ask-which") {
+      const { account } = params.data;
+      const provider = isFromAnotherSite(c) ? undefined : params.data.provider;
+      if (upstreamLogin.isProvider(provider) || account === "ask-which") {
         return signInAtProvider(c, request, account, provider);
       }
 
@@ -613,7 +631,6 @@ export const createAuthorizationServer = ({
     },
   );
 
-  // For a link, as browsers check a form's form-action against every redirect that the provider makes.
   app.get(
     otherAccountPath,
     keepOpener,

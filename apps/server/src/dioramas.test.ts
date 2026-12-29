@@ -135,6 +135,7 @@ describe("diorama tools", () => {
     expect(second.diorama.description).toBeUndefined();
     expect(second.warnings).toStrictEqual([
       'index.html has no <title>, so the diorama is listed as "Untitled".',
+      expect.stringContaining('no <meta name="description">'),
     ]);
     const stale = await callTool(alice, "edit_diorama", republish);
     expect(stale.isError).toBe(true);

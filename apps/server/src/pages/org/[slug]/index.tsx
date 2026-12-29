@@ -16,11 +16,13 @@ import { listPath, scopesIn } from "../../../shared/list-search.ts";
 import { statusStyle } from "../../../shared/status.ts";
 import { ThumbnailImage } from "../../../shared/thumbnail-image.tsx";
 import { thumbnailPath } from "../../../shared/thumbnails.ts";
+import { TitleCard } from "../../../shared/title-card.tsx";
 
 const IndexThumbnail = ({ diorama, className }: ThumbnailProps) => (
   <ThumbnailImage
     src={thumbnailPath(diorama.id, diorama.current_version.id)}
     className={className}
+    fallback={<TitleCard diorama={diorama} className={className} />}
   />
 );
 
@@ -34,7 +36,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   if (listed.outcome === "invalid") {
     respondWith(400);
     return (
-      <AppPage title="Library" heading="Library" principal={principal}>
+      <AppPage title="Library" heading="Library" principal={principal} isHome>
         <p className={statusStyle}>Invalid search or page.</p>
       </AppPage>
     );
@@ -44,7 +46,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const layout = listLayoutSchema.parse(getCookie(getContext(), listLayoutCookie));
 
   return (
-    <AppPage title="Library" heading="Library" principal={principal}>
+    <AppPage title="Library" heading="Library" principal={principal} isHome>
       <IndexList
         orgSlug={orgSlug}
         orgName={orgName}
@@ -94,6 +96,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
               versionId={diorama.current_version.id}
               title={diorama.title}
               description={diorama.description}
+              hasThumbnail={diorama.has_thumbnail}
               pinned={diorama.pinned ?? false}
               archived={diorama.archived ?? false}
               place="index"

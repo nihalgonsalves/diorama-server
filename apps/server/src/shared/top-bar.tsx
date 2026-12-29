@@ -8,7 +8,8 @@ const styles = {
     flexShrink: "0",
     borderBottomWidth: "regular",
     borderBottomStyle: "solid",
-    borderBottomColor: "border-secondary",
+    borderBottomColor: "border-bar",
+    background: "background-bar",
   }),
   row: css({
     display: "grid",

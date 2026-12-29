@@ -2,7 +2,7 @@
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ESNext", "DOM"],
-    "types": [],
+    "types": ["vite/client"],
     "jsx": "react-jsx",
     "rootDir": "../../../..",
     "outDir": "../../node_modules/.cache/tsc-shared"

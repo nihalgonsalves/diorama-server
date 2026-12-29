@@ -1,4 +1,8 @@
-import iconDataUrl from "./app-icon.png?inline";
+import appDataUrl from "./app-icon.png?inline";
+import libraryDataUrl from "./library-icon.png?inline";
 
-/** For MCP clients: Claude takes only inline PNG or JPEG icons of up to 10 KB. */
-export const appIcon = { src: iconDataUrl, mimeType: "image/png", sizes: ["128x128"] };
+/** Claude takes only inline PNG or JPEG icons of up to 10 KB. */
+const pngIcon = (src: string) => ({ src, mimeType: "image/png", sizes: ["128x128"] });
+
+export const appIcon = pngIcon(appDataUrl);
+export const libraryIcon = pngIcon(libraryDataUrl);

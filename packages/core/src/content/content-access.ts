@@ -5,9 +5,12 @@ import { orgUserOf, type Principal } from "../auth/principal.ts";
 import { generateSecret, hashSecret } from "../crypto/secrets.ts";
 import { generateToken, isToken } from "../crypto/tokens.ts";
 import type { DataAccess } from "../data/data-rules.ts";
+import { isAppIcon } from "../dioramas/app-icon.ts";
+import { manifestPath, maxManifestBytes, parseManifest } from "../dioramas/diorama-manifest.ts";
 import { entryFile } from "../dioramas/diorama-paths.ts";
 import type { DioramaStore, VersionFile } from "../dioramas/diorama-store.ts";
 import { displayTitle } from "../dioramas/page-metadata.ts";
+import { createStoredFiles } from "../dioramas/service/stored-files.ts";
 
 import type { PageHost } from "./content-hosts.ts";
 import type {
@@ -21,7 +24,13 @@ import type {
   VersionGrant,
   VersionRef,
 } from "./content-store.ts";
-import { type ByteRange, type DioramaLocation, type FileStore, locationOf } from "./file-store.ts";
+import {
+  type ByteRange,
+  type DioramaLocation,
+  type FileStore,
+  locationOf,
+  streamStored,
+} from "./file-store.ts";
 import { storedVersionArchive } from "./version-archive.ts";
 
 export const contentLifetimes = {
@@ -248,6 +257,23 @@ export const createContentReader = ({
     return { currentVersionId, served: file && served(access, file) };
   };
 
+  const { readText } = createStoredFiles(files);
+
+  const readAppSettings = async (diorama: AuthorizedDiorama, file: VersionFile | undefined) => {
+    if (!file || file.size > maxManifestBytes) return undefined;
+    const text = await readText(locationOf(diorama), file);
+    const parsed = text === undefined ? undefined : parseManifest(text);
+    return parsed?.outcome === "parsed" ? parsed.manifest.app : undefined;
+  };
+
+  const readAppIcon = async (grant: VersionGrant, path: string) => {
+    const access = allowedToRead(await content.resolveFile(grant, path));
+    const file = access?.diorama.file;
+    if (!file || !isAppIcon(file)) return undefined;
+    const body = await streamStored(files, locationOf(access.diorama), file.sha256);
+    return { bytes: await new Response(body).bytes(), contentType: file.contentType };
+  };
+
   const resolveDraft = async (grant: DraftGrant, path: string) => {
     const draft = allowedToPreview(await content.resolveDraftPath(grant, path));
     return (
@@ -299,6 +325,21 @@ export const createContentReader = ({
     resolve: async (grant: ContentGrant, host: PageHost, path: string) => {
       if (!grantIsFor(grant, host)) return undefined;
       return grant.kind === "draft" ? resolveDraft(grant, path) : resolveVersion(grant, path);
+    },
+
+    installableApp: async (grant: ContentGrant, host: PageHost) => {
+      if (grant.kind === "draft" || host.kind !== "diorama" || !grantIsFor(grant, host)) {
+        return undefined;
+      }
+      const access = allowedToRead(await content.resolveFile(grant, manifestPath));
+      if (!access) return undefined;
+      const { diorama } = access;
+      const settings = await readAppSettings(diorama, diorama.file);
+      return {
+        name: displayTitle(diorama),
+        settings,
+        icon: settings?.icon === undefined ? undefined : await readAppIcon(grant, settings.icon),
+      };
     },
 
     currentVersionId: async (grant: ContentGrant, host: PageHost) => {

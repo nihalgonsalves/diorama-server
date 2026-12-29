@@ -13,7 +13,7 @@ import {
   restoreDioramaOutputSchema,
 } from "../../shared/diorama-tools.ts";
 import { listPath } from "../../shared/list-search.ts";
-import { appIcon } from "../app-icon.ts";
+import { libraryIcon } from "../app-icon.ts";
 import { appUrl } from "../app-url.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
 import { summariseWith } from "../summaries.ts";
@@ -76,7 +76,7 @@ export const registerLibraryTools = (
       description:
         "Open an interactive view for the user, where they can search, open and manage their dioramas. Call it when they ask to see them, not to look one up: for that, call list_dioramas. The view starts with those that are theirs or shared with them directly, or those matching query. Where this client doesn't show MCP Apps, no view opens: tell them what is listed, and give them list_url.",
       onlyWithMcpApps: true,
-      icons: [appIcon],
+      icons: [libraryIcon],
       inputSchema: listDioramasInputSchema.omit({ cursor: true }),
       outputSchema: linkedDioramaListSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
