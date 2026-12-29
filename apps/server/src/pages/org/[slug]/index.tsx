@@ -1,4 +1,4 @@
-import { orgSlugIn, viewerPath } from "@diorama-server/core/orgs/org-paths";
+import { orgPath, orgSlugIn, viewerPath } from "@diorama-server/core/orgs/org-paths";
 import { getContext } from "hono/context-storage";
 import { getCookie } from "hono/cookie";
 import type { PageProps } from "waku/router";
@@ -8,7 +8,8 @@ import { AppDioramaMenu } from "../../../browser/diorama-menu/app-diorama-menu.t
 import { FirstDiorama } from "../../../browser/index/first-diorama.tsx";
 import { IndexList } from "../../../browser/index/index-list.tsx";
 import { withVisibleCharacters } from "../../../browser/visible-characters.ts";
-import { AppPage } from "../../../components/app-page.tsx";
+import { HomeNav } from "../../../components/home-nav.tsx";
+import { OrgPage } from "../../../components/org-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
 import { connectedAppNames } from "../../../shared/connected-apps.ts";
 import { DioramaGrid, nextPageHref, type ThumbnailProps } from "../../../shared/diorama-grid.tsx";
@@ -35,12 +36,13 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const [listed, org] = await Promise.all([data.index(principal, query), data.orgOf(principal)]);
   const orgName = withVisibleCharacters(org.name);
   const scopes = scopesIn(org);
+  const breadcrumb = <HomeNav appName={appName} href={orgPath(orgSlug)} isHome />;
   if (listed.outcome === "invalid") {
     respondWith(400);
     return (
-      <AppPage title="Library" heading="Library" principal={principal} isHome>
+      <OrgPage title="Library" breadcrumb={breadcrumb}>
         <p className={statusStyle}>Invalid search or page.</p>
-      </AppPage>
+      </OrgPage>
     );
   }
   const { query: searched, scope, archived } = listed;
@@ -57,7 +59,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const layout = listLayoutSchema.parse(getCookie(getContext(), listLayoutCookie));
 
   return (
-    <AppPage title="Library" heading="Library" principal={principal} isHome>
+    <OrgPage title="Library" breadcrumb={breadcrumb}>
       <IndexList
         orgSlug={orgSlug}
         orgName={orgName}
@@ -130,7 +132,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
           Thumbnail={IndexThumbnail}
         />
       </IndexList>
-    </AppPage>
+    </OrgPage>
   );
 }
 

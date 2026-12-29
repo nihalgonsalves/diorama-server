@@ -78,6 +78,28 @@ test("the breadcrumb names the page shown, and the diorama's name leads back to 
   await expect(current).toHaveText("Other page");
 });
 
+test("the library and a diorama keep the same header element, which Safari's toolbar tint needs", async ({
+  page,
+  mcp,
+}) => {
+  const title = `Kept header ${crypto.randomUUID()}`;
+  const diorama = await publish(await mcp(alice), "<h1>Hello</h1>", title);
+  await openSignedIn(page, diorama.url, alice);
+  const library = page.getByRole("heading", { name: "Library", exact: true });
+  await page.getByRole("link", { name: appName }).click();
+  await expect(library).toBeVisible();
+  const header = await page.getByRole("banner").elementHandle();
+  const isKept = async () => header.evaluate((element) => element.isConnected);
+
+  await page.getByRole("link", { name: title }).click();
+  await expect(page.frameLocator("#page").getByRole("heading", { name: "Hello" })).toBeVisible();
+  expect(await isKept()).toBe(true);
+
+  await page.getByRole("link", { name: appName }).click();
+  await expect(library).toBeVisible();
+  expect(await isKept()).toBe(true);
+});
+
 test("on a narrow screen, markers are shown and hidden from the list", async ({ page, mcp }) => {
   await page.setViewportSize({ width: 400, height: 700 });
   const diorama = await publish(await mcp(alice), "<h1>Home</h1>");

@@ -7,7 +7,7 @@ import { button } from "#styled-system/recipes";
 
 import { DeletedList } from "../../../browser/deleted/deleted-list.tsx";
 import { HomeCrumbs } from "../../../browser/shell/home-crumbs.tsx";
-import { AppPage } from "../../../components/app-page.tsx";
+import { OrgPage } from "../../../components/org-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
 import { nextPageHref } from "../../../shared/diorama-grid.tsx";
 import { emptyListStyle } from "../../../shared/empty-list.tsx";
@@ -23,11 +23,9 @@ export default async function DeletedPage({ query }: PageProps<"/org/[slug]/dele
   const listed = await data.deleted(principal, query);
   if (listed.outcome === "invalid") respondWith(400);
   return (
-    <AppPage
+    <OrgPage
       title="Deleted"
-      heading="Deleted"
       breadcrumb={<HomeCrumbs appName={appName} orgSlug={principal.orgSlug} title="Deleted" />}
-      principal={principal}
     >
       {listed.outcome === "invalid" ? (
         <p className={statusStyle}>Invalid page.</p>
@@ -52,7 +50,7 @@ export default async function DeletedPage({ query }: PageProps<"/org/[slug]/dele
           )}
         </>
       )}
-    </AppPage>
+    </OrgPage>
   );
 }
 
