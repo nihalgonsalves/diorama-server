@@ -161,6 +161,35 @@ describe("webhook deliveries", () => {
     expect(deliveredIds(test.sent)).toStrictEqual(ids);
   });
 
+  it("one job delivers a comment to some subscriptions, and schedules the others", async () => {
+    const test = setUp(() => accepted);
+    const { comment, dioramaId, events } = await subscribe(test);
+    for (let count = 1; count < 7; count += 1) {
+      await events.subscribe(dioramaId, {
+        url: `${url}/${count}`,
+        secret,
+        cursor: "now",
+        maxAge: undefined,
+        ttl: undefined,
+      });
+    }
+
+    await test.runAll();
+
+    const id = await comment("for everyone");
+    const [first] = test.jobs.take();
+    if (!first) throw new Error("The comment scheduled no job");
+
+    await test.webhookDeliveries.handle(first.job);
+
+    expect(test.sent).toHaveLength(5);
+
+    await test.runAll();
+
+    expect(deliveredIds(test.sent)).toStrictEqual(Array.from({ length: 7 }, () => id));
+    expect(new Set(test.sent.map(({ subscriptionId }) => subscriptionId)).size).toBe(7);
+  });
+
   it("the sweep delivers what the scheduler lost", async () => {
     const test = setUp(() => accepted);
     const { comment } = await subscribe(test);
@@ -318,6 +347,32 @@ describe("webhook deliveries", () => {
     await test.runAll();
 
     expect(deliveredIds(test.sent)).toStrictEqual(expected);
+  });
+
+  it("a guest gets the comments until the owner removes them", async () => {
+    const test = setUp(() => accepted);
+    const diorama = await publishTestPage(storage(), alice);
+    const guest = await signInTestMember(storage(), await createTestOrg(storage(), "personal"), {
+      subject: "guest",
+    });
+    await storage().rows.insert("guestAccess", {
+      dioramaId: diorama.id,
+      userId: guest.id,
+      role: "viewer",
+    });
+    const { comment } = await subscribe(test, guest, alice, diorama.id);
+    await comment("the guest may read this");
+
+    await test.runAll();
+
+    await test.sharingFor(alice).removeGuest(diorama.id, guest.id);
+
+    await comment("the guest may not");
+
+    await test.runAll();
+
+    expect(test.sent).toHaveLength(2);
+    expect(test.sent[1]).toMatchObject({ body: "terminated" });
   });
 
   it("losing the diorama ends the subscription, and sends no comment", async () => {

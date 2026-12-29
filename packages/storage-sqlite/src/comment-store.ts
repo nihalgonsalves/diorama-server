@@ -13,14 +13,14 @@ import { alias } from "drizzle-orm/sqlite-core";
 
 import { recheckAccess } from "./access.ts";
 import { recordChange } from "./changes.ts";
-import { versionOf } from "./columns.ts";
+import { emailWithin, versionOf } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { existsIn, isAmong, isTrue, now, oneRow } from "./expressions.ts";
 import { commentFeeds, comments, dioramaVersions, users } from "./schema.ts";
 
 const threads = alias(comments, "threads");
 
-const selectComments = (db: Database) =>
+const selectComments = (db: Database, viewerOrgId: string) =>
   db
     .select({
       id: comments.id,
@@ -30,7 +30,7 @@ const selectComments = (db: Database) =>
       threadId: comments.threadId,
       authorId: users.id,
       authorName: users.name,
-      authorEmail: users.email,
+      authorEmail: emailWithin(viewerOrgId),
       agent: comments.agent,
       viaApp: comments.viaApp,
       body: comments.body,
@@ -122,7 +122,7 @@ const refsOf = async (db: Database, ids: readonly string[]): Promise<CommentRef[
 export const createSqliteCommentStore = (db: Database): CommentStore => ({
   getRefs: async (ids) => refsOf(db, ids),
 
-  listForDiorama: async ({ dioramaId }, { versionId, unresolvedOnly }) => {
+  listForDiorama: async ({ dioramaId, principal }, { versionId, unresolvedOnly }) => {
     const conditions: (SQL | undefined)[] = [
       eq(comments.dioramaId, dioramaId),
       versionId === undefined ? undefined : eq(comments.versionId, versionId),
@@ -130,7 +130,7 @@ export const createSqliteCommentStore = (db: Database): CommentStore => ({
         ? sql`coalesce(${threads.resolvedAt}, ${comments.resolvedAt}) is null`
         : undefined,
     ];
-    const rows = await selectComments(db)
+    const rows = await selectComments(db, principal.orgId)
       .where(and(...conditions))
       .orderBy(asc(comments.seq));
     return rows.map(commentFromRow);

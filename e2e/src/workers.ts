@@ -44,7 +44,7 @@ const appSettings: Record<StackName, AppSettings> = {
     secrets: { OIDC_CLIENT_SECRET: "diorama-e2e-secret" },
   },
   hosted: {
-    settings: { ORG_MODE: "hosted" },
+    settings: { ORG_MODE: "hosted", EMAIL_FROM: "dioramas@example.com" },
     secrets: {
       HOSTED_PROVIDER_CONFIG: JSON.stringify([
         {
@@ -71,6 +71,7 @@ const configs = wranglerConfigs({
   pageSources: "{}",
   oauthRequestsPerMinute: 300,
   oauthRateLimitNamespace: "1001",
+  contentRateLimitNamespace: "1002",
   appSettings: {
     ...settings,
     OIDC_ALLOW_INSECURE_HTTP: "true",

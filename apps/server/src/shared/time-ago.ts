@@ -1,3 +1,4 @@
+import { locale } from "./locale.ts";
 const units = [
   ["year", 365 * 24 * 60 * 60],
   ["month", 30 * 24 * 60 * 60],
@@ -7,7 +8,7 @@ const units = [
   ["minute", 60],
 ] as const;
 
-const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 
 /** Times ahead of `now`, from a viewer's clock running behind, count as just now. */
 export const timeAgo = (iso: string, now: Temporal.Instant) => {

@@ -3,7 +3,7 @@ import { and, asc, eq, gt, gte, isNotNull, isNull, lte, min, ne, or } from "driz
 
 import type { Database } from "./database.ts";
 import { isTrue } from "./expressions.ts";
-import { commentFeeds, comments } from "./schema.ts";
+import { commentFeeds, comments, dioramas, orgs } from "./schema.ts";
 
 export const lastCommentSeq = async (db: Database, dioramaId: string) => {
   const [feed] = await db
@@ -34,6 +34,7 @@ export const createSqliteCommentEventStore = (db: Database): CommentEventStore =
           seq: comments.seq,
           commentId: comments.id,
           dioramaId: comments.dioramaId,
+          orgSlug: orgs.slug,
           threadId: comments.threadId,
           versionId: comments.versionId,
           authorId: comments.authorId,
@@ -41,6 +42,8 @@ export const createSqliteCommentEventStore = (db: Database): CommentEventStore =
           createdAt: comments.createdAt,
         })
         .from(comments)
+        .innerJoin(dioramas, eq(dioramas.id, comments.dioramaId))
+        .innerJoin(orgs, eq(orgs.id, dioramas.orgId))
         .where(
           and(
             eq(comments.dioramaId, access.dioramaId),

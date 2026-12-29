@@ -2,11 +2,11 @@ import {
   type AuthorizedDiorama,
   authorize,
   type DioramaAccess,
-  type DioramaMember,
+  type Standing,
 } from "@diorama-server/core/auth/authorization";
 import type { DioramaAction } from "@diorama-server/core/auth/diorama-actions";
 import type { OrgUser, Principal } from "@diorama-server/core/auth/principal";
-import { sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { dataRulesSchema } from "@diorama-server/core/data/data-rules";
 import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
 import { jsonCodec } from "@diorama-server/core/json-codec";
@@ -14,17 +14,31 @@ import { and, eq, or, type SQL, sql } from "drizzle-orm";
 import { QueryBuilder, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
-import { sameMembership } from "./columns.ts";
+import { isGuestRow, sameMembership } from "./columns.ts";
 import type { Database } from "./database.ts";
 import { existsIn, isTrue } from "./expressions.ts";
-import { dioramaAccess, dioramas, dioramaVersions, liveDioramas, memberships } from "./schema.ts";
+import {
+  dioramaAccess,
+  dioramas,
+  dioramaVersions,
+  guestAccess,
+  liveDioramas,
+  memberships,
+} from "./schema.ts";
 
-const membersSchema = z.array(
-  z.object({ userId: z.string(), sharedRoles: z.array(sharedRoleSchema) }),
-);
+const standingSchema = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("member"),
+      userId: z.string(),
+      sharedRoles: z.array(sharedRoleSchema),
+    }),
+    z.object({ kind: z.literal("guest"), userId: z.string(), role: guestRoleSchema }),
+  ])
+  .nullable() satisfies z.ZodType<Standing | null>;
 const visibilitySchema = z.enum(["everyone", "people", "private"]);
 
-const membersJson = jsonCodec(membersSchema);
+const standingJson = jsonCodec(standingSchema);
 
 export const isEveryoneEntry = eq(dioramaAccess.subject, "everyone");
 export const isEntryOf = (userId: SQLiteColumn | string) =>
@@ -34,17 +48,22 @@ const isShared = (dioramaId: SQLiteColumn, entry: SQL | undefined) =>
   existsIn(dioramaAccess, and(eq(dioramaAccess.dioramaId, dioramaId), entry));
 
 export const visibilityOf = (dioramaId: SQLiteColumn) =>
-  sql`case when ${isShared(dioramaId, isEveryoneEntry)} then 'everyone' when ${isShared(dioramaId, eq(dioramaAccess.subject, "person"))} then 'people' else 'private' end`.mapWith(
+  sql`case when ${isShared(dioramaId, isEveryoneEntry)} then 'everyone' when ${or(isShared(dioramaId, eq(dioramaAccess.subject, "person")), existsIn(guestAccess, eq(guestAccess.dioramaId, dioramaId)))} then 'people' else 'private' end`.mapWith(
     (value: unknown): Visibility => visibilitySchema.parse(value),
   );
 
 export const hasOwnEntry = (dioramaId: SQLiteColumn, userId: string) =>
-  isTrue(isShared(dioramaId, isEntryOf(userId)));
+  isTrue(
+    or(
+      isShared(dioramaId, isEntryOf(userId)),
+      existsIn(guestAccess, isGuestRow(dioramaId, userId)),
+    ),
+  );
 
 export const areEntriesFor = (dioramaId: SQLiteColumn, userId: SQLiteColumn | string) =>
   and(eq(dioramaAccess.dioramaId, dioramaId), or(isEveryoneEntry, isEntryOf(userId)));
 
-const membersOf = (
+const standingJsonOf = (
   diorama: { id: SQLiteColumn; orgId: SQLiteColumn },
   userId: SQLiteColumn | string,
 ) => {
@@ -55,21 +74,28 @@ const membersOf = (
     })
     .from(dioramaAccess)
     .where(areEntriesFor(diorama.id, userId));
-  const members = query
+  const member = query
     .select({
-      all: sql`json_group_array(json_object('userId', ${memberships.userId}, 'sharedRoles', json((${sharedRoles}))))`,
+      standing: sql`json_object('kind', 'member', 'userId', ${memberships.userId}, 'sharedRoles', json((${sharedRoles})))`,
     })
     .from(memberships)
     .where(sameMembership(memberships, { userId, orgId: diorama.orgId }));
-  return sql`${members}`;
+  const guest = query
+    .select({
+      standing: sql`json_object('kind', 'guest', 'userId', ${guestAccess.userId}, 'role', ${guestAccess.role})`,
+    })
+    .from(guestAccess)
+    .where(isGuestRow(diorama.id, userId));
+  // JSON's null, as Drizzle doesn't map SQL's.
+  return sql`coalesce((${member}), (${guest}), 'null')`;
 };
 
-export const memberOf = (
+export const standingOf = (
   diorama: { id: SQLiteColumn; orgId: SQLiteColumn },
   userId: SQLiteColumn | string,
 ) =>
-  membersOf(diorama, userId).mapWith(
-    (value: unknown): DioramaMember | undefined => membersJson.parse(value)[0],
+  standingJsonOf(diorama, userId).mapWith(
+    (value: unknown): Standing | undefined => standingJson.parse(value) ?? undefined,
   );
 
 export const authorizedColumns = <
@@ -77,11 +103,11 @@ export const authorizedColumns = <
 >(
   { id, orgId, ownerId }: Table,
   userId: SQLiteColumn | string,
-): Pick<Table, "id" | "orgId" | "ownerId"> & { member: ReturnType<typeof memberOf> } => ({
+): Pick<Table, "id" | "orgId" | "ownerId"> & { standing: ReturnType<typeof standingOf> } => ({
   id,
   orgId,
   ownerId,
-  member: memberOf({ id, orgId }, userId),
+  standing: standingOf({ id, orgId }, userId),
 });
 
 export const isMember = (user: OrgUser) => existsIn(memberships, sameMembership(memberships, user));
@@ -105,12 +131,12 @@ const factsJson = jsonCodec(
     orgId: z.string(),
     ownerId: z.string(),
     deletedAt: z.number().nullable(),
-    members: membersSchema,
+    standing: standingSchema,
   }),
 );
 
 const factsColumn = (table: typeof dioramas | typeof liveDioramas, userId: string) =>
-  sql`json_object('id', ${table.id}, 'orgId', ${table.orgId}, 'ownerId', ${table.ownerId}, 'deletedAt', ${table.deletedAt}, 'members', json((${membersOf(table, userId)})))`;
+  sql`json_object('id', ${table.id}, 'orgId', ${table.orgId}, 'ownerId', ${table.ownerId}, 'deletedAt', ${table.deletedAt}, 'standing', json(${standingJsonOf(table, userId)}))`;
 
 export const readAccessFacts = async (
   db: Database,
@@ -123,10 +149,10 @@ export const readAccessFacts = async (
     .where(eq(table.id, dioramaId));
   const [row] = await query;
   if (!row) return undefined;
-  const { deletedAt, members, ...diorama } = factsJson.parse(row.facts);
+  const { deletedAt, standing, ...diorama } = factsJson.parse(row.facts);
   const facts: AuthorizedDiorama = {
     ...diorama,
-    member: members[0],
+    standing: standing ?? undefined,
     deletedAt: deletedAt === null ? undefined : Temporal.Instant.fromEpochMilliseconds(deletedAt),
   };
   return { diorama: facts, isUnchanged: sql`(${query}) = ${row.facts}` };

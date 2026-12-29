@@ -28,6 +28,7 @@ import type {
   VersionEntry,
   VersionHistory,
 } from "../shared/diorama-tools.ts";
+import { countOf, listFormat } from "../shared/locale.ts";
 import type { memberSummarySchema } from "../shared/member.ts";
 import { shareHash } from "../shared/share-hash.ts";
 import { type Authorship, unknownAuthor } from "../shared/untrusted.ts";
@@ -35,7 +36,6 @@ import { type Authorship, unknownAuthor } from "../shared/untrusted.ts";
 import { appUrl } from "./app-url.ts";
 
 const maxNamed = 3;
-const listFormat = new Intl.ListFormat("en");
 
 const labelOf = (name: string | undefined) => displayName(name ?? null) ?? unknownAuthor.author;
 
@@ -60,7 +60,7 @@ export const authorshipFor = (
   return {
     author: listFormat.format([
       ...others.slice(0, maxNamed).map(quotedLabelOf),
-      ...(unnamed > 0 ? [unnamed === 1 ? "1 other person" : `${unnamed} other people`] : []),
+      ...(unnamed > 0 ? [countOf(unnamed, { one: "other person", other: "other people" })] : []),
       ...(viewerAsContributor ? ["you"] : []),
     ]),
     mine: false,
@@ -105,10 +105,10 @@ const versionSummary = (viewer: Principal, version: DioramaVersion) => ({
 });
 
 export const summariseWith =
-  (config: Config, viewer: OrgMember) =>
+  (config: Config, viewer: Principal) =>
   (diorama: DioramaForMember): DioramaSummary => {
     const id = typeId("dio", diorama.id);
-    const url = appUrl(config, viewerPath(viewer.orgSlug, id));
+    const url = appUrl(config, viewerPath(diorama.orgSlug, id));
     const role = readerRole(viewer, diorama);
     return {
       id,

@@ -1,3 +1,4 @@
+import { dataQuotas } from "@diorama-server/core/data/data-quotas";
 import type { DataAccess, DataRules } from "@diorama-server/core/data/data-rules";
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import {
@@ -422,6 +423,110 @@ it("limits writes per minute, giving each author a share", async () => {
   await expect(store.write(bob, fifty())).resolves.toMatchObject({
     outcome: "written",
   });
+});
+
+const set = (path: string, data: DocumentData = {}, ifVersion: number | null = null) =>
+  batch([{ op: "set", path, data, ifVersion }]);
+
+const privatePath = ({ principal }: DataAccess, id: string) =>
+  `data/users/${typeId("usr", principal.id)}/${id}`;
+
+it("limits what one person last wrote, but not the owner", async () => {
+  const { store, owner, bob } = await setup([{ path: "tasks", write: "commenter" }]);
+  const large = { text: "x".repeat(65_000) };
+  const fitting = Math.floor(dataQuotas.perPerson.maxBytes / 65_536);
+  const paths = ["tasks/shared", ...Array.from({ length: fitting - 1 }, (_, n) => `tasks/${n}`)];
+  const writes = paths.map((path) => ({ op: "set" as const, path, data: large, ifVersion: null }));
+  for (let start = 0; start < writes.length; start += dataLimits.maxWritesPerBatch) {
+    const part = batch(writes.slice(start, start + dataLimits.maxWritesPerBatch));
+    await expect(store.write(bob, part)).resolves.toMatchObject({ outcome: "written" });
+  }
+
+  const another = set(privatePath(bob, "another"), large);
+  await expect(store.write(bob, another)).resolves.toStrictEqual({ outcome: "quota-exceeded" });
+  await expect(store.write(owner, set("tasks/owners", large))).resolves.toMatchObject({
+    outcome: "written",
+  });
+  await expect(store.write(bob, set("tasks/0", { text: "" }, 1))).resolves.toMatchObject({
+    outcome: "written",
+  });
+  await expect(store.write(bob, another)).resolves.toMatchObject({ outcome: "written" });
+
+  const more = set(privatePath(bob, "more"), large);
+  await expect(store.write(bob, more)).resolves.toStrictEqual({ outcome: "quota-exceeded" });
+  await store.write(owner, set("tasks/shared", large, 1));
+  await expect(store.write(bob, more)).resolves.toMatchObject({ outcome: "written" });
+});
+
+it("clears one person's private area, and tells subscribers", async ({ onTestFinished }) => {
+  const { store, changes, dioramaId, owner, bob, add } = await setup([
+    { path: "tasks", write: "commenter" },
+  ]);
+  const manage = accessTo(owner.principal, "manage_page_data", owner.diorama);
+  await add(privatePath(owner, "mine"));
+  await store.write(bob, set(privatePath(bob, "one")));
+  await store.write(bob, set(privatePath(bob, "one/notes/two")));
+  await store.write(bob, set("tasks/bobs"));
+
+  const areas = await store.listPrivateAreas(manage);
+  expect(areas).toStrictEqual([
+    {
+      userId: bob.principal.id,
+      name: undefined,
+      email: undefined,
+      documents: 2,
+      bytes: expect.any(Number) as unknown,
+    },
+    expect.objectContaining({ userId: owner.principal.id, documents: 1 }),
+  ]);
+  const [before] = await storage().rows.find("pageData", { dioramaId });
+
+  const heard: { seq: number; paths: readonly string[] | null }[] = [];
+  const opened = Promise.withResolvers<undefined>();
+  const subscription = changes.subscribe(dioramaId, "data", {
+    onChange: (change) => heard.push(change),
+    onOpen: () => {
+      opened.resolve(undefined);
+    },
+  });
+  onTestFinished(async () => subscription[Symbol.asyncDispose]());
+  await opened.promise;
+
+  const clear = async () => store.clearPrivateArea(manage, bob.principal.id);
+  await expect(clear()).resolves.toStrictEqual({ outcome: "cleared" });
+  await expect(clear()).resolves.toStrictEqual({ outcome: "cleared" });
+  await vi.waitFor(() => {
+    expect(heard).toStrictEqual([{ seq: 5, paths: null }]);
+  });
+
+  await expect(store.get(bob, privatePath(bob, "one/notes/two"))).resolves.toStrictEqual({
+    outcome: "read",
+    seq: 5,
+    document: null,
+  });
+  await expect(store.listPrivateAreas(manage)).resolves.toMatchObject([
+    { userId: owner.principal.id, documents: 1 },
+  ]);
+  await expect(store.get(owner, "tasks/bobs")).resolves.toMatchObject({ document: { version: 4 } });
+  const [after] = await storage().rows.find("pageData", { dioramaId });
+  expect(after?.["documents"]).toBe(2);
+  expect(after?.["bytes"]).toBe(Number(before?.["bytes"]) - Number(areas[0]?.bytes));
+});
+
+it("counts exactly what is left when a private area is cleared during writes", async () => {
+  const { store, dioramaId, owner, bob } = await setup();
+  const manage = accessTo(owner.principal, "manage_page_data", owner.diorama);
+  const write = async (_: unknown, index: number) =>
+    store.write(bob, set(privatePath(bob, String(index))));
+  await Promise.all([
+    ...Array.from({ length: 10 }, write),
+    store.clearPrivateArea(manage, bob.principal.id),
+    store.clearPrivateArea(manage, bob.principal.id),
+  ]);
+
+  const [left] = await store.listPrivateAreas(manage);
+  const [counted] = await storage().rows.find("pageData", { dioramaId });
+  expect(counted).toMatchObject({ documents: left?.documents ?? 0, bytes: left?.bytes ?? 0 });
 });
 
 it("limits the data of a personal org's dioramas together, on the content server too", async () => {

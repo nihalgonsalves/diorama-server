@@ -1,4 +1,4 @@
-import type { FileStore, OrgFileStore } from "../content/file-store.ts";
+import type { DioramaLocation, FileStore } from "../content/file-store.ts";
 
 import type { DioramaStore } from "./diorama-store.ts";
 import { deletionLeaseDuration } from "./storage-reservations.ts";
@@ -7,27 +7,24 @@ import { deletionLeaseDuration } from "./storage-reservations.ts";
 const abandonedAfter = Temporal.Duration.from({ hours: 1 });
 const batchSize = 20;
 
-/** Leaves the diorama queued, so the cleanup deletes any file that a request stores later. */
-export const deletePurgedFiles = async (
-  { dioramas, files }: { dioramas: DioramaStore; files: OrgFileStore },
-  dioramaId: string,
-) => {
-  await files.deleteDiorama(dioramaId);
-  await dioramas.releaseStorage(dioramaId);
-};
-
 type Stores = { dioramas: DioramaStore; files: FileStore };
+
+/** Leaves the diorama queued, so the cleanup deletes any file that a request stores later. */
+export const deletePurgedFiles = async ({ dioramas, files }: Stores, location: DioramaLocation) => {
+  await files.deleteDiorama(location);
+  await dioramas.releaseStorage(location.dioramaId);
+};
 
 const errorsOf = (results: PromiseSettledResult<void>[]) =>
   results.flatMap((result): unknown[] => (result.status === "rejected" ? [result.reason] : []));
 
 const deleteQueuedDioramas = async (stores: Stores): Promise<unknown[]> => {
-  const { dioramas, files } = stores;
+  const { dioramas } = stores;
   const queued = await dioramas.takeFilesToDelete(abandonedAfter, batchSize);
   const deletions = await Promise.allSettled(
-    queued.map(async ({ orgId, dioramaId }) => {
-      await deletePurgedFiles({ dioramas, files: files.inOrg(orgId) }, dioramaId);
-      await dioramas.dequeueFileDeletion(dioramaId);
+    queued.map(async (location) => {
+      await deletePurgedFiles(stores, location);
+      await dioramas.dequeueFileDeletion(location.dioramaId);
     }),
   );
   const errors = errorsOf(deletions);
@@ -42,9 +39,7 @@ const deleteUnpublishedInBatches = async (stores: Stores): Promise<unknown[]> =>
     batchSize,
   );
   const deletions = await Promise.allSettled(
-    lease.files.map(async ({ orgId, dioramaId, sha256 }) =>
-      files.inOrg(orgId).delete(dioramaId, sha256),
-    ),
+    lease.files.map(async (file) => files.delete(file, file.sha256)),
   );
   if (lease.files.length > 0) {
     const deleted = lease.files.filter((_, index) => deletions[index]?.status === "fulfilled");

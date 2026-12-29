@@ -16,7 +16,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { authorizedColumns, memberOf } from "./access.ts";
+import { authorizedColumns, standingOf } from "./access.ts";
 import {
   expiresWithinGrant,
   isExpired,
@@ -227,7 +227,7 @@ export const createSqliteContentStore = (db: Database): ContentStore => ({
         dioramaId: liveDioramas.id,
         dioramaOrgId: liveDioramas.orgId,
         ownerId: liveDioramas.ownerId,
-        member: memberOf(liveDioramas, grant.userId),
+        standing: standingOf(liveDioramas, grant.userId),
       })
       .from(liveDrafts)
       .innerJoin(memberships, sameMembership(memberships, grant))
@@ -236,13 +236,13 @@ export const createSqliteContentStore = (db: Database): ContentStore => ({
       .where(and(holderIsLive(grant), isDraftOf(grant)))
       .limit(1);
     if (!row) return undefined;
-    const { orgId, principal, dioramaId, dioramaOrgId, ownerId, member } = row;
+    const { orgId, principal, dioramaId, dioramaOrgId, ownerId, standing } = row;
     const draft = { orgId, principal, file: row.file ?? undefined };
     if (row.baseVersionId === null) return { ...draft, kind: "new" };
     const diorama =
       dioramaId === null || dioramaOrgId === null || ownerId === null
         ? undefined
-        : { id: dioramaId, orgId: dioramaOrgId, ownerId, member };
+        : { id: dioramaId, orgId: dioramaOrgId, ownerId, standing };
     return { ...draft, kind: "existing", diorama };
   },
 
@@ -316,7 +316,7 @@ export const createSqliteContentStore = (db: Database): ContentStore => ({
         id: row.id,
         orgId: row.orgId,
         ownerId: row.ownerId,
-        member: row.member,
+        standing: row.standing,
         principal: row.principal,
       }
     );
@@ -333,7 +333,7 @@ export const createSqliteContentStore = (db: Database): ContentStore => ({
         id: first.id,
         orgId: first.orgId,
         ownerId: first.ownerId,
-        member: first.member,
+        standing: first.standing,
         principal: first.principal,
       }
     );

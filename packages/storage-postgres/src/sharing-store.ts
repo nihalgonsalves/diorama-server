@@ -1,7 +1,9 @@
+import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
 import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
   DioramaSharing,
+  ChangeGuestOutcome,
   SharingStore,
   StoredAccessEntry,
 } from "@diorama-server/core/sharing/sharing-store";
@@ -10,11 +12,20 @@ import { alias } from "drizzle-orm/pg-core";
 
 import { isEntryOf, isEveryoneEntry, lockMembers, recheckAccess } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
-import { countInWindow, sameMembership } from "./columns.ts";
+import { countInWindow, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { lockPageData } from "./data-store.ts";
 import type { Database, Transaction } from "./database.ts";
 import { excluded } from "./expressions.ts";
-import { dioramaAccess, dioramas, memberships, orgs, personSearches, users } from "./schema.ts";
+import {
+  dioramaAccess,
+  dioramas,
+  guestAccess,
+  invitations,
+  memberships,
+  orgs,
+  personSearches,
+  users,
+} from "./schema.ts";
 
 const subjectColumns = (subject: AccessSubject) => ({
   subject: subject.kind,
@@ -35,7 +46,7 @@ const personFromRow = (row: { userId: string; name: string | null; email: string
 
 const owners = alias(users, "owners");
 
-const entriesChanged = async (tx: Transaction, dioramaId: string) => {
+export const entriesChanged = async (tx: Transaction, dioramaId: string) => {
   await tx
     .update(dioramas)
     .set({ accessVersion: sql`${dioramas.accessVersion} + 1` })
@@ -43,6 +54,41 @@ const entriesChanged = async (tx: Transaction, dioramaId: string) => {
   // Page data writes read access after they take this lock, so later ones see the change.
   await lockPageData(tx, dioramaId);
   await notifyChange(tx, dioramaId, "access", {});
+};
+
+const listGuests = async (db: Database | Transaction, dioramaId: string) => {
+  const rows = await db
+    .select({
+      userId: guestAccess.userId,
+      name: users.name,
+      email: users.email,
+      role: guestAccess.role,
+      invitedEmail: guestAccess.invitedEmail,
+    })
+    .from(guestAccess)
+    .innerJoin(users, eq(users.id, guestAccess.userId))
+    .where(eq(guestAccess.dioramaId, dioramaId))
+    .orderBy(sql`lower(coalesce(${users.name}, ${users.email}))`, guestAccess.userId);
+  return rows.map(({ role, invitedEmail, ...person }) =>
+    Object.assign(personFromRow(person), { role, invitedEmail: invitedEmail ?? undefined }),
+  );
+};
+
+const listInvitations = async (db: Database | Transaction, dioramaId: string) => {
+  const rows = await db
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      role: invitations.role,
+      sentAt: invitations.sentAt,
+      expiresAt: invitations.expiresAt,
+    })
+    .from(invitations)
+    .where(and(eq(invitations.dioramaId, dioramaId), isLive(invitations.expiresAt)))
+    .orderBy(invitations.foldedEmail);
+  return rows.map(({ sentAt, ...invitation }) =>
+    Object.assign(invitation, { sentAt: sentAt ?? undefined }),
+  );
 };
 
 const readSharing = async (
@@ -94,8 +140,27 @@ const readSharing = async (
         },
       ];
     }),
+    guests: await listGuests(db, dioramaId),
+    invitations: await listInvitations(db, dioramaId),
   };
 };
+
+const changeGuest = async (
+  db: Database,
+  access: DioramaAccess<"share">,
+  change: (tx: Transaction, dioramaId: string) => Promise<{ userId: string }[]>,
+): Promise<ChangeGuestOutcome> =>
+  db.transaction(async (tx) => {
+    const current = await recheckAccess(tx, access, "no key update");
+    if (current.outcome !== "allowed") return current;
+    const { dioramaId } = current;
+    const changed = await change(tx, dioramaId);
+    if (changed.length === 0) {
+      return { outcome: "not-a-guest", current: await readSharing(tx, dioramaId) };
+    }
+    await entriesChanged(tx, dioramaId);
+    return { outcome: "saved", ...(await readSharing(tx, dioramaId)) };
+  });
 
 export const createPostgresSharingStore = (db: Database): SharingStore => ({
   getSharing: async ({ dioramaId }) => readSharing(db, dioramaId),
@@ -206,16 +271,37 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
     };
   },
 
-  removeOwnEntry: async (access) =>
+  setGuestRole: async (access, userId, role) =>
+    changeGuest(db, access, async (tx, dioramaId) =>
+      tx
+        .update(guestAccess)
+        .set({ role })
+        .where(isGuestRow(dioramaId, userId))
+        .returning({ userId: guestAccess.userId }),
+    ),
+
+  removeGuest: async (access, userId) =>
+    changeGuest(db, access, async (tx, dioramaId) =>
+      tx
+        .delete(guestAccess)
+        .where(isGuestRow(dioramaId, userId))
+        .returning({ userId: guestAccess.userId }),
+    ),
+
+  removeOwnAccess: async (access) =>
     db.transaction(async (tx) => {
       const current = await recheckAccess(tx, access, "no key update");
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
-      const removed = await tx
+      const entries = await tx
         .delete(dioramaAccess)
         .where(and(eq(dioramaAccess.dioramaId, dioramaId), isEntryOf(principal.id)))
         .returning({ userId: dioramaAccess.userId });
-      if (removed.length === 0) return { outcome: "no-entry" };
+      const guests = await tx
+        .delete(guestAccess)
+        .where(isGuestRow(dioramaId, principal.id))
+        .returning({ userId: guestAccess.userId });
+      if (entries.length + guests.length === 0) return { outcome: "no-entry" };
       await entriesChanged(tx, dioramaId);
       return { outcome: "removed" };
     }),

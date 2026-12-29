@@ -17,6 +17,8 @@ import type { DeliveryScheduler } from "./events/delivery-scheduler.ts";
 import { createReadAsGrant } from "./events/read-as-grant.ts";
 import type { EventSubscriptionStore } from "./events/subscription-store.ts";
 import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-deliveries.ts";
+import { createInvitationService, type SendInvitation } from "./sharing/invitation-service.ts";
+import type { InvitationStore } from "./sharing/invitation-store.ts";
 import { createSharingService } from "./sharing/sharing-service.ts";
 import type { SharingStore } from "./sharing/sharing-store.ts";
 
@@ -28,12 +30,14 @@ export const createServices = ({
   changes,
   content,
   sharing,
+  invitations,
   data,
   commentEvents,
   eventSubscriptions,
   oauth,
   deliveryScheduler,
   webhooks,
+  sendInvitation,
 }: {
   dioramas: DioramaStore;
   files: FileStore;
@@ -42,12 +46,14 @@ export const createServices = ({
   changes: ChangeFeed;
   content: ContentStore;
   sharing: SharingStore;
+  invitations: InvitationStore;
   data: DataStore;
   commentEvents: CommentEventStore;
   eventSubscriptions: EventSubscriptionStore;
   oauth: Pick<OAuthStore, "getGrantMember">;
   deliveryScheduler: DeliveryScheduler;
   webhooks: WebhookPorts;
+  sendInvitation?: SendInvitation | undefined;
 }) => {
   const readAsGrant = createReadAsGrant({ dioramas, commentEvents, grants: oauth });
   const webhookDeliveries = createWebhookDeliveries({
@@ -72,6 +78,8 @@ export const createServices = ({
     }),
     webhookDeliveries,
     sharingFor: createSharingService({ dioramas, sharing }),
+    invitationsFor:
+      sendInvitation && createInvitationService({ dioramas, invitations, sendInvitation }),
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

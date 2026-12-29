@@ -224,6 +224,19 @@ CREATE TABLE `drafts` (
 	CONSTRAINT `fk_drafts_diorama_id_base_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`base_version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE
 );
 
+CREATE TABLE `email_counts` (
+	`counts` text NOT NULL,
+	`subject` text NOT NULL,
+	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`count` integer NOT NULL,
+	CONSTRAINT `email_counts_pk` PRIMARY KEY(`counts`, `subject`)
+);
+
+CREATE TABLE `email_opt_outs` (
+	`folded_email` text PRIMARY KEY,
+	`opted_out_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL
+);
+
 CREATE TABLE `event_subscriptions` (
 	`id` text PRIMARY KEY,
 	`user_id` text NOT NULL,
@@ -270,6 +283,35 @@ CREATE TABLE `grants` (
 CREATE TABLE `guards` (
 	`holds` integer NOT NULL,
 	CONSTRAINT "guard_holds" CHECK("holds" = 1)
+);
+
+CREATE TABLE `guest_access` (
+	`diorama_id` text NOT NULL,
+	`user_id` text NOT NULL,
+	`role` text NOT NULL,
+	`invited_email` text,
+	`granted_by` text,
+	`granted_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	CONSTRAINT `guest_access_pk` PRIMARY KEY(`diorama_id`, `user_id`),
+	CONSTRAINT `fk_guest_access_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_guest_access_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_guest_access_granted_by_users_id_fk` FOREIGN KEY (`granted_by`) REFERENCES `users`(`id`) ON DELETE SET NULL,
+	CONSTRAINT "guest_access_role" CHECK("role" in ('viewer', 'commenter'))
+);
+
+CREATE TABLE `invitations` (
+	`id` text PRIMARY KEY,
+	`token_hash` text NOT NULL UNIQUE,
+	`diorama_id` text NOT NULL,
+	`email` text NOT NULL,
+	`folded_email` text NOT NULL,
+	`role` text NOT NULL,
+	`invited_by` text NOT NULL,
+	`sent_at` integer,
+	`expires_at` integer NOT NULL,
+	CONSTRAINT `fk_invitations_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_invitations_invited_by_users_id_fk` FOREIGN KEY (`invited_by`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+	CONSTRAINT "invitations_role" CHECK("role" in ('viewer', 'commenter'))
 );
 
 CREATE TABLE `membership_groups` (
@@ -437,8 +479,12 @@ CREATE UNIQUE INDEX `grants_connection_hash_index` ON `grants` (`connection_hash
 CREATE INDEX `grants_user_id_created_at_index` ON `grants` (`user_id`,`created_at`);
 CREATE INDEX `grants_issuer_subject_index` ON `grants` (`issuer`,`subject`);
 CREATE INDEX `grants_expires_at_index` ON `grants` (`expires_at`);
+CREATE INDEX `guest_access_user_id_diorama_id_index` ON `guest_access` (`user_id`,`diorama_id`);
+CREATE UNIQUE INDEX `invitations_diorama_id_folded_email_index` ON `invitations` (`diorama_id`,`folded_email`);
+CREATE INDEX `invitations_expires_at_index` ON `invitations` (`expires_at`);
 CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
 CREATE INDEX `page_documents_diorama_id_collection_path_index` ON `page_documents` (`diorama_id`,`collection`,`path`);
+CREATE INDEX `page_documents_diorama_id_updated_by_bytes_index` ON `page_documents` (`diorama_id`,`updated_by`,`bytes`);
 CREATE INDEX `pending_consents_user_id_index` ON `pending_consents` (`user_id`);
 CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`session_id_hash`);
 CREATE INDEX `stored_files_org_id_index` ON `stored_files` (`org_id`);

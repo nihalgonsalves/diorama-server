@@ -44,18 +44,13 @@ describe("drafts", () => {
   const serviceInterruptedBy = (during: () => Promise<void>) => {
     let interrupted = false;
     return service({
-      inOrg: (orgId) => {
-        const store = files.store.inOrg(orgId);
-        return {
-          ...store,
-          stream: async (dioramaId, sha256) => {
-            if (!interrupted) {
-              interrupted = true;
-              await during();
-            }
-            return store.stream(dioramaId, sha256);
-          },
-        };
+      ...files.store,
+      stream: async (location, sha256) => {
+        if (!interrupted) {
+          interrupted = true;
+          await during();
+        }
+        return files.store.stream(location, sha256);
       },
     });
   };
@@ -119,12 +114,10 @@ describe("drafts", () => {
     const draft = await startDraft();
     const content = textOf("body{}");
     const failing = service({
-      inOrg: (orgId) => ({
-        ...files.store.inOrg(orgId),
-        putStream: async () => {
-          throw new Error("The connection closed");
-        },
-      }),
+      ...files.store,
+      putStream: async () => {
+        throw new Error("The connection closed");
+      },
     });
     await expect(
       failing.putDraftFile(draft, {
@@ -157,16 +150,11 @@ describe("drafts", () => {
     const draft = await startDraft();
     const content = textOf("body{}");
     const slow = service({
-      inOrg: (orgId) => {
-        const store = files.store.inOrg(orgId);
-        return {
-          ...store,
-          putStream: async (...args) => {
-            const stored = await store.putStream(...args);
-            await endToken(draft.id);
-            return stored;
-          },
-        };
+      ...files.store,
+      putStream: async (...args) => {
+        const stored = await files.store.putStream(...args);
+        await endToken(draft.id);
+        return stored;
       },
     });
     await expect(
@@ -252,15 +240,10 @@ describe("drafts", () => {
     const draft = await startNewDraft();
     await put(draft, "site.css", textOf("p{color:red}"));
     const interrupted = service({
-      inOrg: (orgId) => {
-        const store = files.store.inOrg(orgId);
-        return {
-          ...store,
-          put: async (...stored) => {
-            await store.put(...stored);
-            publishedPaths(await service().publishDraft({ oauthGrantId, draftId: draft.id }));
-          },
-        };
+      ...files.store,
+      put: async (...stored) => {
+        await files.store.put(...stored);
+        publishedPaths(await service().publishDraft({ oauthGrantId, draftId: draft.id }));
       },
     });
     await expect(interrupted.editDraft(recolor(draft, "red", "blue"))).resolves.toStrictEqual({

@@ -2,7 +2,7 @@ import { notFound } from "../../auth/authorization.ts";
 import type { Role } from "../../auth/roles.ts";
 import type { ChangeFeed } from "../../changes/change-feed.ts";
 import { watchChanges } from "../../changes/watch.ts";
-import { type OrgFileStore, streamStored } from "../../content/file-store.ts";
+import { type FileStore, locationOf, streamStored } from "../../content/file-store.ts";
 import { storedVersionArchive } from "../../content/version-archive.ts";
 import type { DioramaStore, DioramaVersion } from "../diorama-store.ts";
 import { displayTitle } from "../page-metadata.ts";
@@ -20,7 +20,7 @@ export const createReading = ({
   storedFiles: { textFileIn },
 }: {
   dioramas: DioramaStore;
-  files: OrgFileStore;
+  files: FileStore;
   changes: ChangeFeed;
   accessLookup: AccessLookup;
   storedFiles: StoredFiles;
@@ -53,6 +53,8 @@ export const createReading = ({
   };
 
   return {
+    get: async (id: string) => (await getReadable(id))?.diorama,
+
     open,
 
     view,
@@ -61,7 +63,10 @@ export const createReading = ({
       const access = await getReadable(dioramaId);
       if (!access) return notFound;
       const { diorama } = access;
-      return { ...(await textFileIn(diorama.id, await currentFiles(access), path)), diorama };
+      return {
+        ...(await textFileIn(locationOf(diorama), await currentFiles(access), path)),
+        diorama,
+      };
     },
 
     versionHistory: async (
@@ -114,7 +119,10 @@ export const createReading = ({
       if (access?.diorama.currentVersion.id !== versionId || path === undefined) return undefined;
       const file = (await currentFiles(access)).find((candidate) => candidate.path === path);
       return (
-        file && { file, stream: async () => streamStored(files, access.dioramaId, file.sha256) }
+        file && {
+          file,
+          stream: async () => streamStored(files, locationOf(access.diorama), file.sha256),
+        }
       );
     },
 
@@ -123,8 +131,9 @@ export const createReading = ({
       if (!opened) return undefined;
       const { diorama, version } = opened;
       return {
+        orgSlug: diorama.orgSlug,
         title: displayTitle(version),
-        ...storedVersionArchive(files, diorama.id, opened.files, version.createdAt),
+        ...storedVersionArchive(files, locationOf(diorama), opened.files, version.createdAt),
       };
     },
   };

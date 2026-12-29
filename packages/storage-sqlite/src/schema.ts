@@ -1,11 +1,17 @@
 import { randomUUIDv7 } from "node:crypto";
 
 import { orgRoles } from "@diorama-server/core/auth/principal";
-import { type SharedRole, sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import {
+  type GuestRole,
+  guestRoleSchema,
+  type SharedRole,
+  sharedRoleSchema,
+} from "@diorama-server/core/auth/roles";
 import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
+import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -335,6 +341,67 @@ export const dioramaAccess = table(
     ),
   ],
 );
+
+export const guestAccess = table(
+  "guest_access",
+  {
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text().$type<GuestRole>().notNull(),
+    invitedEmail: text(),
+    grantedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    grantedAt: instantDefaultNow(),
+  },
+  (row) => [
+    primaryKey({ columns: [row.dioramaId, row.userId] }),
+    index("guest_access_user_id_diorama_id_index").on(row.userId, row.dioramaId),
+    check("guest_access_role", sql`${row.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const invitations = table(
+  "invitations",
+  {
+    id: newId(),
+    tokenHash: text().notNull().unique(),
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    foldedEmail: text().notNull(),
+    role: text().$type<GuestRole>().notNull(),
+    invitedBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sentAt: instant(),
+    expiresAt: instant().notNull(),
+  },
+  (row) => [
+    uniqueIndex("invitations_diorama_id_folded_email_index").on(row.dioramaId, row.foldedEmail),
+    index("invitations_expires_at_index").on(row.expiresAt),
+    check("invitations_role", sql`${row.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const emailCounts = table(
+  "email_counts",
+  {
+    counts: text().$type<EmailCounter["kind"]>().notNull(),
+    subject: text().notNull(),
+    windowStart: instantDefaultNow(),
+    count: integer().notNull(),
+  },
+  (row) => [primaryKey({ columns: [row.counts, row.subject] })],
+);
+
+export const emailOptOuts = table("email_opt_outs", {
+  foldedEmail: text().primaryKey(),
+  optedOutAt: instantDefaultNow(),
+});
 
 export const liveDioramas = sqliteView("live_dioramas").as((qb) => {
   const { accessVersion: _, ...columns } = getColumns(dioramas);
@@ -687,6 +754,11 @@ export const pageDocuments = table(
       row.dioramaId,
       row.collection,
       row.path,
+    ),
+    index("page_documents_diorama_id_updated_by_bytes_index").on(
+      row.dioramaId,
+      row.updatedBy,
+      row.bytes,
     ),
   ],
 );

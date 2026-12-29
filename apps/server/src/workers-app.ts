@@ -1,4 +1,4 @@
-import type { Queue, RateLimit } from "@cloudflare/workers-types";
+import type { Queue, RateLimit, SendEmail } from "@cloudflare/workers-types";
 import type {
   DeliveryJob,
   DeliveryScheduler,
@@ -16,7 +16,8 @@ import { defineMiddleware } from "hono/handler";
 
 import { createAppDependencies } from "./app-dependencies.ts";
 import { createApp } from "./app.ts";
-import { parseConfig } from "./config.ts";
+import { type Config, parseConfig } from "./config.ts";
+import { createCloudflareSender } from "./email/cloudflare-sender.ts";
 import type { PageRenderer } from "./http/pages.ts";
 import { fetchTransport } from "./oauth/fetch-transport.ts";
 
@@ -27,6 +28,7 @@ export type AppBindings = StorageBindings &
     ASSETS: Assets;
     DELIVERIES: Queue<DeliveryJob>;
     OAUTH_RATE_LIMIT: RateLimit;
+    EMAIL?: SendEmail;
   };
 
 const maxQueueDelay = Temporal.Duration.from({ hours: 24 });
@@ -52,6 +54,12 @@ const serveAssets = (assets: Assets) =>
     });
   });
 
+const emailSenderIn = ({ EMAIL }: AppBindings, { emailFrom }: Config) => {
+  if (!emailFrom) return undefined;
+  if (!EMAIL) throw new Error("ORG_MODE=hosted needs the EMAIL binding");
+  return createCloudflareSender(EMAIL, emailFrom);
+};
+
 const start = async (env: AppBindings, render: PageRenderer["render"]) => {
   const config = parseConfig(env);
   configureServerLogging(config.nodeEnv, []);
@@ -61,6 +69,7 @@ const start = async (env: AppBindings, render: PageRenderer["render"]) => {
     files: createR2FileStore(env),
     deliveryScheduler: queueScheduler(env.DELIVERIES),
     transport: fetchTransport,
+    sendEmail: emailSenderIn(env, config),
   });
   return {
     app: createApp({

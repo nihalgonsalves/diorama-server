@@ -53,7 +53,7 @@ export const PersonLabel = ({
 }: {
   person: Person;
   you?: boolean;
-  detail?: string;
+  detail?: string | undefined;
 }) => (
   <>
     <Avatar>{initialOf(person)}</Avatar>

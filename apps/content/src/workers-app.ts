@@ -17,8 +17,9 @@ import { createContentApp } from "./app.ts";
 import { createBrowserAssets } from "./browser-assets.ts";
 import { parseConfig } from "./config.ts";
 import { createGrantCookieSealer } from "./grant-cookie.ts";
+import type { RequestLimiter } from "./request-limiter.ts";
 
-type ContentBindings = StorageBindings & FileBindings;
+type ContentBindings = StorageBindings & FileBindings & { CONTENT_RATE_LIMIT: RequestLimiter };
 type WaitingContext = { waitUntil: (work: Promise<unknown>) => void };
 
 const start = (env: ContentBindings) => {
@@ -36,6 +37,7 @@ const start = (env: ContentBindings) => {
     data,
     changes,
     healthChecks: {},
+    requestLimiter: env.CONTENT_RATE_LIMIT,
   });
 };
 

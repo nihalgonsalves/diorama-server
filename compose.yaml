@@ -118,7 +118,8 @@ services:
       ORG_TRUST_ALL_USERS: "true"
       ORG_ADMIN_CLAIM: groups
       ORG_ADMIN_VALUES: '["admins"]'
-      OIDC_ISSUER: https://localhost:5556/dex
+      OIDC_ISSUER: http://localhost:5556/dex
+      OIDC_ALLOW_INSECURE_HTTP: "true"
       OIDC_CLIENT_ID: diorama-dev
       OIDC_CLIENT_SECRET: diorama-dev-secret
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
@@ -130,9 +131,7 @@ services:
       S3_ACCESS_KEY_ID: diorama-dev
       S3_SECRET_ACCESS_KEY: diorama-dev-secret
       OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
-      NODE_EXTRA_CA_CERTS: /certs/rootCA.pem
     volumes:
-      - ./dev/certs:/certs:ro
       - view-build:/usr/src/app/apps/server/build:ro
     depends_on:
       view:

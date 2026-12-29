@@ -1,5 +1,9 @@
 import { Menu } from "@base-ui/react/menu";
-import { type SharedRole, sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import {
+  guestRoleSchema,
+  type SharedRole,
+  sharedRoleSchema,
+} from "@diorama-server/core/auth/roles";
 import { Check, ChevronDown, UserMinus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
@@ -62,7 +66,7 @@ const Choice = ({ value, label, hint }: Option<string>) => {
   );
 };
 
-type ChoiceMenuProps<Value> = {
+export type ChoiceMenuProps<Value> = {
   label: string;
   value: Value;
   options: readonly Option<Value>[];
@@ -146,12 +150,16 @@ export const ChoiceMenu = <Value extends string>({
   );
 };
 
-const roleOptions = sharedRoleSchema.options.map((value) => ({
-  value,
-  label: roleText[value].label,
-  hint: roleText[value].hint,
-}));
+const optionsFor = <Role extends SharedRole>(roles: readonly Role[]) =>
+  roles.map((value) => ({
+    value,
+    label: roleText[value].label,
+    hint: roleText[value].hint,
+  }));
 
-export const RoleMenu = (props: Omit<ChoiceMenuProps<SharedRole>, "options">) => (
-  <ChoiceMenu {...props} options={roleOptions} className={styles.role} />
+export const sharedRoleOptions = optionsFor(sharedRoleSchema.options);
+export const guestRoleOptions = optionsFor(guestRoleSchema.options);
+
+export const RoleMenu = <Role extends SharedRole>(props: ChoiceMenuProps<Role>) => (
+  <ChoiceMenu {...props} className={styles.role} />
 );

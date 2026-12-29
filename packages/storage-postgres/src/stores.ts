@@ -9,6 +9,7 @@ import type { Database } from "./database.ts";
 import { createPostgresDioramaStore } from "./diorama-store.ts";
 import { createPostgresDraftStore } from "./draft-store.ts";
 import { createPostgresEventSubscriptionStore } from "./event-subscription-store.ts";
+import { createPostgresInvitationStore } from "./invitation-store.ts";
 import { createPostgresMemberStore } from "./member-store.ts";
 import { createPostgresOAuthStore } from "./oauth-store.ts";
 import { createPostgresOrgStore } from "./org-store.ts";
@@ -24,6 +25,7 @@ export const createPostgresStores = (db: Database): Stores => ({
   content: createPostgresContentStore(db),
   data: createPostgresDataStore(db),
   eventSubscriptions: createPostgresEventSubscriptionStore(db),
+  invitations: createPostgresInvitationStore(db),
   members: createPostgresMemberStore(db),
   oauth: createPostgresOAuthStore(db),
   orgs: createPostgresOrgStore(db),

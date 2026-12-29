@@ -1,6 +1,10 @@
 import { queryLimits } from "@diorama-server/core/data/data-quotas";
 import type { DataStore } from "@diorama-server/core/data/data-store";
-import { displayNamesOf, withAuthorNames } from "@diorama-server/storage-sqlite/author-names";
+import {
+  displayNamesOf,
+  namePrivateAreas,
+  withAuthorNames,
+} from "@diorama-server/storage-sqlite/author-names";
 import type { Database } from "@diorama-server/storage-sqlite/database";
 
 import type { DioramaObjects } from "./diorama-objects.ts";
@@ -28,4 +32,12 @@ export const createObjectDataStore = (db: Database, objects: DioramaObjects): Da
   },
 
   write: async ({ dioramaId, principal }, batch) => objects.write(dioramaId, { principal, batch }),
+
+  listPrivateAreas: async ({ dioramaId, diorama, principal }) => {
+    const { areas } = await objects.listPrivateAreas(dioramaId, { principal });
+    return namePrivateAreas(db, diorama, areas);
+  },
+
+  clearPrivateArea: async ({ dioramaId, principal }, userId) =>
+    objects.clearPrivateArea(dioramaId, { principal, userId }),
 });

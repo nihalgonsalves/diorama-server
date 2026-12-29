@@ -12,8 +12,7 @@ localhost:4000 {
 	reverse_proxy localhost:4003
 }
 
-localhost:5556 {
-	tls /certs/localhost.pem /certs/localhost-key.pem
+http://localhost:5556 {
 	reverse_proxy dex:5556
 }
 

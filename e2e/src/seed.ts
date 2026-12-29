@@ -70,7 +70,7 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       url: { type: "string" },
-      issuer: { type: "string", default: "https://localhost:5556/dex" },
+      issuer: { type: "string", default: "http://localhost:5556/dex" },
       login: { type: "string", default: "alice@example.com" },
       ca: {
         type: "string",

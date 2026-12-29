@@ -1,5 +1,5 @@
-import { type GetColumnData, type SQL, sql } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
+import { exists, type GetColumnData, type SQL, sql } from "drizzle-orm";
+import { type PgColumn, type PgTable, QueryBuilder } from "drizzle-orm/pg-core";
 
 export const now = sql<Temporal.Instant>`now()`;
 
@@ -9,6 +9,14 @@ export const clockTimestamp = sql`clock_timestamp()`.mapWith((value: unknown) =>
 
 export const falseIfNull = (condition: SQL | undefined) =>
   sql<boolean>`coalesce(${condition}, false)`;
+
+export const existsIn = (table: PgTable, where: SQL | undefined) =>
+  exists(
+    new QueryBuilder()
+      .select({ one: sql`1` })
+      .from(table)
+      .where(where),
+  );
 
 export const excluded = <Column extends PgColumn>(column: Column) =>
   sql<GetColumnData<Column>>`excluded.${sql.identifier(column.name)}`;

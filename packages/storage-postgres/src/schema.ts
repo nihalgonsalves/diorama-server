@@ -1,8 +1,14 @@
 import { orgRoles } from "@diorama-server/core/auth/principal";
-import { type SharedRole, sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import {
+  type GuestRole,
+  guestRoleSchema,
+  type SharedRole,
+  sharedRoleSchema,
+} from "@diorama-server/core/auth/roles";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
+import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -347,6 +353,69 @@ export const dioramaAccess = pgTable(
     ),
   ],
 );
+
+export const guestAccess = pgTable(
+  "guest_access",
+  {
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text().$type<GuestRole>().notNull(),
+    invitedEmail: text(),
+    grantedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    grantedAt: timestamptzDefaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dioramaId, table.userId] }),
+    index().on(table.userId, table.dioramaId),
+    check("guest_access_role", sql`${table.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    tokenHash: text().notNull().unique(),
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    foldedEmail: text().notNull(),
+    role: text().$type<GuestRole>().notNull(),
+    invitedBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sentAt: timestamptz(),
+    expiresAt: timestamptz().notNull(),
+  },
+  (table) => [
+    unique().on(table.dioramaId, table.foldedEmail),
+    index().on(table.expiresAt),
+    check("invitations_role", sql`${table.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const emailCounts = pgTable(
+  "email_counts",
+  {
+    counts: text().$type<EmailCounter["kind"]>().notNull(),
+    subject: text().notNull(),
+    windowStart: timestamptzDefaultNow(),
+    count: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.counts, table.subject] })],
+);
+
+export const emailOptOuts = pgTable("email_opt_outs", {
+  foldedEmail: text().primaryKey(),
+  optedOutAt: timestamptzDefaultNow(),
+});
 
 /** For the content server, which reads no others. */
 export const liveDioramas = pgView("live_dioramas").as((qb) => {
@@ -716,6 +785,7 @@ export const pageDocuments = pgTable(
   (table) => [
     primaryKey({ columns: [table.dioramaId, table.path] }),
     index().on(table.dioramaId, table.collection, table.path),
+    index().on(table.dioramaId, table.updatedBy, table.bytes),
   ],
 );
 

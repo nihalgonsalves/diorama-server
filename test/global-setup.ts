@@ -11,7 +11,7 @@ import type { TestProject } from "vitest/node";
 
 const s3Bucket = "diorama";
 
-const devIssuer = "https://localhost:5556/dex";
+const devIssuer = "http://localhost:5556/dex";
 const devCallback = "      - https://localhost:4000/auth/callback";
 /** Each run stops its containers at the end, so checkouts can't share them. */
 const checkoutId = createHash("sha256")

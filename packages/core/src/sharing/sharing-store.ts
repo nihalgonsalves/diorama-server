@@ -1,5 +1,5 @@
 import type { DioramaAccess, Refusal } from "../auth/authorization.ts";
-import type { SharedRole } from "../auth/roles.ts";
+import type { GuestRole, SharedRole } from "../auth/roles.ts";
 import type { Org } from "../orgs/org-store.ts";
 
 export type AccessSubject = { kind: "person"; userId: string } | { kind: "everyone" };
@@ -20,12 +20,27 @@ export type StoredAccessEntry = {
   grantedAt: Temporal.Instant;
 };
 
+export type Guest = Person & {
+  role: GuestRole;
+  invitedEmail: string | undefined;
+};
+
+export type PendingInvitation = {
+  id: string;
+  email: string;
+  role: GuestRole;
+  sentAt: Temporal.Instant | undefined;
+  expiresAt: Temporal.Instant;
+};
+
 export type DioramaSharing = {
   version: number;
   orgName: string;
   orgKind: Org["kind"];
   owner: Person;
   entries: StoredAccessEntry[];
+  guests: Guest[];
+  invitations: PendingInvitation[];
 };
 
 export type FoundPerson = Person & { emailVerified: boolean; memberSince: Temporal.Instant };
@@ -40,7 +55,12 @@ export type SaveSharingOutcome =
   | { outcome: "not-members"; userIds: string[] }
   | Refusal;
 
-export type RemoveOwnEntryOutcome = { outcome: "removed" } | { outcome: "no-entry" } | Refusal;
+export type ChangeGuestOutcome =
+  | ({ outcome: "saved" } & DioramaSharing)
+  | { outcome: "not-a-guest"; current: DioramaSharing }
+  | Refusal;
+
+export type RemoveOwnAccessOutcome = { outcome: "removed" } | { outcome: "no-entry" } | Refusal;
 
 export type SharingStore = {
   getSharing: (access: DioramaAccess<"share">) => Promise<DioramaSharing>;
@@ -55,5 +75,11 @@ export type SharingStore = {
     emails: readonly string[],
     limit: { count: number; per: Temporal.Duration },
   ) => Promise<FindPeopleOutcome>;
-  removeOwnEntry: (access: DioramaAccess<"read">) => Promise<RemoveOwnEntryOutcome>;
+  setGuestRole: (
+    access: DioramaAccess<"share">,
+    userId: string,
+    role: GuestRole,
+  ) => Promise<ChangeGuestOutcome>;
+  removeGuest: (access: DioramaAccess<"share">, userId: string) => Promise<ChangeGuestOutcome>;
+  removeOwnAccess: (access: DioramaAccess<"read">) => Promise<RemoveOwnAccessOutcome>;
 };

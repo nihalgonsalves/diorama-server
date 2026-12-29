@@ -1,3 +1,4 @@
+import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { StoredContent } from "@diorama-server/core/dioramas/diorama-store";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { eq, lte, or, type SQL, sql } from "drizzle-orm";
@@ -20,7 +21,10 @@ export const isPersonal = async (db: Database, orgId: string) => {
 const counted = (size: SQL | SQLiteColumn) =>
   sql`max(${size}, ${personalOrgLimits.minCountedFileBytes})`;
 
-const fitsStorageLimit = (orgId: string, dioramaId: string, contents: readonly StoredContent[]) => {
+const fitsStorageLimit = (
+  { orgId, dioramaId }: DioramaLocation,
+  contents: readonly StoredContent[],
+) => {
   const recorded = sql`select ${counted(storedFiles.size)} from ${storedFiles} where ${storedFiles.dioramaId} = ${dioramaId} and ${storedFiles.sha256} = value ->> 0`;
   const added = sql`(select sum(max(${counted(sql`(value ->> 1)`)} - coalesce((${recorded}), 0), 0)) from ${eachOf(contents.map(({ sha256, size }) => [sha256, size]))})`;
   const stored = sql`(select coalesce(sum(${counted(storedFiles.size)}), 0) from ${storedFiles} where ${storedFiles.orgId} = ${orgId})`;
@@ -29,8 +33,7 @@ const fitsStorageLimit = (orgId: string, dioramaId: string, contents: readonly S
 
 export const reserveStorageIn = async (
   db: Database,
-  orgId: string,
-  dioramaId: string,
+  { orgId, dioramaId }: DioramaLocation,
   files: readonly StoredContent[],
 ) => {
   const contents = [...new Map(files.map((file) => [file.sha256, file])).values()];
@@ -58,7 +61,7 @@ export const reserveStorageIn = async (
   const isPersonalOrg = await isPersonal(db, orgId);
   const saved = await commitIf(
     db,
-    isPersonalOrg ? fitsStorageLimit(orgId, dioramaId, contents) : undefined,
+    isPersonalOrg ? fitsStorageLimit({ orgId, dioramaId }, contents) : undefined,
     insert,
   );
   if (saved.type === "refused") return { outcome: "storage-full" as const };

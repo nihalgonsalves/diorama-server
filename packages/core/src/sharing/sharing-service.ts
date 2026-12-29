@@ -1,4 +1,5 @@
 import type { Principal } from "../auth/principal.ts";
+import type { GuestRole } from "../auth/roles.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
@@ -43,10 +44,20 @@ export const createSharingService =
         return sharing.findOrgMembersByEmail(access, emails, personSearchLimit);
       },
 
+      setGuestRole: async (dioramaId: string, userId: string, role: GuestRole) => {
+        const access = await getAllowed(dioramaId, "share");
+        return access.outcome === "allowed" ? sharing.setGuestRole(access, userId, role) : access;
+      },
+
+      removeGuest: async (dioramaId: string, userId: string) => {
+        const access = await getAllowed(dioramaId, "share");
+        return access.outcome === "allowed" ? sharing.removeGuest(access, userId) : access;
+      },
+
       leave: async (dioramaId: string) => {
         const access = await getAllowed(dioramaId, "read");
         if (access.outcome !== "allowed") return access;
-        return sharing.removeOwnEntry(access);
+        return sharing.removeOwnAccess(access);
       },
     };
   };

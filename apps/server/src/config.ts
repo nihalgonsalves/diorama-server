@@ -11,6 +11,7 @@ import { databaseLocationSchema } from "@diorama-server/storage/database-locatio
 import { telemetryEnvSchema, telemetrySettingsFrom } from "@diorama-server/telemetry/settings";
 import { z } from "zod";
 
+import { smtpEnvSchema } from "./email/smtp-config.ts";
 import { hostedModeEnvSchema } from "./modes/hosted/config.ts";
 import { singleModeEnvSchema } from "./modes/single/config.ts";
 
@@ -68,6 +69,10 @@ export const parseConfig = (env: Record<string, unknown>) => {
     contentUrl: parsed.CONTENT_URL,
     embedUrl: embedUrlFor(parsed.CONTENT_URL, parsed.EMBED_URL),
     mode: parsed.mode,
+    emailFrom:
+      parsed.mode.kind === "hosted"
+        ? { name: parsed.APP_NAME, address: parsed.mode.emailAddress }
+        : undefined,
     telemetry: telemetrySettingsFrom(parsed),
     serverSecrets: parsed.SERVER_SECRET,
     trustedProxyHops: parsed.TRUSTED_PROXY_HOPS,
@@ -90,8 +95,15 @@ const nodeEnvSchema = z
   })
   .transform(({ PORT, DATABASE_URL }) => ({ port: PORT, database: DATABASE_URL }));
 
-export const loadConfig = () => ({
-  ...parseConfig(process.env),
-  ...nodeEnvSchema.parse(process.env),
-  s3: s3EnvSchema.parse(process.env),
-});
+export const loadConfig = () => {
+  const config = parseConfig(process.env);
+  return {
+    ...config,
+    ...nodeEnvSchema.parse(process.env),
+    s3: s3EnvSchema.parse(process.env),
+    email: config.emailFrom && {
+      smtp: smtpEnvSchema.parse(process.env),
+      from: config.emailFrom,
+    },
+  };
+};

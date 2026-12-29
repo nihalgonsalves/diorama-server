@@ -38,6 +38,7 @@ const providerCheckInterval = Temporal.Duration.from({ hours: 1 });
 const loginQuerySchema = z.object({
   return_to: z.optional(returnPathSchema),
   provider: z.string().optional(),
+  account: z.enum(["any", "ask-which"]).default("any"),
 });
 
 export const signedOutPath = "/signed-out";
@@ -211,7 +212,7 @@ export const createBrowserSessions = ({
       result.success ? undefined : c.text("Invalid return_to.", 400),
     ),
     async (c) => {
-      const { return_to: returnTo = "/", provider: providerId } = c.req.valid("query");
+      const { return_to: returnTo = "/", provider: providerId, account } = c.req.valid("query");
       const site = c.req.header("sec-fetch-site");
       const isFromAnotherSite = site === "cross-site" || site === "same-site";
       const beginning = await upstreamLogin.begin(
@@ -219,8 +220,8 @@ export const createBrowserSessions = ({
         { kind: "browser", returnTo: sameOriginPath(returnTo, config.publicUrl) },
         {
           providerId: isFromAnotherSite ? undefined : providerId,
-          account: "any",
-          choiceUrl: (id) => signInPath(returnTo, id),
+          account,
+          choiceUrl: (id) => signInPath(returnTo, id, account),
         },
       );
       switch (beginning.type) {

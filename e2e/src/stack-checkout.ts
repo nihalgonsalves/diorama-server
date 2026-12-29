@@ -8,6 +8,7 @@ const checkoutDir = fileURLToPath(new URL("../..", import.meta.url));
 const portsFrom = (first: number, dex: number) => ({
   app: first,
   content: first + 2,
+  mailpit: first + 3,
   dex,
 });
 
@@ -43,6 +44,7 @@ export const composeEnvironment = (stack: StackName) => {
     E2E_APP_PORT: String(ports.app),
     E2E_CONTENT_PORT: String(ports.content),
     E2E_DEX_PORT: String(ports.dex),
+    E2E_MAILPIT_PORT: String(ports.mailpit),
     E2E_WORKERS_PORT: String(ports.app + 6),
   };
 };

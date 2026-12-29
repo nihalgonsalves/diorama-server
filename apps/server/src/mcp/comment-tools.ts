@@ -62,7 +62,10 @@ export const registerCommentTools = (
       return listed
         ? succeeded(linkedCommentListSchema, {
             ...commentListForModel(commentListFor(principal, listed)),
-            diorama_url: appUrl(config, viewerPath(principal.orgSlug, typeId("dio", diorama_id))),
+            diorama_url: appUrl(
+              config,
+              viewerPath(listed.diorama.orgSlug, typeId("dio", diorama_id)),
+            ),
           })
         : notFound();
     }),

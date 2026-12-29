@@ -40,6 +40,7 @@ const tables: Record<string, Access> = {
   memberships: { read: ["user_id", "org_id"] },
   users: { read: ["id", "name"] },
   diorama_access: { read: ["diorama_id", "subject", "user_id", "role"] },
+  guest_access: { read: ["diorama_id", "user_id", "role"] },
   diorama_contributors: { write: ["insert"] },
   page_data: { read: "all", write: ["insert", "update", "delete"] },
   page_documents: { read: "all", write: ["insert", "update", "delete"] },

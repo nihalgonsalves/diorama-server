@@ -104,7 +104,7 @@ const emailFinderLogins = emailFinders
 const dexConfig = async (stack: (typeof stacks)[StackName]) =>
   `${(
     [
-      ["issuer: https://localhost:5556/dex", `issuer: ${stack.issuerUrl.href}`],
+      ["issuer: http://localhost:5556/dex", `issuer: ${stack.issuerUrl.href}`],
       memoryStorage,
       ["id: diorama-dev", "id: diorama-e2e"],
       ["name: diorama (dev)", "name: diorama (e2e)"],
@@ -126,6 +126,7 @@ const composeFiles = (stack: StackName, usedStorage = storage) => [
   ...(stack === "hosted" ? ["hosted/compose.yaml"] : []),
   ...(usedStorage === "sqlite" ? ["single/compose.sqlite.yaml"] : []),
   ...(usedStorage === "workers" ? ["single/compose.workers.yaml"] : []),
+  ...(usedStorage === "workers" && stack === "hosted" ? ["hosted/compose.workers.yaml"] : []),
 ];
 
 const composeArgs = (files: string[], args: string[]) => [
@@ -166,13 +167,13 @@ const d1ResponseSchema = z.object({
   result: z.tuple([z.object({ results: z.object({ rows: z.array(z.array(z.unknown())) }) })]),
 });
 
-const runSqlOnD1 = async (text: string, variables: Record<string, string>) => {
+const runSqlOnD1 = async (stack: StackName, text: string, variables: Record<string, string>) => {
   const params: string[] = [];
   const sql = text.replaceAll(/:'(\w+)'/g, (_, name: string) => {
     params.push(variables[name] ?? "");
     return "?";
   });
-  const origin = `http://localhost:${composeEnvironment("single").E2E_WORKERS_PORT}`;
+  const origin = `http://localhost:${composeEnvironment(stack).E2E_WORKERS_PORT}`;
   const path = `/cdn-cgi/local/explorer/api/d1/database/${localDatabaseId}/raw`;
   const response = await fetch(new URL(path, origin), {
     method: "POST",
@@ -185,8 +186,12 @@ const runSqlOnD1 = async (text: string, variables: Record<string, string>) => {
 };
 
 /** One statement, with each variable as `:'name'`. */
-export const runSql = async (sql: string, variables: Record<string, string>) => {
-  if (storage === "workers") return runSqlOnD1(sql, variables);
+export const runSql = async (
+  sql: string,
+  variables: Record<string, string>,
+  stack: StackName = "single",
+) => {
+  if (storage === "workers") return runSqlOnD1(stack, sql, variables);
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   const command =
     storage === "postgres"
@@ -201,8 +206,8 @@ export const runSql = async (sql: string, variables: Record<string, string>) => 
         ];
   const child = execFile(
     "docker",
-    composeArgs(composeFiles("single"), ["exec", "--no-TTY", ...command]),
-    { env: composeEnvironment("single") },
+    composeArgs(composeFiles(stack), ["exec", "--no-TTY", ...command]),
+    { env: composeEnvironment(stack) },
     (error, rows) => {
       if (error) reject(error);
       else resolve(rows.trim());

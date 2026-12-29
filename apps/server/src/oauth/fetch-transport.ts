@@ -34,12 +34,28 @@ const readUpTo = async (
   }
 };
 
+/** Cloudflare answers with these statuses itself when it can't reach a host. */
+const unreachableCodes = new Map([
+  [521, "ECONNREFUSED"],
+  [522, "ETIMEDOUT"],
+  [523, "EHOSTUNREACH"],
+  [524, "ETIMEDOUT"],
+  [525, "ERR_TLS_HANDSHAKE"],
+  [526, "ERR_TLS_CERT"],
+  [530, "ENOTFOUND"],
+]);
+
 /** Only for Workers, whose `fetch` reaches no private network. */
 export const fetchTransport: OutboundTransport =
   ({ maxBytes, timeoutMs }) =>
   async ({ url, ...request }) => {
     const signal = AbortSignal.timeout(timeoutMs);
     const { status, headers, body } = await fetch(url, { ...request, redirect: "manual", signal });
+    const code = unreachableCodes.get(status);
+    if (code !== undefined) {
+      await body?.cancel();
+      throw Object.assign(new Error(`Cloudflare answered ${status} for ${url.host}`), { code });
+    }
     return {
       status,
       contentType: headers.get("content-type") ?? undefined,

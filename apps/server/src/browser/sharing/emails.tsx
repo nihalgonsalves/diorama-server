@@ -2,14 +2,13 @@ import { Fragment } from "react";
 
 import { css } from "#styled-system/css";
 
+import { listFormat } from "../../shared/locale.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 const emailStyle = css({ color: "text-primary", fontWeight: "medium" });
 
-const andList = new Intl.ListFormat("en", { type: "conjunction" });
-
 export const Emails = ({ emails }: { emails: readonly string[] }) =>
-  andList.formatToParts(emails.map(withVisibleCharacters)).map(({ type, value }, index) =>
+  listFormat.formatToParts(emails.map(withVisibleCharacters)).map(({ type, value }, index) =>
     type === "element" ? (
       <bdi key={value} className={emailStyle}>
         {value}

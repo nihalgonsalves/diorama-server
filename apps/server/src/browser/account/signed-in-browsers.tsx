@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 
+import { locale } from "../../shared/locale.ts";
 import { pillStyle } from "../../shared/pill.ts";
 import { CardRows, Section } from "../../shared/section.tsx";
 import type { SignedInBrowser } from "../../shared/signed-in-browsers.ts";
@@ -24,7 +25,7 @@ const signInTimeOf = ({ signedInAt }: SignedInBrowser, now: Temporal.Instant, ti
   const instant = Temporal.Instant.from(signedInAt);
   const time = instant
     .toZonedDateTimeISO(timeZone)
-    .toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    .toLocaleString(locale, { hour: "2-digit", minute: "2-digit" });
   return `${dayOf(instant, now, timeZone)}, ${time}`;
 };
 

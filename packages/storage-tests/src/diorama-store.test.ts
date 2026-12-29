@@ -1,5 +1,6 @@
 import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
 import { createContentReader } from "@diorama-server/core/content/content-access";
+import { locationOf } from "@diorama-server/core/content/file-store";
 import { sha256Hex } from "@diorama-server/core/crypto/digest";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
 import type { Draft } from "@diorama-server/core/dioramas/draft-store";
@@ -625,7 +626,7 @@ describe("dioramas", () => {
     await service(alice).delete(purged.id);
     await service(alice).purge(purged.id);
     await deleteAbandonedFiles(stores);
-    await files.store.inOrg(alice.orgId).put(purged.id, "late", html("Late"));
+    await files.store.put(locationOf(purged), "late", html("Late"));
 
     await requestDeletionLongAgo(purged.id);
     await deleteAbandonedFiles(stores);
@@ -678,7 +679,7 @@ describe("dioramas", () => {
     files.failingDeletes.delete(id);
     expect([files.count(id), await countedFiles(id)]).toStrictEqual([3, 4]);
     await expect(
-      stores.dioramas.tryReserveStorage(alice.orgId, id, [
+      stores.dioramas.tryReserveStorage({ orgId: alice.orgId, dioramaId: id }, [
         { sha256: "00".repeat(32), size: staged.byteLength },
       ]),
     ).resolves.toStrictEqual({ outcome: "being-deleted" });
@@ -708,14 +709,14 @@ describe("dioramas", () => {
     const store = storage().dioramas;
     const content = html("Contested");
     const sha256 = await sha256Hex(content);
-    const orgFiles = files.store.inOrg(alice.orgId);
-    await store.tryReserveStorage(alice.orgId, id, [{ sha256, size: content.byteLength }]);
-    await orgFiles.put(id, sha256, content);
+    const location = locationOf(diorama);
+    await store.tryReserveStorage(location, [{ sha256, size: content.byteLength }]);
+    await files.store.put(location, sha256, content);
     await reserveLongAgo(storage(), id);
 
     const hour = Temporal.Duration.from({ hours: 1 });
     const { lease } = await store.leaseUnusedFiles(hour, hour, 20);
-    expect(lease.files).toStrictEqual([{ orgId: alice.orgId, dioramaId: id, sha256 }]);
+    expect(lease.files).toStrictEqual([{ ...location, sha256 }]);
     await expect(store.leaseUnusedFiles(hour, hour, 20)).resolves.toMatchObject({ checked: 0 });
 
     const reserve = vi.spyOn(store, "tryReserveStorage");
@@ -727,11 +728,11 @@ describe("dioramas", () => {
     await vi.waitFor(async () => {
       expect(reserve).toHaveResolvedWith({ outcome: "being-deleted" });
     });
-    await orgFiles.delete(id, sha256);
+    await files.store.delete(location, sha256);
     await store.endDeletionLease(lease, lease.files);
 
     await expect(publish).resolves.toMatchObject({ outcome: "published" });
-    await expect(orgFiles.stream(id, sha256)).resolves.toBeDefined();
+    await expect(files.store.stream(location, sha256)).resolves.toBeDefined();
     await expect(countedFiles(id)).resolves.toBe(2);
   });
 
@@ -739,7 +740,7 @@ describe("dioramas", () => {
     const { id } = await publishNew(alice, "Interrupted");
     const store = storage().dioramas;
     const contents = [{ sha256: await sha256Hex(html("Abandoned")), size: 1 }];
-    await store.tryReserveStorage(alice.orgId, id, contents);
+    await store.tryReserveStorage({ orgId: alice.orgId, dioramaId: id }, contents);
     await reserveLongAgo(storage(), id);
     const hour = Temporal.Duration.from({ hours: 1 });
     const { lease } = await store.leaseUnusedFiles(
@@ -749,7 +750,9 @@ describe("dioramas", () => {
     );
     expect(lease.files).toHaveLength(1);
 
-    await expect(store.tryReserveStorage(alice.orgId, id, contents)).resolves.toStrictEqual({
+    await expect(
+      store.tryReserveStorage({ orgId: alice.orgId, dioramaId: id }, contents),
+    ).resolves.toStrictEqual({
       outcome: "reserved",
     });
     await store.endDeletionLease(lease, lease.files);

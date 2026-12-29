@@ -14,7 +14,7 @@ import { createStoredFiles } from "./service/stored-files.ts";
 
 export const createDioramaService = ({
   dioramas,
-  files: fileStore,
+  files,
   drafts,
   comments,
   changes,
@@ -29,7 +29,6 @@ export const createDioramaService = ({
   const draftingFor = createDrafting(drafts);
 
   return (principal: Principal) => {
-    const files = fileStore.inOrg(principal.orgId);
     const accessLookup = createAccessLookup(dioramas, principal);
     const storedFiles = createStoredFiles(files);
     const { publishHeldDraft, reservePublish, ...publishing } = createPublishing({

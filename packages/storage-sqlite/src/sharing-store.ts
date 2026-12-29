@@ -1,19 +1,33 @@
+import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
 import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
   DioramaSharing,
+  Person,
+  ChangeGuestOutcome,
+  Guest,
   SharingStore,
   StoredAccessEntry,
 } from "@diorama-server/core/sharing/sharing-store";
-import { and, count, eq, or, sql } from "drizzle-orm";
+import { and, count, eq, or, type SQL, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { isEntryOf, isEveryoneEntry, recheckAccess } from "./access.ts";
 import { recordChange } from "./changes.ts";
-import { countInWindow, sameMembership } from "./columns.ts";
+import { countInWindow, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { eachOf, existsIn, foldCase, isAmong, now, selectRows } from "./expressions.ts";
-import { dioramaAccess, dioramas, memberships, orgs, personSearches, users } from "./schema.ts";
+import {
+  dioramaAccess,
+  dioramas,
+  guestAccess,
+  invitations,
+  memberships,
+  orgs,
+  personSearches,
+  users,
+} from "./schema.ts";
 
 const areEntriesOf = (subjects: AccessSubject[]) =>
   or(
@@ -35,7 +49,7 @@ const personFromRow = (row: { userId: string; name: string | null; email: string
 
 const owners = alias(users, "owners");
 
-const entriesChanged = (db: Database, dioramaId: string) =>
+export const entriesChanged = (db: Database, dioramaId: string) =>
   [
     db
       .update(dioramas)
@@ -44,8 +58,10 @@ const entriesChanged = (db: Database, dioramaId: string) =>
     recordChange(db, { dioramaId, topic: "access", change: {} }),
   ] as const;
 
+const sortKeyOf = ({ name, email }: Person) => foldCase(name ?? email ?? "");
+
 const nameToSortBy = ({ subject }: StoredAccessEntry) =>
-  subject.kind === "everyone" ? undefined : foldCase(subject.name ?? subject.email ?? "");
+  subject.kind === "everyone" ? undefined : sortKeyOf(subject);
 
 const byName = (one: StoredAccessEntry, other: StoredAccessEntry) => {
   const [first, second] = [nameToSortBy(one), nameToSortBy(other)];
@@ -54,9 +70,46 @@ const byName = (one: StoredAccessEntry, other: StoredAccessEntry) => {
   return first.localeCompare(second);
 };
 
+const listGuests = async (db: Database, dioramaId: string): Promise<Guest[]> => {
+  const rows = await db
+    .select({
+      userId: guestAccess.userId,
+      name: users.name,
+      email: users.email,
+      role: guestAccess.role,
+      invitedEmail: guestAccess.invitedEmail,
+    })
+    .from(guestAccess)
+    .innerJoin(users, eq(users.id, guestAccess.userId))
+    .where(eq(guestAccess.dioramaId, dioramaId))
+    .orderBy(guestAccess.userId);
+  return rows
+    .map(({ role, invitedEmail, ...person }) =>
+      Object.assign(personFromRow(person), { role, invitedEmail: invitedEmail ?? undefined }),
+    )
+    .toSorted((one, other) => sortKeyOf(one).localeCompare(sortKeyOf(other)));
+};
+
+const listInvitations = async (db: Database, dioramaId: string) => {
+  const rows = await db
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      role: invitations.role,
+      sentAt: invitations.sentAt,
+      expiresAt: invitations.expiresAt,
+    })
+    .from(invitations)
+    .where(and(eq(invitations.dioramaId, dioramaId), isLive(invitations.expiresAt)))
+    .orderBy(invitations.foldedEmail);
+  return rows.map(({ sentAt, ...invitation }) =>
+    Object.assign(invitation, { sentAt: sentAt ?? undefined }),
+  );
+};
+
 const readSharing = async (db: Database, dioramaId: string): Promise<DioramaSharing> => {
   // One statement, so that the version belongs to the entries.
-  const rows = await db
+  const entryRows = db
     .select({
       version: dioramas.accessVersion,
       orgName: orgs.name,
@@ -77,6 +130,11 @@ const readSharing = async (db: Database, dioramaId: string): Promise<DioramaShar
     .leftJoin(users, eq(users.id, dioramaAccess.userId))
     .where(eq(dioramas.id, dioramaId))
     .orderBy(dioramaAccess.userId);
+  const [rows, guests, pending] = await Promise.all([
+    entryRows,
+    listGuests(db, dioramaId),
+    listInvitations(db, dioramaId),
+  ]);
   const [first] = rows;
   if (!first) throw new Error("The diorama was purged");
   return {
@@ -102,8 +160,35 @@ const readSharing = async (db: Database, dioramaId: string): Promise<DioramaShar
         ];
       })
       .toSorted(byName),
+    guests,
+    invitations: pending,
   };
 };
+
+const changeGuest = async (
+  db: Database,
+  access: DioramaAccess<"share">,
+  userId: string,
+  changeTo: (isGuest: SQL | undefined) => BatchItem<"sqlite">,
+): Promise<ChangeGuestOutcome> =>
+  retryWhileStale(async () => {
+    const { current, isUnchanged } = await recheckAccess(db, access);
+    if (current.outcome !== "allowed") return current;
+    const { dioramaId } = current;
+    const isGuest = isGuestRow(dioramaId, userId);
+    if ((await db.$count(guestAccess, isGuest)) === 0) {
+      return { outcome: "not-a-guest", current: await readSharing(db, dioramaId) };
+    }
+    const changed = await commitIf(
+      db,
+      and(isUnchanged, existsIn(guestAccess, isGuest)),
+      changeTo(isGuest),
+      ...entriesChanged(db, dioramaId),
+    );
+    return changed.type === "refused"
+      ? "stale"
+      : { outcome: "saved", ...(await readSharing(db, dioramaId)) };
+  });
 
 export const createSqliteSharingStore = (db: Database): SharingStore => ({
   getSharing: async ({ dioramaId }) => readSharing(db, dioramaId),
@@ -211,17 +296,31 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
     };
   },
 
-  removeOwnEntry: async (access) =>
+  setGuestRole: async (access, userId, role) =>
+    changeGuest(db, access, userId, (isGuest) =>
+      db.update(guestAccess).set({ role }).where(isGuest),
+    ),
+
+  removeGuest: async (access, userId) =>
+    changeGuest(db, access, userId, (isGuest) => db.delete(guestAccess).where(isGuest)),
+
+  removeOwnAccess: async (access) =>
     retryWhileStale(async () => {
       const { current, isUnchanged } = await recheckAccess(db, access);
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
       const isOwnEntry = and(eq(dioramaAccess.dioramaId, dioramaId), isEntryOf(principal.id));
-      if ((await db.$count(dioramaAccess, isOwnEntry)) === 0) return { outcome: "no-entry" };
+      const isGuest = isGuestRow(dioramaId, principal.id);
+      const [entries, guests] = await Promise.all([
+        db.$count(dioramaAccess, isOwnEntry),
+        db.$count(guestAccess, isGuest),
+      ]);
+      if (entries + guests === 0) return { outcome: "no-entry" };
       const removed = await commitIf(
         db,
         isUnchanged,
         db.delete(dioramaAccess).where(isOwnEntry),
+        db.delete(guestAccess).where(isGuest),
         ...entriesChanged(db, dioramaId),
       );
       return removed.type === "refused" ? "stale" : { outcome: "removed" };

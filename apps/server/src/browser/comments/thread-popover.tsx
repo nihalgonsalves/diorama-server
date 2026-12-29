@@ -11,6 +11,7 @@ import { button } from "#styled-system/recipes";
 import type { Reply, Thread } from "../../shared/comments.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
 import { iconStyle } from "../../shared/icon.ts";
+import { locale } from "../../shared/locale.ts";
 
 import { BodyField } from "./body-field.tsx";
 import { useComments, useCommentsValue } from "./comments-context.ts";
@@ -68,7 +69,7 @@ const styles = {
 };
 
 const formatDate = (iso: string) =>
-  Temporal.Instant.from(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  Temporal.Instant.from(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
 const CommentItem = ({ comment, actions }: { comment: Reply; actions?: ReactNode }) => (
   <li className={styles.comment}>

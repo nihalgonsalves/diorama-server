@@ -26,6 +26,7 @@ export type Toggled = { pinned?: boolean; archived?: boolean };
 
 export const AppDioramaMenu = ({
   orgSlug,
+  homeOrgSlug,
   id,
   role,
   owner,
@@ -41,6 +42,7 @@ export const AppDioramaMenu = ({
   versionChoice,
 }: {
   orgSlug: string;
+  homeOrgSlug: string;
   id: TypeId<"dio">;
   role: Role;
   owner: string;
@@ -74,7 +76,7 @@ export const AppDioramaMenu = ({
     router.push(to).catch(console.error);
   };
   const leaveOrRefresh = async () => {
-    if (inShell) open(orgPath(orgSlug));
+    if (inShell) open(orgPath(homeOrgSlug));
     else await refresh();
   };
   // A refresh of the shell could move it to a newer version, losing unsaved work in its page.
@@ -121,7 +123,7 @@ export const AppDioramaMenu = ({
     mutationFn: async (details: DioramaDetails) =>
       orpc.dioramas.duplicate.call({ diorama_id: id, version_id: versionId, ...details }),
     onSuccess: ({ diorama: copy }) => {
-      if (inShell) open(viewerPath(orgSlug, copy.id));
+      if (inShell) open(viewerPath(homeOrgSlug, copy.id));
       else void refresh();
     },
   });
@@ -169,7 +171,7 @@ export const AppDioramaMenu = ({
             ? {
                 mutation: leaving,
                 note:
-                  visibility === "everyone"
+                  visibility === "everyone" && orgSlug === homeOrgSlug
                     ? "You lose the role that the owner gave you directly. You keep the access that everyone in your organization has."
                     : "You can’t open it any more, unless its owner shares it with you again.",
               }

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 
+import { contentRequestLimit } from "@diorama-server/core/content/request-limit";
 import { bindings, exports, triggers, type WorkerConfig } from "cf/config";
 import { z } from "zod";
 
@@ -38,6 +39,7 @@ export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig
   const { namePrefix, files, appSettings } = deployment;
   const storageName = `${namePrefix}-storage`;
   const deliveries = `${namePrefix}-deliveries`;
+  const email = appSettings["EMAIL_FROM"];
   const DB = bindings.d1({ name: namePrefix, id: deployment.databaseId });
   const site = {
     ...textBindings({
@@ -78,6 +80,13 @@ export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig
       env: {
         ...site,
         CONTENT_SECRET: bindings.secret(),
+        CONTENT_RATE_LIMIT: bindings.rateLimit({
+          namespace: deployment.contentRateLimitNamespace,
+          simple: {
+            limit: contentRequestLimit.requests,
+            period: contentRequestLimit.periodSeconds,
+          },
+        }),
       },
     },
     app: {
@@ -88,11 +97,13 @@ export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig
         ...common.compatibilityFlags,
         // Fetches of client-chosen URLs on our own zones take the public route.
         "global_fetch_strictly_public",
+        "queue_consumer_no_wait_for_wait_until",
       ],
       domains: [new URL(deployment.appUrl).hostname],
       assets: { runWorkerFirst: true, htmlHandling: "none" },
       triggers: [
-        triggers.queue({ name: deliveries, maxBatchTimeout: 0 }),
+        // A Worker can have six requests waiting for an answer, and one job can need five.
+        triggers.queue({ name: deliveries, maxBatchSize: 1, maxBatchTimeout: 0 }),
         triggers.scheduled({ schedule: "* * * * *" }),
         triggers.scheduled({ schedule: "*/10 * * * *" }),
       ],
@@ -108,6 +119,9 @@ export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig
         OAUTH_RATE_LIMIT: bindings.rateLimit({
           namespace: deployment.oauthRateLimitNamespace,
           simple: { limit: deployment.oauthRequestsPerMinute, period: 60 },
+        }),
+        ...(email !== undefined && {
+          EMAIL: bindings.sendEmail({ allowedSenderAddresses: [email] }),
         }),
       },
     },

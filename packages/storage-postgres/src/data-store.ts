@@ -1,4 +1,4 @@
-import { authorize, notFound } from "@diorama-server/core/auth/authorization";
+import { authorize, type DioramaAccess, notFound } from "@diorama-server/core/auth/authorization";
 import { displayName } from "@diorama-server/core/auth/display-names";
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
 import { dataQuotas, queryLimits } from "@diorama-server/core/data/data-quotas";
@@ -6,14 +6,20 @@ import { accessAllowsData } from "@diorama-server/core/data/data-rules";
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
 import type { ReadDocument, StoredDocument } from "@diorama-server/core/data/data-writes";
+import {
+  allPrivatePaths,
+  type PrivateArea,
+  privatePathsOf,
+  withPeople,
+} from "@diorama-server/core/data/private-areas";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { collectionOf } from "@diorama-server/protocol/data";
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, lt, lte, type SQL, sql } from "drizzle-orm";
 
-import { readDataRules } from "./access.ts";
+import { readDataRules, recheckAccess } from "./access.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { notifyChange } from "./change-feed.ts";
-import { ago } from "./columns.ts";
+import { ago, emailForOwnerOf } from "./columns.ts";
 import { recordContributor } from "./contributors.ts";
 import { documentColumns, selectQuery } from "./data-queries.ts";
 import type { Database, Transaction } from "./database.ts";
@@ -70,6 +76,40 @@ const readDocuments = async (tx: Transaction, dioramaId: string, paths: string[]
     ).map((document) => [document.path, document]),
   );
 
+const documentUsage = { documents: count(), bytes: sumOrZero(pageDocuments.bytes) };
+
+const usageOf = async (tx: Transaction, dioramaId: string, documents: SQL | undefined) => {
+  const [usage] = await tx
+    .select(documentUsage)
+    .from(pageDocuments)
+    .where(and(eq(pageDocuments.dioramaId, dioramaId), documents));
+  return usage ?? { documents: 0, bytes: 0 };
+};
+
+const arePathsIn = ({ from, before }: { from: string; before: string }) =>
+  and(gte(pageDocuments.path, from), lt(pageDocuments.path, before));
+
+const listPrivateAreas = async (
+  db: Database,
+  { dioramaId, orgId }: { dioramaId: string; orgId: string },
+): Promise<PrivateArea[]> => {
+  const areas = await db
+    .select({ userId: pageDocuments.updatedBy, ...documentUsage })
+    .from(pageDocuments)
+    .where(and(eq(pageDocuments.dioramaId, dioramaId), arePathsIn(allPrivatePaths)))
+    .groupBy(pageDocuments.updatedBy);
+  const people = await db
+    .select({ id: users.id, name: users.name, email: emailForOwnerOf({ id: dioramaId, orgId }) })
+    .from(users)
+    .where(
+      inArray(
+        users.id,
+        areas.map(({ userId }) => userId),
+      ),
+    );
+  return withPeople(areas, people);
+};
+
 /** Writes to a diorama's data apply one at a time, each numbered after the last. */
 export const lockPageData = async (tx: Transaction, dioramaId: string) => {
   const [state] = await tx
@@ -85,6 +125,33 @@ export const lockPageData = async (tx: Transaction, dioramaId: string) => {
   if (!state) throw new Error(`No page data row for ${dioramaId}`);
   return state;
 };
+
+const clearPrivateArea = async (
+  db: Database,
+  access: DioramaAccess<"manage_page_data">,
+  userId: string,
+) =>
+  db.transaction(async (tx) => {
+    const current = await recheckAccess(tx, access, "share");
+    if (current.outcome !== "allowed") return current;
+    const { dioramaId } = current;
+    const state = await lockPageData(tx, dioramaId);
+    const area = arePathsIn(privatePathsOf(userId));
+    const cleared = await usageOf(tx, dioramaId, area);
+    if (cleared.documents === 0) return { outcome: "cleared" as const };
+    await tx.delete(pageDocuments).where(and(eq(pageDocuments.dioramaId, dioramaId), area));
+    const seq = state.seq + 1;
+    await tx
+      .update(pageData)
+      .set({
+        seq,
+        documents: state.documents - cleared.documents,
+        bytes: state.bytes - cleared.bytes,
+      })
+      .where(eq(pageData.dioramaId, dioramaId));
+    await notifyChange(tx, dioramaId, "data", { seq, paths: null });
+    return { outcome: "cleared" as const };
+  });
 
 export const createPostgresDataStore = (db: Database): DataStore => {
   const allQueries = createConcurrencyQueue(maxQueries);
@@ -179,6 +246,7 @@ export const createPostgresDataStore = (db: Database): DataStore => {
             batch.writes.map(({ path }) => path),
           ),
           usage: { documents: state.documents, bytes: state.bytes },
+          lastWrittenByAuthor: await usageOf(tx, dioramaId, eq(pageDocuments.updatedBy, authorId)),
           version: state.seq + 1,
           at: state.lockedAt,
         });
@@ -249,5 +317,10 @@ export const createPostgresDataStore = (db: Database): DataStore => {
         return { outcome: "written", version };
       });
     },
+
+    listPrivateAreas: async ({ dioramaId, diorama }) =>
+      listPrivateAreas(db, { dioramaId, orgId: diorama.orgId }),
+
+    clearPrivateArea: async (access, userId) => clearPrivateArea(db, access, userId),
   };
 };

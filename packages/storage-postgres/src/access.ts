@@ -1,61 +1,83 @@
 import {
   type DioramaAccess,
-  type DioramaMember,
   type AuthorizedDiorama,
   authorize,
+  type Standing,
 } from "@diorama-server/core/auth/authorization";
 import type { DioramaAction } from "@diorama-server/core/auth/diorama-actions";
 import type { Principal } from "@diorama-server/core/auth/principal";
-import { sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { dataRulesSchema } from "@diorama-server/core/data/data-rules";
 import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
-import { and, eq, exists, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import { type PgColumn, QueryBuilder } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { sameMembership } from "./columns.ts";
+import { isGuestRow, sameMembership } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
-import { dioramaAccess, dioramas, dioramaVersions, liveDioramas, memberships } from "./schema.ts";
+import { existsIn } from "./expressions.ts";
+import {
+  dioramaAccess,
+  dioramas,
+  dioramaVersions,
+  guestAccess,
+  liveDioramas,
+  memberships,
+} from "./schema.ts";
 
-const membersSchema = z.array(
-  z.object({ userId: z.string(), sharedRoles: z.array(sharedRoleSchema) }),
-);
+const standingSchema = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("member"),
+      userId: z.string(),
+      sharedRoles: z.array(sharedRoleSchema),
+    }),
+    z.object({ kind: z.literal("guest"), userId: z.string(), role: guestRoleSchema }),
+  ])
+  .nullable() satisfies z.ZodType<Standing | null>;
+
+const rowSchema = z.object({ standing: standingSchema });
 
 export const isEveryoneEntry = eq(dioramaAccess.subject, "everyone");
 export const isEntryOf = (userId: PgColumn | string) =>
   and(eq(dioramaAccess.subject, "person"), eq(dioramaAccess.userId, userId));
 
 const isShared = (dioramaId: PgColumn, entry: SQL | undefined) =>
-  exists(
-    new QueryBuilder()
-      .select({ shared: sql`1` })
-      .from(dioramaAccess)
-      .where(and(eq(dioramaAccess.dioramaId, dioramaId), entry)),
-  );
+  existsIn(dioramaAccess, and(eq(dioramaAccess.dioramaId, dioramaId), entry));
 
 export const visibilityOf = (dioramaId: PgColumn) =>
-  sql<Visibility>`case when ${isShared(dioramaId, isEveryoneEntry)} then 'everyone' when ${isShared(dioramaId, eq(dioramaAccess.subject, "person"))} then 'people' else 'private' end`;
+  sql<Visibility>`case when ${isShared(dioramaId, isEveryoneEntry)} then 'everyone' when ${or(isShared(dioramaId, eq(dioramaAccess.subject, "person")), existsIn(guestAccess, eq(guestAccess.dioramaId, dioramaId)))} then 'people' else 'private' end`;
 
 export const hasOwnEntry = (dioramaId: PgColumn, userId: string) =>
-  sql<boolean>`${isShared(dioramaId, isEntryOf(userId))}`;
+  sql<boolean>`${or(isShared(dioramaId, isEntryOf(userId)), existsIn(guestAccess, isGuestRow(dioramaId, userId)))}`;
 
 export const areEntriesFor = (dioramaId: PgColumn, userId: PgColumn | string) =>
   and(eq(dioramaAccess.dioramaId, dioramaId), or(isEveryoneEntry, isEntryOf(userId)));
 
-export const memberOf = (diorama: { id: PgColumn; orgId: PgColumn }, userId: PgColumn | string) => {
+export const standingOf = (
+  diorama: { id: PgColumn; orgId: PgColumn },
+  userId: PgColumn | string,
+) => {
   const query = new QueryBuilder();
   const sharedRoles = query
     .select({ role: dioramaAccess.role })
     .from(dioramaAccess)
     .where(areEntriesFor(diorama.id, userId));
-  const members = query
+  const member = query
     .select({
-      all: sql`coalesce(json_agg(json_build_object('userId', ${memberships.userId}, 'sharedRoles', array(${sharedRoles}))), '[]')`,
+      standing: sql`json_build_object('kind', 'member', 'userId', ${memberships.userId}, 'sharedRoles', array(${sharedRoles}))`,
     })
     .from(memberships)
     .where(sameMembership(memberships, { userId, orgId: diorama.orgId }));
-  return sql`${members}`.mapWith(
-    (value: unknown): DioramaMember | undefined => membersSchema.parse(value)[0],
+  const guest = query
+    .select({
+      standing: sql`json_build_object('kind', 'guest', 'userId', ${guestAccess.userId}, 'role', ${guestAccess.role})`,
+    })
+    .from(guestAccess)
+    .where(isGuestRow(diorama.id, userId));
+  // In an object, as Drizzle doesn't map a null.
+  return sql`json_build_object('standing', coalesce((${member}), (${guest})))`.mapWith(
+    (value: unknown): Standing | undefined => rowSchema.parse(value).standing ?? undefined,
   );
 };
 
@@ -64,20 +86,15 @@ export const authorizedColumns = <
 >(
   { id, orgId, ownerId }: Table,
   userId: PgColumn | string,
-): Pick<Table, "id" | "orgId" | "ownerId"> & { member: ReturnType<typeof memberOf> } => ({
+): Pick<Table, "id" | "orgId" | "ownerId"> & { standing: ReturnType<typeof standingOf> } => ({
   id,
   orgId,
   ownerId,
-  member: memberOf({ id, orgId }, userId),
+  standing: standingOf({ id, orgId }, userId),
 });
 
 export const isMember = ({ id: userId, orgId }: Principal) =>
-  exists(
-    new QueryBuilder()
-      .select({ member: sql`1` })
-      .from(memberships)
-      .where(sameMembership(memberships, { userId, orgId })),
-  );
+  existsIn(memberships, sameMembership(memberships, { userId, orgId }));
 
 export const readDataRules = async (
   db: Database | Transaction,

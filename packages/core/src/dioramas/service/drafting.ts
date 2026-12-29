@@ -3,7 +3,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { notFound, type Refusal } from "../../auth/authorization.ts";
 import { orgUserOf, type Principal } from "../../auth/principal.ts";
 import { createConcurrencyLimiter, createConcurrencyQueue } from "../../concurrency.ts";
-import { type OrgFileStore, streamStored } from "../../content/file-store.ts";
+import { type FileStore, streamStored } from "../../content/file-store.ts";
 import { hashSecret } from "../../crypto/secrets.ts";
 import { generateToken } from "../../crypto/tokens.ts";
 import { dioramaLimits } from "../diorama-limits.ts";
@@ -109,7 +109,7 @@ export const createDrafting = (drafts: DraftStore) => {
   }: {
     principal: Principal;
     dioramas: DioramaStore;
-    files: OrgFileStore;
+    files: FileStore;
     accessLookup: AccessLookup;
     storedFiles: StoredFiles;
     publishHeldDraft: PublishHeldDraft;
@@ -136,7 +136,7 @@ export const createDrafting = (drafts: DraftStore) => {
       if (reserved.outcome === "full") return draftFull;
       let isAdded = false;
       try {
-        const storage = await reserveStorage(dioramas, principal.orgId, draft.dioramaId, added);
+        const storage = await reserveStorage(dioramas, draft, added);
         if (storage.outcome === "storage-full") return storageFull;
         const stored = await store();
         if (stored.outcome === "mismatch") return digestMismatch;
@@ -196,7 +196,7 @@ export const createDrafting = (drafts: DraftStore) => {
       if (held.outcome !== "held") return held;
       const { draft, diorama } = held;
       const applied = await applyChanges(held.files, fileChanges, async (file) =>
-        readText(draft.dioramaId, file),
+        readText(draft, file),
       );
       if (applied.outcome === "invalid") return applied;
       const { versionFiles, contents } = await hashFiles(applied.files);
@@ -208,7 +208,7 @@ export const createDrafting = (drafts: DraftStore) => {
         draft,
         added,
         receivedBytes(held.files, contents),
-        async () => uploadContents(draft.dioramaId, contents),
+        async () => uploadContents(draft, contents),
         async () =>
           drafts.changeFilesAt(
             draft,
@@ -317,7 +317,7 @@ export const createDrafting = (drafts: DraftStore) => {
         const held = await heldDraft(oauthGrantId, draftId);
         if (held.outcome !== "held") return held;
         const { draft, diorama } = held;
-        return { ...(await textFileIn(draft.dioramaId, held.files, path)), draft, diorama };
+        return { ...(await textFileIn(draft, held.files, path)), draft, diorama };
       },
 
       /** The storage layer refuses a body that does not match `sha256`. */
@@ -333,7 +333,7 @@ export const createDrafting = (drafts: DraftStore) => {
           draft,
           [file],
           received,
-          async () => files.putStream(draft.dioramaId, sha256, streamed.body, size),
+          async () => files.putStream(draft, sha256, streamed.body, size),
           async () => changeDraft(draft, { files: [file] }),
         );
         return changed.outcome === "changed" ? { outcome: "stored" as const, file } : changed;
@@ -354,7 +354,7 @@ export const createDrafting = (drafts: DraftStore) => {
           draft,
           archivedFiles,
           receivedBytes(writable.files, contents),
-          async () => uploadContents(draft.dioramaId, contents),
+          async () => uploadContents(draft, contents),
           async () => changeDraft(draft, { files: archivedFiles }),
         );
         return changed.outcome === "changed"
@@ -369,7 +369,7 @@ export const createDrafting = (drafts: DraftStore) => {
         ]);
         if (writable.outcome !== "writable") return writable;
         if (!file) return { outcome: "missing-file" as const };
-        const stream = await streamStored(files, draft.dioramaId, file.sha256);
+        const stream = await streamStored(files, draft, file.sha256);
         return { outcome: "read" as const, file, stream };
       },
 

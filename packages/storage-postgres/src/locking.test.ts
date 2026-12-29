@@ -1,4 +1,5 @@
 import { orgUserOf } from "@diorama-server/core/auth/principal";
+import { locationOf } from "@diorama-server/core/content/file-store";
 import {
   accessTo,
   createTestOrg,
@@ -129,10 +130,10 @@ describe("a sign-in whose account's access is ending", () => {
 });
 
 it("the cleanup leaves a file that an upload is reserving again", async () => {
-  const { owner, diorama } = await setUp();
+  const { diorama } = await setUp();
   const { id } = diorama;
   const { dioramas: store } = storage();
-  await store.tryReserveStorage(owner.orgId, id, [{ sha256: "reserving", size: 1 }]);
+  await store.tryReserveStorage(locationOf(diorama), [{ sha256: "reserving", size: 1 }]);
   await reserveLongAgo(storage(), id);
   const hour = Temporal.Duration.from({ hours: 1 });
   await getDb().transaction(async (tx) => {
@@ -155,13 +156,13 @@ it("uploads that wait for their personal org's lock leave connections for other 
   const { uploads } = await getDb().transaction(async (tx) => {
     await lockUntilTransactionEnds(tx, "org-files", owner.orgId);
     const started = Array.from({ length: 20 }, async (_, index) =>
-      storage().dioramas.tryReserveStorage(owner.orgId, diorama.id, [
+      storage().dioramas.tryReserveStorage(locationOf(diorama), [
         { sha256: `upload-${index}`, size: 1 },
       ]),
     );
     await waitForBlockedQuery(getDb());
     await expect(
-      storage().dioramas.tryReserveStorage(other.owner.orgId, other.diorama.id, [
+      storage().dioramas.tryReserveStorage(locationOf(other.diorama), [
         { sha256: "other", size: 1 },
       ]),
     ).resolves.toStrictEqual({ outcome: "reserved" });

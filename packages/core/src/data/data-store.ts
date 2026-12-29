@@ -2,10 +2,11 @@ import type { Query, WriteBatch } from "@diorama-server/protocol/data";
 import type { writeResultSchema } from "@diorama-server/protocol/data-api";
 import type * as z from "zod/mini";
 
-import type { NotFound } from "../auth/authorization.ts";
+import type { DioramaAccess, NotFound, Refusal } from "../auth/authorization.ts";
 
 import type { DataAccess } from "./data-rules.ts";
 import type { ReadDocument } from "./data-writes.ts";
+import type { PrivateArea } from "./private-areas.ts";
 
 type Forbidden = { outcome: "forbidden" };
 
@@ -27,4 +28,9 @@ export type DataStore = {
   get: (access: DataAccess, path: string) => Promise<DocumentRead>;
   query: (access: DataAccess, query: Query, options?: QueryOptions) => Promise<QueryRead>;
   write: (access: DataAccess, batch: WriteBatch) => Promise<DataWriteResult | NotFound>;
+  listPrivateAreas: (access: DioramaAccess<"manage_page_data">) => Promise<PrivateArea[]>;
+  clearPrivateArea: (
+    access: DioramaAccess<"manage_page_data">,
+    userId: string,
+  ) => Promise<{ outcome: "cleared" } | Refusal>;
 };

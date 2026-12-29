@@ -11,8 +11,10 @@ import type { Config } from "../config.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData } from "../routes/index-page.ts";
+import type { InvitationData } from "../routes/invitation-page.ts";
 import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
+import { unsubscribedPath } from "../shared/invitations.ts";
 import { loginPath } from "../shared/shell.ts";
 import { thumbnailPrefix } from "../shared/thumbnails.ts";
 
@@ -50,6 +52,8 @@ export type PageContext = {
     deleted: DeletedData;
     connectedApps: ConnectedAppsData;
     signedInBrowsers: SignedInBrowsersData;
+    invitation: InvitationData;
+    unsubscribingEmail: (token: string) => Promise<string | undefined>;
     orgOf: (principal: Principal) => Promise<Org>;
   };
   consent: ConsentProps | undefined;
@@ -129,6 +133,8 @@ export const createPages = ({
     deleted: throwingLoggable(data.deleted),
     connectedApps: throwingLoggable(data.connectedApps),
     signedInBrowsers: throwingLoggable(data.signedInBrowsers),
+    invitation: throwingLoggable(data.invitation),
+    unsubscribingEmail: throwingLoggable(data.unsubscribingEmail),
     orgOf: throwingLoggable(data.orgOf),
   };
 
@@ -187,6 +193,8 @@ export const createPages = ({
     ) => render(c, pageAt(c, consentPath), { signedIn: undefined, consent, formActions }),
     renderSignIn: async (c: Context, signIn: SignInProps) =>
       render(c, pageAt(c, loginPath), { signedIn: undefined, signIn }),
+    renderUnsubscribed: async (c: Context) =>
+      render(c, pageAt(c, unsubscribedPath), { signedIn: undefined }),
   };
 };
 

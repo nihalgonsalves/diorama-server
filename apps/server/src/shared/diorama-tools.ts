@@ -193,7 +193,7 @@ export const dioramaSummarySchema = z.object({
   visibility: z
     .enum(visibilities)
     .describe(
-      "private: only the owner can open it. people: shared with people directly. everyone: shared with everyone in the organization, and perhaps with people directly too.",
+      "private: only the owner can open it. people: shared with people directly. everyone: shared with everyone in its organization, and perhaps with people directly too.",
     ),
   shared_with_you: z
     .literal(true)

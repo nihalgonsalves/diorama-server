@@ -10,6 +10,7 @@ import {
 } from "@diorama-server/core/content/content-hosts";
 import type { ContentGrantHolder } from "@diorama-server/core/content/content-store";
 import { viewerPath } from "@diorama-server/core/orgs/org-paths";
+import type { Services } from "@diorama-server/core/services";
 import { typeId } from "@diorama-server/core/type-ids";
 import { returnPathSchema } from "@diorama-server/protocol/shell";
 import { zValidator } from "@hono/zod-validator";
@@ -38,10 +39,12 @@ export const createOpenRoutes = ({
   config,
   requireSession,
   contentAccess,
+  dioramasFor,
 }: {
   config: Config;
   requireSession: MiddlewareHandler<SessionEnv>;
   contentAccess: ContentAccess;
+  dioramasFor: Services["dioramasFor"];
 }) => {
   const hosts = createContentHosts(config);
 
@@ -107,14 +110,12 @@ export const createOpenRoutes = ({
     async (c) => {
       const { dioramaId, versionId } = c.req.valid("param");
       const { [returnPathParam]: pagePath } = c.req.valid("query");
+      const dioramas = dioramasFor(c.var.principal);
+      const diorama = (await dioramas.get(dioramaId)) ?? (await dioramas.getDeleted(dioramaId));
+      if (!diorama) return c.notFound();
       c.header("cache-control", "no-store");
       return c.redirect(
-        viewerPath(
-          c.var.principal.orgSlug,
-          typeId("dio", dioramaId),
-          typeId("ver", versionId),
-          pagePath,
-        ),
+        viewerPath(diorama.orgSlug, typeId("dio", dioramaId), typeId("ver", versionId), pagePath),
         303,
       );
     },

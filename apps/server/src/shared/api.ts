@@ -24,10 +24,20 @@ import {
   versionUuidSchema,
   versionNumberSchema,
 } from "./diorama-tools.ts";
+import {
+  acceptedInvitationSchema,
+  acceptInvitationInputSchema,
+  invitationInputSchema,
+  inviteInputSchema,
+  inviteResultSchema,
+} from "./invitations.ts";
 import { memberSummarySchema } from "./member.ts";
+import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
 import {
   dioramaSharingSchema,
   findPeopleInputSchema,
+  guestInputSchema,
+  guestRoleInputSchema,
   foundPeopleSchema,
   notMembersDataSchema,
   saveSharingInputSchema,
@@ -240,6 +250,16 @@ export const apiContract = {
       })
       .input(saveSharingInputSchema)
       .output(dioramaSharingSchema),
+    setGuestRole: procedure
+      .route({ method: "PUT", path: "/dioramas/{diorama_id}/guests/{user_id}" })
+      .errors({ CONFLICT: { data: dioramaSharingSchema } })
+      .input(guestRoleInputSchema)
+      .output(dioramaSharingSchema),
+    removeGuest: procedure
+      .route({ method: "DELETE", path: "/dioramas/{diorama_id}/guests/{user_id}" })
+      .errors({ CONFLICT: { data: dioramaSharingSchema } })
+      .input(guestInputSchema)
+      .output(dioramaSharingSchema),
     leave: procedure
       .route({
         method: "DELETE",
@@ -253,6 +273,37 @@ export const apiContract = {
       .errors({ TOO_MANY_REQUESTS: {} })
       .input(findPeopleInputSchema)
       .output(foundPeopleSchema),
+  },
+  invitations: {
+    send: procedure
+      .route({ method: "POST", path: "/dioramas/{diorama_id}/invitations" })
+      .input(inviteInputSchema)
+      .output(inviteResultSchema),
+    remove: procedure
+      .route({
+        method: "DELETE",
+        path: "/dioramas/{diorama_id}/invitations/{invitation_id}",
+        successStatus: 204,
+      })
+      .input(invitationInputSchema),
+    accept: procedure
+      .route({ method: "POST", path: "/invitations/accept" })
+      .input(acceptInvitationInputSchema)
+      .output(acceptedInvitationSchema),
+  },
+  /** Not for views: no tool deletes what other people keep private. */
+  privateAreas: {
+    list: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/private-areas" })
+      .input(dioramaIdInputSchema)
+      .output(privateAreaListSchema),
+    clear: procedure
+      .route({
+        method: "DELETE",
+        path: "/dioramas/{diorama_id}/private-areas/{user_id}",
+        successStatus: 204,
+      })
+      .input(clearPrivateAreaInputSchema),
   },
   /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
   connectedApps: {

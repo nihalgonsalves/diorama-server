@@ -38,6 +38,9 @@ const settingsSchema = z.record(
   z.string(),
 );
 
+/** Rate limits with the same number share their counts in the whole Cloudflare account. */
+const rateLimitNamespaceSchema = z.string().regex(/^[1-9][0-9]*$/);
+
 export const deploymentSchema = z.strictObject({
   namePrefix: z.string().regex(/^[a-z][a-z0-9-]*$/),
   appUrl: z.url(),
@@ -48,8 +51,8 @@ export const deploymentSchema = z.strictObject({
   files: z.strictObject({ bucket: z.string(), jurisdiction: z.string().optional() }),
   pageSources: z.string(),
   oauthRequestsPerMinute: z.int().min(1),
-  /** Rate limits with the same number share their counts in the whole Cloudflare account. */
-  oauthRateLimitNamespace: z.string().regex(/^[1-9][0-9]*$/),
+  oauthRateLimitNamespace: rateLimitNamespaceSchema,
+  contentRateLimitNamespace: rateLimitNamespaceSchema,
   appSettings: settingsSchema,
 });
 

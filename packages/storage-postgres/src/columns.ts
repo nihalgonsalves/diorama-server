@@ -1,9 +1,18 @@
 import type { OrgMember } from "@diorama-server/core/auth/principal";
-import { and, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
+import { z } from "zod";
 
-import { now } from "./expressions.ts";
-import { dioramaVersions, grants, memberships, orgMembers, users } from "./schema.ts";
+import { existsIn, now } from "./expressions.ts";
+import {
+  dioramaVersions,
+  grants,
+  guestAccess,
+  memberships,
+  orgMembers,
+  orgs,
+  users,
+} from "./schema.ts";
 
 export const interval = (duration: Temporal.Duration) =>
   sql`make_interval(secs => ${duration.total("seconds")})`;
@@ -51,10 +60,29 @@ export const sameMembership = (
   membership: MembershipColumns,
 ) => and(eq(row.userId, membership.userId), eq(row.orgId, membership.orgId));
 
-export const nameOfUser = (userId: PgColumn) =>
+export const isGuestRow = (dioramaId: PgColumn | string, userId: PgColumn | string) =>
+  and(eq(guestAccess.dioramaId, dioramaId), eq(guestAccess.userId, userId));
+
+const isInOrg = (orgId: string) =>
+  existsIn(memberships, sameMembership(memberships, { userId: users.id, orgId }));
+
+const emailIf = (isVisible: SQL | undefined) =>
+  sql`case when ${isVisible} then ${users.email} end`.mapWith((value: unknown) =>
+    z.string().nullable().parse(value),
+  );
+
+export const emailWithin = (viewerOrgId: string) => emailIf(isInOrg(viewerOrgId));
+
+export const emailForOwnerOf = (diorama: { id: string; orgId: string }) =>
+  emailIf(or(isInOrg(diorama.orgId), existsIn(guestAccess, isGuestRow(diorama.id, users.id))));
+
+export const nameOfUser = (userId: PgColumn, viewerOrgId: string) =>
   sql<
     string | null
-  >`(select coalesce(${users.name}, ${users.email}) from ${users} where ${users.id} = ${userId})`;
+  >`(select coalesce(${users.name}, ${emailWithin(viewerOrgId)}) from ${users} where ${users.id} = ${userId})`;
+
+export const slugOfOrg = (orgId: PgColumn) =>
+  sql`(select ${orgs.slug} from ${orgs} where ${orgs.id} = ${orgId})`.mapWith(orgs.slug);
 
 export const liveGrantOf = (token: MembershipColumns & { grantId: PgColumn | string }) =>
   and(eq(grants.id, token.grantId), sameMembership(grants, token), isLive(grants.expiresAt));

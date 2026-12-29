@@ -1,4 +1,4 @@
-import type { SharedRole } from "@diorama-server/core/auth/roles";
+import { guestRoleSchema, type SharedRole } from "@diorama-server/core/auth/roles";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { isDefinedError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { hstack, vstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { focusRing } from "../../shared/focus-ring.ts";
+import { locale } from "../../shared/locale.ts";
 import {
   type DioramaSharing,
   type EmailMatch,
@@ -18,13 +19,14 @@ import {
 import { orpc } from "../api-client.ts";
 
 import { roleOf, subjectOf } from "./access-changes.ts";
-import { RoleMenu } from "./choice-menu.tsx";
+import { guestRoleOptions, RoleMenu, sharedRoleOptions } from "./choice-menu.tsx";
 import { touchTarget } from "./dialog-styles.ts";
 import { splitEmails } from "./email-list.ts";
 import { Emails } from "./emails.tsx";
 import { Note } from "./note.tsx";
 import { PersonLabel, spokenName } from "./person-label.tsx";
 import { roleText } from "./role-text.ts";
+import type { Invitations } from "./use-invitations.ts";
 
 const styles = {
   section: vstack({ alignItems: "stretch", gap: "2", flexShrink: "0" }),
@@ -126,7 +128,7 @@ const PersonChoice = ({
     <ul className={styles.people}>
       {people.map((person) => {
         const taken = takenRole(sharing, person);
-        const joined = `Joined ${Temporal.Instant.from(person.member_since).toLocaleString(undefined, { dateStyle: "long" })}`;
+        const joined = `Joined ${Temporal.Instant.from(person.member_since).toLocaleString(locale, { dateStyle: "long" })}`;
         const addLabel = person.email_verified ? "Add" : "Add anyway";
         return (
           <li key={person.user_id} className={styles.person}>
@@ -166,6 +168,7 @@ export const AddPeople = ({
   fieldRef,
   onAdd,
   onRefused,
+  invitations,
 }: {
   dioramaId: TypeId<"dio">;
   sharing: DioramaSharing | undefined;
@@ -174,6 +177,7 @@ export const AddPeople = ({
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   onAdd: (people: Person[], role: SharedRole) => void;
   onRefused: () => void;
+  invitations: Invitations;
 }) => {
   const notesId = useId();
   const [text, setText] = useState("");
@@ -181,6 +185,7 @@ export const AddPeople = ({
   const [unresolved, setUnresolved] = useState(nothingUnresolved);
   const { problem, malformed, listed, unknown, unsure } = unresolved;
   const [choice] = unsure;
+  const isInviting = sharing?.org_kind === "personal";
 
   const keepInField = (next: Unresolved) => {
     setUnresolved(next);
@@ -198,6 +203,29 @@ export const AddPeople = ({
     }
     if (typed.emails.length === 0) {
       setUnresolved({ ...nothingUnresolved, malformed: typed.malformed });
+      return;
+    }
+    if (isInviting) {
+      const isOwner = (email: string) => email.toLowerCase() === sharing.owner.email?.toLowerCase();
+      const emails = typed.emails.filter((email) => !isOwner(email));
+      keepInField({
+        ...nothingUnresolved,
+        malformed: typed.malformed,
+        listed: typed.emails.filter(isOwner),
+      });
+      if (emails.length > 0) {
+        invitations.send(
+          { diorama_id: dioramaId, emails, role: guestRoleSchema.parse(role) },
+          {
+            onSuccess: ({ unsent }) => {
+              setText([...typed.malformed, ...unsent].join(", "));
+            },
+            onError: () => {
+              setText(text);
+            },
+          },
+        );
+      }
       return;
     }
     search.mutate(
@@ -237,8 +265,8 @@ export const AddPeople = ({
           className={styles.emails}
           rows={1}
           value={text}
-          readOnly={search.isPending}
-          aria-label="Add people by email"
+          readOnly={search.isPending || invitations.isSending}
+          aria-label={isInviting ? "Invite people by email" : "Add people by email"}
           placeholder="Add emails, separated by commas"
           aria-describedby={notesId}
           aria-invalid={problem !== undefined || malformed.length > 0 || unknown.length > 0}
@@ -261,6 +289,7 @@ export const AddPeople = ({
             <RoleMenu
               label="Role for the people you add"
               value={role}
+              options={isInviting ? guestRoleOptions : sharedRoleOptions}
               align="start"
               disabled={disabled}
               onChange={setRole}
@@ -272,13 +301,18 @@ export const AddPeople = ({
                 aria-disabled={disabled}
                 onClick={add}
               >
-                Add
+                {isInviting ? "Invite" : "Add"}
               </button>
             )}
           </div>
         )}
       </div>
       <div id={notesId} className={styles.notes} aria-live="polite">
+        {isInviting && text.trim() !== "" && (
+          <Note>
+            The email shows your address. Anyone with its link can accept it once, with any account.
+          </Note>
+        )}
         {problem !== undefined && <Note problem>{problem}</Note>}
         {malformed.length > 0 && (
           <Note problem>

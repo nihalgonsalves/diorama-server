@@ -9,6 +9,7 @@ import type { Database, Queries } from "./database.ts";
 import { createSqliteDioramaStore } from "./diorama-store.ts";
 import { createSqliteDraftStore } from "./draft-store.ts";
 import { createSqliteEventSubscriptionStore } from "./event-subscription-store.ts";
+import { createSqliteInvitationStore } from "./invitation-store.ts";
 import { createSqliteMemberStore } from "./member-store.ts";
 import { createSqliteOAuthStore } from "./oauth-store.ts";
 import { createSqliteOrgStore } from "./org-store.ts";
@@ -27,6 +28,7 @@ export const createSqliteStores = (
   content: createSqliteContentStore(db),
   data: createSqliteDataStore(db, queries),
   eventSubscriptions: createSqliteEventSubscriptionStore(db),
+  invitations: createSqliteInvitationStore(db),
   members: createSqliteMemberStore(db),
   oauth: createSqliteOAuthStore(db),
   orgs: createSqliteOrgStore(db),

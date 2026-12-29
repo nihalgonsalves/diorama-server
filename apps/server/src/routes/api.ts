@@ -7,9 +7,12 @@ import type { DioramaComments } from "@diorama-server/core/comments/comment-serv
 import { createConcurrencyLimiter } from "@diorama-server/core/concurrency";
 import type { ContentAccess } from "@diorama-server/core/content/content-access";
 import { bootstrapUrl, createContentHosts } from "@diorama-server/core/content/content-hosts";
+import type { PrivateArea } from "@diorama-server/core/data/private-areas";
+import { viewerPath } from "@diorama-server/core/orgs/org-paths";
 import type { Services } from "@diorama-server/core/services";
 import type {
   AccessEntry,
+  ChangeGuestOutcome,
   DioramaSharing,
   Person,
 } from "@diorama-server/core/sharing/sharing-store";
@@ -49,6 +52,12 @@ const personSummary = ({ userId, name, email }: Person) => ({
   ...(email === undefined ? {} : { email }),
 });
 
+const privateAreaSummary = ({ documents, bytes, ...person }: PrivateArea) => ({
+  ...personSummary(person),
+  documents,
+  bytes,
+});
+
 const sharingSummary = (sharing: DioramaSharing) => ({
   version: sharing.version,
   org_name: sharing.orgName,
@@ -61,7 +70,32 @@ const sharingSummary = (sharing: DioramaSharing) => ({
         : { kind: subject.kind },
     role,
   })),
+  guests: sharing.guests.map(({ role, invitedEmail, ...person }) => ({
+    ...personSummary(person),
+    role,
+    ...(invitedEmail !== undefined && { invited_email: invitedEmail }),
+  })),
+  invitations: sharing.invitations.map(({ id, email, role, sentAt, expiresAt }) => ({
+    id: typeId("inv", id),
+    email,
+    role,
+    was_sent: sentAt !== undefined,
+    expires_at: expiresAt.toString(),
+  })),
 });
+
+const changedGuests = (
+  errors: Parameters<typeof refusalError>[0] & {
+    CONFLICT: (options: { data: ReturnType<typeof sharingSummary> }) => Error;
+  },
+  changed: ChangeGuestOutcome,
+) => {
+  if (changed.outcome === "saved") return sharingSummary(changed);
+  if (changed.outcome === "not-a-guest") {
+    throw errors.CONFLICT({ data: sharingSummary(changed.current) });
+  }
+  throw refusalError(errors, changed);
+};
 
 const createApiRouter = ({
   config,
@@ -70,6 +104,8 @@ const createApiRouter = ({
   dioramasFor,
   commentsFor,
   sharingFor,
+  invitationsFor,
+  dataFor,
   oauthStore,
   sessionStore,
   viewRouter,
@@ -80,6 +116,8 @@ const createApiRouter = ({
   dioramasFor: Services["dioramasFor"];
   commentsFor: Services["commentsFor"];
   sharingFor: Services["sharingFor"];
+  invitationsFor: Services["invitationsFor"];
+  dataFor: Services["dataFor"];
   oauthStore: OAuthStore;
   sessionStore: SessionStore;
   viewRouter: ViewRouter;
@@ -184,6 +222,22 @@ const createApiRouter = ({
         for await (const listed of listings) yield commentListFor(context.principal, listed);
       }),
     },
+    privateAreas: {
+      list: api.privateAreas.list.handler(async ({ context, input, errors }) => {
+        const listed = await dataFor(context.principal).listPrivateAreas(input.diorama_id);
+        if (listed.outcome !== "listed") throw refusalError(errors, listed);
+        return {
+          areas: listed.areas.map(privateAreaSummary),
+        };
+      }),
+      clear: api.privateAreas.clear.handler(async ({ context, input, errors }) => {
+        const cleared = await dataFor(context.principal).clearPrivateArea(
+          input.diorama_id,
+          input.user_id,
+        );
+        if (cleared.outcome !== "cleared") throw refusalError(errors, cleared);
+      }),
+    },
     sharing: {
       get: api.sharing.get.handler(async ({ context, input, errors }) => {
         const read = await sharingFor(context.principal).get(input.diorama_id);
@@ -211,6 +265,22 @@ const createApiRouter = ({
         }
         throw refusalError(errors, saved);
       }),
+      setGuestRole: api.sharing.setGuestRole.handler(async ({ context, input, errors }) =>
+        changedGuests(
+          errors,
+          await sharingFor(context.principal).setGuestRole(
+            input.diorama_id,
+            input.user_id,
+            input.role,
+          ),
+        ),
+      ),
+      removeGuest: api.sharing.removeGuest.handler(async ({ context, input, errors }) =>
+        changedGuests(
+          errors,
+          await sharingFor(context.principal).removeGuest(input.diorama_id, input.user_id),
+        ),
+      ),
       leave: api.sharing.leave.handler(async ({ context, input, errors }) => {
         const left = await sharingFor(context.principal).leave(input.diorama_id);
         if (left.outcome !== "removed" && left.outcome !== "no-entry") {
@@ -235,6 +305,34 @@ const createApiRouter = ({
             ),
           })),
         };
+      }),
+    },
+    invitations: {
+      send: api.invitations.send.handler(async ({ context, input, errors }) => {
+        if (!invitationsFor) throw errors.NOT_FOUND();
+        const { diorama_id, ...invitation } = input;
+        const invited = await invitationsFor(context.principal).invite(diorama_id, invitation);
+        if (invited.outcome !== "invited") throw refusalError(errors, invited);
+        return {
+          unsent: invited.deliveries.flatMap(({ email, outcome }) =>
+            outcome === "sent" ? [] : email,
+          ),
+        };
+      }),
+      remove: api.invitations.remove.handler(async ({ context, input, errors }) => {
+        if (!invitationsFor) throw errors.NOT_FOUND();
+        const removed = await invitationsFor(context.principal).remove(
+          input.diorama_id,
+          input.invitation_id,
+        );
+        if (removed.outcome !== "removed") throw refusalError(errors, removed);
+      }),
+      accept: api.invitations.accept.handler(async ({ context, input, errors }) => {
+        if (!invitationsFor) throw errors.NOT_FOUND();
+        const accepted = await invitationsFor(context.principal).accept(input.token);
+        if (accepted.outcome !== "accepted") return { outcome: accepted.outcome };
+        const { dioramaId, orgSlug } = accepted;
+        return { outcome: "accepted", path: viewerPath(orgSlug, typeId("dio", dioramaId)) };
       }),
     },
     connectedApps: {

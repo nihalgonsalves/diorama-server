@@ -1,11 +1,11 @@
-import { sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { z } from "zod";
 
 import { dioramaUuidSchema as diorama_id } from "./diorama-tools.ts";
 
-const personSchema = z.object({
+export const personSchema = z.object({
   user_id: typeIdSchema("usr"),
   name: z.string().optional(),
   email: z.string().optional(),
@@ -23,12 +23,31 @@ const storedEntrySchema = z.object({
   role: sharedRoleSchema,
 });
 
+const guestSchema = personSchema.extend({
+  role: guestRoleSchema,
+  invited_email: z.string().optional(),
+});
+
+export type Guest = z.infer<typeof guestSchema>;
+
+const pendingInvitationSchema = z.object({
+  id: typeIdSchema("inv"),
+  email: z.string(),
+  role: guestRoleSchema,
+  was_sent: z.boolean(),
+  expires_at: z.string(),
+});
+
+export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
+
 export const dioramaSharingSchema = z.object({
   version: z.int(),
   org_name: z.string(),
   org_kind: z.enum(orgKinds),
   owner: personSchema,
   entries: z.array(storedEntrySchema),
+  guests: z.array(guestSchema),
+  invitations: z.array(pendingInvitationSchema),
 });
 
 export type DioramaSharing = z.infer<typeof dioramaSharingSchema>;
@@ -52,6 +71,13 @@ export const saveSharingInputSchema = z.object({
     )
     .max(maxEntries),
 });
+
+export const guestInputSchema = z.object({
+  diorama_id,
+  user_id: uuidFromTypeIdSchema("usr"),
+});
+
+export const guestRoleInputSchema = guestInputSchema.extend({ role: guestRoleSchema });
 
 export const emailSchema = z.string().trim().pipe(z.email().max(320));
 

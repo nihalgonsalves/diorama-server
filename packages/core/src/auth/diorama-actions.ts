@@ -7,6 +7,7 @@ export const minimumRoles = {
   resolve_comment: "commenter",
   publish: "editor",
   share: "owner",
+  manage_page_data: "owner",
   archive: "owner",
   delete: "owner",
   restore: "owner",
