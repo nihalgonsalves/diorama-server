@@ -22,5 +22,8 @@ skills:
   dirs:
     - .agents/skills
     - .claude/skills
+overrides:
+  # Only codegen uses PGlite. As an optional peer, it would be installed in production too.
+  "drizzle-orm>@electric-sql/pglite": "-"
 patchedDependencies:
   zod@4.6.7: patches/zod@4.6.7.patch
