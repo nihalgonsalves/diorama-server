@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +22,12 @@ const deployment = await readDeployment(file);
 const provider = providerSecretName(deployment);
 const { SERVER_SECRET, CONTENT_SECRET, OIDC_CLIENT_SECRET, HOSTED_PROVIDER_CONFIG, ...env } =
   process.env;
+
+const commitSha = execFileSync(
+  "git",
+  ["describe", "--always", "--exclude=*", "--abbrev=40", "--dirty"],
+  { cwd: import.meta.dirname, encoding: "utf8" },
+).trim();
 
 const writeSecrets = (directory: string) => {
   const { SERVER_SECRET: server, CONTENT_SECRET: content } = z
@@ -64,7 +70,7 @@ const cf = async (...args: string[]) => {
   interruption.signal.throwIfAborted();
   const child = spawn("cf", args, {
     stdio: "inherit",
-    env: { ...env, DIORAMA_DEPLOYMENT: path.resolve(file) },
+    env: { ...env, DIORAMA_DEPLOYMENT: path.resolve(file), COMMIT_SHA: commitSha },
     signal: interruption.signal,
   });
   const [exitCode] = z.tuple([z.int().nullable()], z.unknown()).parse(await once(child, "close"));

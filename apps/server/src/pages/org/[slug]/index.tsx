@@ -5,14 +5,16 @@ import type { PageProps } from "waku/router";
 import { Link } from "waku/router/client";
 
 import { AppDioramaMenu } from "../../../browser/diorama-menu/app-diorama-menu.tsx";
+import { FirstDiorama } from "../../../browser/index/first-diorama.tsx";
 import { IndexList } from "../../../browser/index/index-list.tsx";
 import { withVisibleCharacters } from "../../../browser/visible-characters.ts";
 import { AppPage } from "../../../components/app-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
+import { connectedAppNames } from "../../../shared/connected-apps.ts";
 import { DioramaGrid, nextPageHref, type ThumbnailProps } from "../../../shared/diorama-grid.tsx";
 import { EmptyList } from "../../../shared/empty-list.tsx";
 import { listLayoutCookie, listLayoutSchema } from "../../../shared/list-layout.ts";
-import { listPath, scopesIn } from "../../../shared/list-search.ts";
+import { everyoneAt, listPath, scopesIn } from "../../../shared/list-search.ts";
 import { statusStyle } from "../../../shared/status.ts";
 import { ThumbnailImage } from "../../../shared/thumbnail-image.tsx";
 import { thumbnailPath } from "../../../shared/thumbnails.ts";
@@ -27,7 +29,7 @@ const IndexThumbnail = ({ diorama, className }: ThumbnailProps) => (
 );
 
 export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
-  const { principal, data, respondWith } = signedInPageContext();
+  const { appName, principal, data, mcpUrl, respondWith } = signedInPageContext();
   const { orgSlug } = principal;
   const orgSlugOf = ({ url }: { url: string }) => orgSlugIn(new URL(url).pathname) ?? orgSlug;
   const [listed, org] = await Promise.all([data.index(principal, query), data.orgOf(principal)]);
@@ -43,6 +45,15 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   }
   const { query: searched, scope, archived } = listed;
   const search = { query: searched, scope, archived };
+  const isFirstPage = !new URLSearchParams(query).has("cursor");
+  const showsFirstDiorama =
+    isFirstPage &&
+    (scope === "direct" || scope === "owned") &&
+    searched === undefined &&
+    !archived &&
+    listed.dioramas.length === 0 &&
+    (listed.pinned ?? []).length === 0;
+  const connectedApps = showsFirstDiorama ? await data.connectedApps(principal) : [];
   const layout = listLayoutSchema.parse(getCookie(getContext(), listLayoutCookie));
 
   return (
@@ -58,16 +69,30 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
           dioramas={listed.dioramas}
           pinned={listed.pinned}
           empty={
-            <EmptyList
-              search={search}
-              scopes={scopes}
-              orgName={orgName}
-              renderSearch={({ search: to, className, children }) => (
-                <Link to={listPath(orgSlug, to)} className={className}>
-                  {children}
-                </Link>
-              )}
-            />
+            showsFirstDiorama ? (
+              <FirstDiorama
+                server={{ appName, mcpUrl: mcpUrl.href }}
+                scope={scope}
+                connectedApps={connectedAppNames(connectedApps)}
+              >
+                {scopes.includes("everyone") ? (
+                  <Link to={listPath(orgSlug, { ...search, scope: "everyone" })}>
+                    See what’s shared with {everyoneAt(orgName)}
+                  </Link>
+                ) : undefined}
+              </FirstDiorama>
+            ) : (
+              <EmptyList
+                search={search}
+                scopes={scopes}
+                orgName={orgName}
+                renderSearch={({ search: to, className, children }) => (
+                  <Link to={listPath(orgSlug, to)} className={className}>
+                    {children}
+                  </Link>
+                )}
+              />
+            )
           }
           nextCursor={listed.nextCursor}
           now={Temporal.Now.instant()}

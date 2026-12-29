@@ -14,10 +14,10 @@ export const createInvitationSender = ({
   config,
   sendEmail,
 }: {
-  config: Pick<Config, "appName" | "publicUrl" | "serverSecrets">;
+  config: Pick<Config, "appName" | "privacyUrl" | "publicUrl" | "serverSecrets">;
   sendEmail: EmailSender;
 }): SendInvitation => {
-  const { appName, publicUrl } = config;
+  const { appName, privacyUrl, publicUrl } = config;
   const unsubscribeLinks = createUnsubscribeLinks(config);
 
   const compose = async ({
@@ -33,6 +33,7 @@ export const createInvitationSender = ({
       "The link works once, for 7 days. Anyone who has it can use it, so don't forward this email.";
     const ignore = `If you don't know ${inviterEmail}, ignore this email.`;
     const stop = "Don't send me any more invitations";
+    const privacy = "Privacy policy";
     return {
       to,
       subject: `${inviterEmail} invited you to a page on ${appName}`,
@@ -42,6 +43,7 @@ export const createInvitationSender = ({
         terms,
         ignore,
         `${stop}:\n${unsubscribeUrl}`,
+        ...(privacyUrl === undefined ? [] : [`${privacy}:\n${privacyUrl}`]),
       ].join("\n\n"),
       html: (
         await html`<!doctype html>
@@ -52,6 +54,7 @@ export const createInvitationSender = ({
               <p>${terms}</p>
               <p>${ignore}</p>
               <p><a href="${unsubscribeUrl}">${stop}</a></p>
+              ${privacyUrl !== undefined && html`<p><a href="${privacyUrl}">${privacy}</a></p>`}
             </body>
           </html>`
       ).toString(),

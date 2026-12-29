@@ -21,6 +21,7 @@ import type { IndexData } from "../routes/index-page.ts";
 import type { InvitationData } from "../routes/invitation-page.ts";
 import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
+import { isDocsPath } from "../shared/docs.ts";
 import { unsubscribedPath } from "../shared/invitations.ts";
 import { signInPagePath } from "../shared/shell.ts";
 import { thumbnailPrefix } from "../shared/thumbnails.ts";
@@ -57,6 +58,11 @@ export type PageContext = {
   appName: string;
   publicUrl: URL;
   mcpUrl: URL;
+  sourceUrl: string;
+  privacyUrl: string | undefined;
+  termsUrl: string | undefined;
+  legalNoticeUrl: string | undefined;
+  version: string | undefined;
   signedIn: SignedIn;
   data: {
     index: IndexData;
@@ -70,6 +76,7 @@ export type PageContext = {
   };
   consent: ConsentProps | undefined;
   signIn: SignInProps | undefined;
+  isHomePage: boolean;
   /** For document responses only: client navigations show the page as it is. */
   respondWith: (status: 400) => void;
 };
@@ -80,17 +87,21 @@ export type PageRenderer = {
 };
 
 /**
- * One policy for every page, as navigating on the client keeps the first document's.
+ * Navigating on the client keeps the first document's policy, so pages share one. Only the docs
+ * allow style attributes, for Fumadocs.
  */
 const pagePolicy = (
   nonce: string,
   { frameSrc, imgSrc, manifestSrc }: { frameSrc: string; imgSrc: string; manifestSrc: string },
+  { styleAttributes }: { styleAttributes: boolean },
 ) =>
   [
     "default-src 'none'",
     `script-src 'nonce-${nonce}' 'strict-dynamic'${import.meta.env.DEV ? " 'unsafe-eval'" : ""}`,
     // Vite adds stylesheets as inline elements in development.
     `style-src 'self'${import.meta.env.DEV ? " 'unsafe-inline'" : ""}`,
+    ...(styleAttributes ? ["style-src-attr 'unsafe-inline'"] : []),
+    "font-src 'self'",
     `img-src ${imgSrc} data:`,
     `manifest-src ${manifestSrc}`,
     "connect-src 'self'",
@@ -152,10 +163,12 @@ export const createPages = ({
       signedIn,
       consent,
       signIn,
+      isHomePage = false,
     }: {
       signedIn: SignedIn;
       consent?: ConsentProps;
       signIn?: SignInProps;
+      isHomePage?: boolean;
     },
   ) => {
     const nonce = crypto.getRandomValues(new Uint8Array(18)).toBase64();
@@ -165,10 +178,16 @@ export const createPages = ({
       appName: config.appName,
       publicUrl: config.publicUrl,
       mcpUrl: config.mcpUrl,
+      sourceUrl: config.sourceUrl,
+      privacyUrl: config.privacyUrl,
+      termsUrl: config.termsUrl,
+      legalNoticeUrl: config.legalNoticeUrl,
+      version: config.telemetry.serviceVersion,
       signedIn,
       data: loggableData,
       consent,
       signIn,
+      isHomePage,
       respondWith: (status) => {
         documentStatus = status;
       },
@@ -184,13 +203,17 @@ export const createPages = ({
         : rendered.status;
     const headers = new Headers(rendered.headers);
     headers.set("cache-control", "no-store");
-    headers.set("content-security-policy", pagePolicy(nonce, sources));
+    // A missing docs page shows the app's own 404 page.
+    const styleAttributes = status === 200 && isDocsPath(new URL(request.url).pathname);
+    headers.set("content-security-policy", pagePolicy(nonce, sources, { styleAttributes }));
     // Through the context, for the cookies routes set before rendering.
     return c.newResponse(rendered.body, new Response(null, { status, headers }));
   };
 
   return {
     render: async (c: Context, signedIn: SignedIn) => render(c, c.req.raw, { signedIn }),
+    renderHome: async (c: Context) =>
+      render(c, c.req.raw, { signedIn: undefined, isHomePage: true }),
     renderConsent: async (c: Context, consent: ConsentProps) =>
       render(c, pageAt(c, consentPath), { signedIn: undefined, consent }),
     renderSignIn: async (c: Context, signIn: SignInProps) =>

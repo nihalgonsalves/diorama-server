@@ -11,13 +11,13 @@ import { CardRows, Section } from "../../shared/section.tsx";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
+import { ConnectApp } from "../connect/connect-app.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefresh } from "../use-refresh.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
 
 import { AccountRow, quietButton } from "./account-row.tsx";
-import { ConnectApp } from "./connect-app.tsx";
 import { dayOf } from "./day.ts";
 
 type Disconnecting = ConnectedApp | "all";

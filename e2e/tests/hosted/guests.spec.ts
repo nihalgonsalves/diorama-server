@@ -1,20 +1,8 @@
-import type { GuestRole } from "@diorama-server/core/auth/roles";
-import { typeIdSchema, uuidFromTypeId } from "@diorama-server/core/type-ids";
-
 import { alice, bob, expect, test } from "../../src/fixtures.ts";
-import { hostedTarget, signInWithGoogle } from "../../src/hosted.ts";
+import { addGuest, hostedTarget, signInWithGoogle } from "../../src/hosted.ts";
 import { connectMcp, publish } from "../../src/mcp.ts";
 import { chooseFromMenu, listTab } from "../../src/menus.ts";
-import { runSql, stacks } from "../../src/stack.ts";
-
-const addGuest = async (dioramaId: string, email: string, role: GuestRole) =>
-  runSql(
-    `INSERT INTO guest_access (diorama_id, user_id, role)
-     SELECT dioramas.id, users.id, :'role' FROM dioramas, users
-     WHERE dioramas.id = :'diorama' AND users.email = :'email';`,
-    { diorama: uuidFromTypeId(typeIdSchema("dio").parse(dioramaId)), email, role },
-    "hosted",
-  );
+import { stacks } from "../../src/stack.ts";
 
 test("a guest from another organization opens a diorama until its owner removes them", async ({
   page,

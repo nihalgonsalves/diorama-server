@@ -51,14 +51,17 @@ import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
+import { createFirstDioramaProgress } from "./routes/first-diorama.ts";
 import { createIndexData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
+import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
 import { createOpenRoutes } from "./routes/open.ts";
 import { createShellData } from "./routes/shell.ts";
 import { createThumbnailRoutes } from "./routes/thumbnails.ts";
 import { createUnsubscribeRoutes } from "./routes/unsubscribe.ts";
 import { apiPrefix } from "./shared/api.ts";
 import { unsubscribePath } from "./shared/invitations.ts";
+import { llmsTxtPath } from "./shared/llms-txt.ts";
 import { signInPath } from "./shared/shell.ts";
 import { createViewRouter } from "./view-router.ts";
 
@@ -141,6 +144,7 @@ export const createApp = ({
   );
 
   const unsubscribeLinks = createUnsubscribeLinks(config);
+  const connectedApps = createConnectedAppsData({ store, clientNames });
   const pages = createPages({
     config,
     renderer: pageRenderer,
@@ -148,7 +152,7 @@ export const createApp = ({
       index: createIndexData({ config, dioramasFor }),
       shell: createShellData({ config, dioramasFor }),
       deleted: createDeletedData({ dioramasFor }),
-      connectedApps: createConnectedAppsData({ store, clientNames }),
+      connectedApps,
       signedInBrowsers: createSignedInBrowsersData({ sessions }),
       invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
       unsubscribingEmail: unsubscribeLinks.emailIn,
@@ -269,6 +273,7 @@ export const createApp = ({
       sharingFor,
       invitationsFor,
       dataFor,
+      firstDioramaProgress: createFirstDioramaProgress({ dioramasFor, connectedApps }),
       oauthStore: store,
       sessionStore: sessions,
       viewRouter,
@@ -290,9 +295,20 @@ export const createApp = ({
     "/",
     createOpenRoutes({ config, requireSession: signInFirst, contentAccess, dioramasFor }),
   );
-  app.get("/", signInFirst, async (c) => {
+  app.route("/", createLlmsTxtRoute({ config, signUp: mode.signUp }));
+  app.get("/", browserSessions.loadSession, async (c) => {
     c.header("cache-control", "no-store");
-    return c.redirect(orgPath(c.var.principal.orgSlug), 303);
+    const { signedIn } = c.var;
+    if (signedIn) return c.redirect(orgPath(signedIn.principal.orgSlug), 303);
+    switch (mode.signUp.type) {
+      case "open":
+        c.header("link", `<${llmsTxtPath}>; rel="describedby"; type="text/plain"`);
+        return pages.renderHome(c);
+      case "members-only":
+        return c.redirect(new URL(signInPath("/"), config.publicUrl), 303);
+      default:
+        return mode.signUp satisfies never;
+    }
   });
 
   if (invitationsFor) {

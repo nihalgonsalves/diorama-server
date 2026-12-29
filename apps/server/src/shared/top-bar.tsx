@@ -1,15 +1,23 @@
 import type { ReactNode } from "react";
 
-import { css } from "#styled-system/css";
+import { css, cva } from "#styled-system/css";
 import { hstack } from "#styled-system/patterns";
 
 const styles = {
-  bar: css({
-    flexShrink: "0",
-    borderBottomWidth: "regular",
-    borderBottomStyle: "solid",
-    borderBottomColor: "border-bar",
-    background: "background-bar",
+  bar: cva({
+    base: { flexShrink: "0" },
+    variants: {
+      look: {
+        bar: {
+          borderBottomWidth: "regular",
+          borderBottomStyle: "solid",
+          borderBottomColor: "border-bar",
+          background: "background-bar",
+        },
+        stage: { background: "stage", color: "on-stage" },
+      },
+      sticky: { true: { position: "sticky", top: "0", zIndex: "1" } },
+    },
   }),
   row: css({
     display: "grid",
@@ -30,12 +38,16 @@ export const TopBar = ({
   start,
   center,
   end,
+  look = "bar",
+  sticky = false,
 }: {
   start: ReactNode;
   center?: ReactNode;
   end?: ReactNode;
+  look?: "bar" | "stage";
+  sticky?: boolean;
 }) => (
-  <header className={styles.bar}>
+  <header className={styles.bar({ look, sticky })}>
     <div className={styles.row}>
       <div className={styles.start}>{start}</div>
       <div>{center}</div>

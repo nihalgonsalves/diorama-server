@@ -13,6 +13,35 @@
   --color-background-comment: var(--color-background-brand);
   --color-text-on-comment: var(--color-text-on-brand);
 
+  --color-claude-surface: #faf9f5;
+  --color-claude-sidebar: #f0e6dc;
+  --color-claude-accent: #d97757;
+  --color-claude-message: #f0e6dc;
+  --color-claude-on-message: #241941;
+  --color-chatgpt-surface: #212121;
+  --color-chatgpt-sidebar: #181818;
+  --color-chatgpt-accent: #ffffff;
+  --color-chatgpt-message: #3a3a3a;
+  --color-chatgpt-on-message: #ffffff;
+
+  --color-paper: #fffbee;
+  --color-paper-hover: #fff1ac;
+  --color-paper-ink: #241941;
+  --color-paper-purple: #4b25cc;
+  --color-paper-lilac: #b5a2ff;
+  --color-paper-sun: #ffce47;
+  --color-paper-mint: #9fe1cb;
+  --color-paper-orange: #ef9229;
+  --color-paper-shade: rgb(76 44 160 / 18%);
+  --color-paper-shade-deep: rgb(76 44 160 / 40%);
+
+  --color-stage: light-dark(var(--color-background-primary), var(--color-background-secondary));
+  --color-stage-light: var(--color-background-tertiary);
+  --color-stage-shadow: var(--color-background-tertiary);
+  --color-stage-wire: var(--color-border-primary);
+  --color-on-stage: var(--color-text-primary);
+  --color-on-stage-secondary: var(--color-text-secondary);
+
   /* Set from MCP Apps hosts' `safeAreaInsets` in views. */
   --safe-area-top: 0px;
   --safe-area-right: 0px;
@@ -52,6 +81,14 @@
     --color-text-on-avatar: light-dark(oklch(1 0 0), var(--color-text-on-comment));
     --color-background-comment: oklch(0.872 0.155 88.2);
     --color-text-on-comment: oklch(0.251 0.073 293.1);
+
+    --color-paper-purple: #673df6;
+    --color-stage: light-dark(#e6deff, #241941);
+    --color-stage-light: light-dark(#fbf9ff, #4a3591);
+    --color-stage-shadow: light-dark(#6f5ab0, #0d0719);
+    --color-stage-wire: light-dark(#9382cf, #7a68b8);
+    --color-on-stage: light-dark(#241941, #fffbee);
+    --color-on-stage-secondary: light-dark(#57477f, #cfc3f0);
   }
 }
 

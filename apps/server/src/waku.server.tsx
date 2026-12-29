@@ -5,7 +5,7 @@ import { platformAdapter } from "#platform-adapter";
 
 import { nonceInterceptor, orgInterceptor, sessionInterceptor } from "./http/page-interceptors.ts";
 
-const { unstable_routerOptions: pages } = fsRouter(import.meta.glob("./pages/**/*.tsx"));
+const { unstable_routerOptions: pages } = fsRouter(import.meta.glob("./pages/**/*.{ts,tsx}"));
 
 // Not in pages/_interceptors: the session interceptor needs the router's `resolve`.
 export default platformAdapter(

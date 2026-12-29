@@ -1,0 +1,96 @@
+import type { Page } from "@playwright/test";
+
+import { expect, test } from "../../src/fixtures.ts";
+import { addGuest, hostedTarget, signInWithGitHub } from "../../src/hosted.ts";
+import { connectMcp, publish } from "../../src/mcp.ts";
+import { listTab } from "../../src/menus.ts";
+import { stacks } from "../../src/stack.ts";
+
+const { appUrl } = stacks.hosted;
+const target = { ...hostedTarget, signIn: signInWithGitHub };
+const firstPage = "<!doctype html><h1>First</h1>";
+
+const openLibrary = async (page: Page, person: string) => {
+  await page.goto(new URL("/auth/sign-in?return_to=/", appUrl).href);
+  await signInWithGitHub(page, person);
+  await expect(page).toHaveURL(/\/org\//);
+};
+
+test("a new person's library follows them from connecting an app to their first page", async ({
+  page,
+  browser,
+}) => {
+  const person = `person-${crypto.randomUUID()}`;
+  await openLibrary(page, person);
+  const steps = page.getByRole("region", { name: "Make a diorama" });
+  await expect(steps.getByRole("link", { name: "Claude" })).toHaveAttribute(
+    "href",
+    new RegExp(encodeURIComponent(new URL("/mcp", appUrl).href)),
+  );
+  await expect(steps.getByText("Make a diorama to plan my week.")).toBeHidden();
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+  await steps.getByRole("button", { name: "Claude Code" }).click();
+  const instructions = page.getByRole("dialog", { name: "Connect Claude Code" });
+  await expect(instructions).toBeVisible();
+
+  const { client, provider } = await connectMcp(browser, person, { target });
+  await expect(
+    page.getByText(`${provider.clientMetadata.client_name ?? ""}” is connected`),
+  ).toBeVisible();
+  await expect(instructions).toBeVisible();
+  await instructions.getByRole("button", { name: "Done" }).click();
+  await expect(steps.getByText("Make a diorama to plan my week.")).toBeVisible();
+  await expect(steps.getByRole("link", { name: "Claude" })).toBeHidden();
+  await steps.getByRole("button", { name: "Connect another app" }).click();
+  await expect(steps.getByRole("link", { name: "Claude" })).toBeVisible();
+
+  const title = `First ${crypto.randomUUID()}`;
+  await publish(client, firstPage, title);
+  await client.close();
+  await expect(page.getByRole("link", { name: title })).toBeVisible();
+  await expect(steps).toBeHidden();
+  expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+});
+
+test("a library that can't check for progress stays as it is, and recovers", async ({
+  page,
+  browser,
+}) => {
+  const person = `person-${crypto.randomUUID()}`;
+  await openLibrary(page, person);
+  const steps = page.getByRole("region", { name: "Make a diorama" });
+  await steps.getByRole("button", { name: "Claude Code" }).click();
+  const instructions = page.getByRole("dialog", { name: "Connect Claude Code" });
+  await expect(instructions).toBeVisible();
+
+  const checks = "**/api/first-diorama?**";
+  let refusals = 0;
+  await page.route(checks, async (route) => {
+    refusals += 1;
+    await route.fulfill({ status: 500 });
+  });
+  await expect.poll(() => refusals, { timeout: 15_000 }).toBeGreaterThan(1);
+  await expect(instructions).toBeVisible();
+  await page.unroute(checks);
+
+  const { client } = await connectMcp(browser, person, { target });
+  await client.close();
+  await expect(page.getByText(/” is connected$/)).toBeVisible();
+  await expect(instructions).toBeVisible();
+});
+
+test("an invited guest finds the page, not the steps to make one", async ({ page, browser }) => {
+  const owner = `person-${crypto.randomUUID()}`;
+  const guest = `person-${crypto.randomUUID()}`;
+  const { client } = await connectMcp(browser, owner, { target });
+  const title = `Invited ${crypto.randomUUID()}`;
+  const { id } = await publish(client, firstPage, title);
+  await client.close();
+
+  await openLibrary(page, guest);
+  await addGuest(id, `${guest}@example.com`, "viewer");
+  await page.reload();
+  await expect(listTab(page, "Home")).toBeVisible();
+  await expect(page.getByRole("link", { name: title })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Make a diorama" })).toBeHidden();
+});

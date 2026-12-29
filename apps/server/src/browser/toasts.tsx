@@ -19,7 +19,8 @@ const styles = {
     bottom: "4",
     marginInline: "auto",
     maxWidth: "[24rem]",
-    outline: "none",
+    // Unlike `outline`, which forced colours would show around the empty area.
+    outlineStyle: "none",
     pointerEvents: "none",
     // Keeps them above the list while it fades.
     viewTransitionName: "toasts",

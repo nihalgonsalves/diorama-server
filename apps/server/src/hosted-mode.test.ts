@@ -11,6 +11,7 @@ import {
   connect,
   createTestOAuthClient,
   firstText,
+  renderedPageSchema,
   signInToApp,
   signInToMcp,
   startServer,
@@ -163,4 +164,25 @@ it.each([
   const printed = inspect(refusal, { depth: null });
   expect(printed).toContain("HOSTED_PROVIDER_CONFIG");
   expect(printed).not.toContain("the-secret");
+});
+
+it("the front page is public until someone signs in, and says how agents connect", async () => {
+  const appFetch = await startServer(getDb, config);
+
+  const home = await appFetch(appUrl("/"), { redirect: "manual" });
+  expect(home.status).toBe(200);
+  expect(home.headers.get("cache-control")).toBe("no-store");
+  expect(home.headers.get("link")).toContain("</llms.txt>");
+  expect(renderedPageSchema.parse(await home.json())).toMatchObject({
+    path: "/",
+    isHomePage: true,
+  });
+
+  const llmsTxt = await appFetch(appUrl("/llms.txt"));
+  expect(llmsTxt.headers.get("content-type")).toMatch(/^text\/plain/);
+  await expect(llmsTxt.text()).resolves.toContain(config.mcpUrl.href);
+
+  const { browse, principal } = await signInToApp(appFetch, erin);
+  const { url } = await browse(appUrl("/"));
+  expect(url.href).toBe(appUrl(`/org/${principal.orgSlug}`).href);
 });

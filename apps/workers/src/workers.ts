@@ -35,7 +35,10 @@ export const common = {
 const textBindings = (values: Record<string, string>) =>
   Object.fromEntries(Object.entries(values).map(([name, value]) => [name, bindings.text(value)]));
 
-export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig> => {
+export const workers = (
+  deployment: Deployment,
+  commitSha?: string,
+): Record<WorkerName, WorkerConfig> => {
   const { namePrefix, files, appSettings } = deployment;
   const storageName = `${namePrefix}-storage`;
   const deliveries = `${namePrefix}-deliveries`;
@@ -109,6 +112,7 @@ export const workers = (deployment: Deployment): Record<WorkerName, WorkerConfig
       ],
       env: {
         ...textBindings(appSettings),
+        ...(commitSha !== undefined && { COMMIT_SHA: bindings.text(commitSha) }),
         [providerSecretName(deployment)]: bindings.secret(),
         ...site,
         TRUSTED_PROXY_HOPS: bindings.text("1"),

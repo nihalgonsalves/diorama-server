@@ -78,6 +78,7 @@ describe("pages", () => {
     expect(policy.get("script-src")).toContain("'strict-dynamic'");
     expect(policy.get("script-src")).not.toContain("'unsafe-inline'");
     expect(policy.get("style-src")).toContain("'self'");
+    expect(policy.has("style-src-attr")).toBe(false);
     expect(policy.get("manifest-src")).toStrictEqual([appUrl("/manifest.webmanifest").href]);
     expect(policy.get("img-src")).toStrictEqual([
       appUrl("/thumbnails/").href,
@@ -96,6 +97,20 @@ describe("pages", () => {
     );
     expect(signedOut.principal).toBeUndefined();
     expect(signedOut.nonce).not.toBe(page.nonce);
+  });
+
+  it("only the docs allow style attributes", async () => {
+    for (const path of ["/docs", "/docs/any"]) {
+      const response = await appFetch(appUrl(path));
+      const policy = directivesOf(response.headers.get("content-security-policy"));
+      expect(policy.get("style-src-attr"), path).toStrictEqual(["'unsafe-inline'"]);
+      expect(policy.get("script-src"), path).not.toContain("'unsafe-inline'");
+    }
+    for (const path of ["/docsearch", justSignedOutPath]) {
+      const response = await appFetch(appUrl(path));
+      const policy = directivesOf(response.headers.get("content-security-policy"));
+      expect(policy.has("style-src-attr"), path).toBe(false);
+    }
   });
 
   it("serves the app manifest and the icons before sign-in", async () => {

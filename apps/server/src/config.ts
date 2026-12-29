@@ -14,6 +14,7 @@ import { z } from "zod";
 import { smtpEnvSchema } from "./email/smtp-config.ts";
 import { hostedModeEnvSchema } from "./modes/hosted/config.ts";
 import { singleModeEnvSchema } from "./modes/single/config.ts";
+import { repositoryUrl } from "./shared/repository.ts";
 
 const daysSchema = z.coerce
   .number()
@@ -36,6 +37,20 @@ const sharedEnvSchema = z.object({
   MCP_GRANT_MAX_DAYS: daysSchema.optional(),
   ...pageSourcesEnvSchema.shape,
   ...telemetryEnvSchema.shape,
+  SOURCE_URL: httpUrlSchema()
+    .default(repositoryUrl)
+    .describe("Source code link in the app. If you run a modified version, link to its source."),
+  PRIVACY_URL: httpUrlSchema()
+    .optional()
+    .describe(
+      "Link to your privacy policy, shown in the app, in invitation emails and before connecting an agent.",
+    ),
+  TERMS_URL: httpUrlSchema()
+    .optional()
+    .describe("Link to your terms of service, shown in the app."),
+  LEGAL_NOTICE_URL: httpUrlSchema()
+    .optional()
+    .describe("Link to your legal notice (Impressum), shown in the app."),
   /**
    * Origins hosts load their fonts from (`styles.css.fonts`). Allowed in the view's CSP, which hosts
    * also apply to scripts and styles, so it must name only hosts' own asset origins.
@@ -61,6 +76,10 @@ export const parseConfig = (env: Record<string, unknown>) => {
 
   return {
     appName: parsed.APP_NAME,
+    sourceUrl: parsed.SOURCE_URL,
+    privacyUrl: parsed.PRIVACY_URL,
+    termsUrl: parsed.TERMS_URL,
+    legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
     nodeEnv: parsed.NODE_ENV,
     publicUrl,
     issuer: publicUrl.origin,

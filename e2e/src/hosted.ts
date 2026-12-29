@@ -1,14 +1,24 @@
+import type { GuestRole } from "@diorama-server/core/auth/roles";
+import { typeIdSchema, uuidFromTypeId } from "@diorama-server/core/type-ids";
 import type { Page } from "@playwright/test";
 
 import type { McpTarget } from "./mcp.ts";
 import { signInAtIdentityProvider } from "./sign-in.ts";
-import { stacks } from "./stack.ts";
+import { runSql, stacks } from "./stack.ts";
 
-const { appUrl, issuerUrl: e2eIssuerUrl, caddyRootCertificate } = stacks.hosted;
+const { appUrl, githubUrl, issuerUrl: e2eIssuerUrl, caddyRootCertificate } = stacks.hosted;
 
 export const signInWithGoogle = async (page: Page, login: string, issuerUrl = e2eIssuerUrl) => {
   await page.getByRole("link", { name: "Continue with Google" }).click();
   await signInAtIdentityProvider(page, login, issuerUrl);
+};
+
+const chooseGitHubAccount = async (page: Page, login: string) =>
+  page.context().addCookies([{ name: "login", value: login, url: githubUrl.href }]);
+
+export const signInWithGitHub = async (page: Page, login: string) => {
+  await chooseGitHubAccount(page, login);
+  await page.getByRole("link", { name: "Continue with GitHub" }).click();
 };
 
 export const hostedTarget: McpTarget = {
@@ -16,3 +26,12 @@ export const hostedTarget: McpTarget = {
   caCertificate: caddyRootCertificate,
   signIn: signInWithGoogle,
 };
+
+export const addGuest = async (dioramaId: string, email: string, role: GuestRole) =>
+  runSql(
+    `INSERT INTO guest_access (diorama_id, user_id, role)
+     SELECT dioramas.id, users.id, :'role' FROM dioramas, users
+     WHERE dioramas.id = :'diorama' AND users.email = :'email';`,
+    { diorama: uuidFromTypeId(typeIdSchema("dio").parse(dioramaId)), email, role },
+    "hosted",
+  );
