@@ -31,7 +31,7 @@ const env = { ...testEnv, OIDC_ISSUER: inject("persistentOidcIssuer") };
 const config = parseConfig(env);
 const appUrl = (path: string) => new URL(path, config.publicUrl);
 
-const carol = "carol@example.com";
+const ivan = "ivan@example.com";
 
 const query = async <Row extends Record<string, unknown>>(text: string) =>
   (await getDb().$client.query<Row>(text)).rows;
@@ -42,7 +42,7 @@ beforeEach(async () => {
 
 type Browser = ReturnType<typeof createBrowser>;
 
-const signedInBrowser = async (appFetch: typeof fetch, login = carol) => {
+const signedInBrowser = async (appFetch: typeof fetch, login = ivan) => {
   const browse = createClientBrowser(appFetch);
   await submitLogin(browse, appUrl("/auth/sign-in?return_to=/api/me"), login);
   return browse;
@@ -89,11 +89,11 @@ describe("a person who is signed in to the app connects an MCP client", () => {
     const { oauthClient, landing } = await startAuthorization(appFetch, browse);
     const consent = await consentIn(landing.response);
     expect(refresh).toHaveBeenCalledOnce();
-    expect(consent.principal.email).toBe(carol);
+    expect(consent.principal.email).toBe(ivan);
     await expect(query("select 1 from grants")).resolves.toHaveLength(0);
 
     await approveConsent(appFetch, browse, oauthClient, consent.consentId);
-    await expect(emailOfGrant(appFetch, oauthClient)).resolves.toBe(carol);
+    await expect(emailOfGrant(appFetch, oauthClient)).resolves.toBe(ivan);
     const grant = await daysUntilGrantEnds();
     expect(grant.days).toBeCloseTo(30, 2);
     expect(grant.signed_in_days_ago).toBeCloseTo(1 / 48, 3);
@@ -130,7 +130,7 @@ describe("a person who is signed in to the app connects an MCP client", () => {
     const appFetch = await startServer(getDb, parseConfig({ ...env, ...changes }));
     const browse = await signedInBrowser(appFetch);
     await before();
-    await expect(signedInAs(browse)).resolves.toBe(carol);
+    await expect(signedInAs(browse)).resolves.toBe(ivan);
 
     const { landing } = await startAuthorization(appFetch, browse);
 
@@ -188,14 +188,14 @@ describe("a person who is signed in to the app connects an MCP client", () => {
 describe("a person who signs in to connect an MCP client", () => {
   it("is also signed in to the app, whether or not they allow the client", async () => {
     const appFetch = await startServer(getDb, config);
-    const { browse, landing } = await beginMcpSignIn(appFetch, createTestOAuthClient(), carol);
-    await expect(signedInAs(browse)).resolves.toBe(carol);
+    const { browse, landing } = await beginMcpSignIn(appFetch, createTestOAuthClient(), ivan);
+    await expect(signedInAs(browse)).resolves.toBe(ivan);
     const consent = await consentIn(landing.response);
     expect(consent.browser).toStrictEqual({ type: "just-signed-in" });
 
     await answerConsent(browse, consent.consentId, "deny");
 
-    await expect(signedInAs(browse)).resolves.toBe(carol);
+    await expect(signedInAs(browse)).resolves.toBe(ivan);
     await expect(query("select 1 from browser_sessions")).resolves.toHaveLength(1);
   });
 });

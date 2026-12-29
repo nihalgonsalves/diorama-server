@@ -152,7 +152,13 @@ const peopleIn = ({ entries }: DioramaSharing, addedIds: readonly string[]): Per
   return [...added, ...others];
 };
 
-const roleMenuIn = (row: Element | null | undefined) => row?.querySelector("button");
+const roleMenusBesides = (row: Element) => {
+  const rows = [...(row.parentElement?.children ?? [])];
+  const index = rows.indexOf(row);
+  return [...rows.slice(index + 1), ...rows.slice(0, index).toReversed()].flatMap(
+    (other) => other.querySelector("button") ?? [],
+  );
+};
 
 const PersonRow = <Role extends SharedRole>({
   person,
@@ -172,16 +178,19 @@ const PersonRow = <Role extends SharedRole>({
   onChange: (to: Role | undefined) => void;
 }) => {
   const row = useRef<HTMLLIElement>(null);
-  const nextFocus = () =>
-    roleMenuIn(row.current?.nextElementSibling) ??
-    roleMenuIn(row.current?.previousElementSibling) ??
-    fieldRef.current;
-  const moveFocusOnRemoval = useEffectEvent(() => {
-    if (row.current?.contains(document.activeElement) === true) nextFocus()?.focus();
+  const keepFocusOnRemoval = useEffectEvent(() => {
+    const removed = row.current;
+    if (!removed) return;
+    const targets = [...roleMenusBesides(removed), fieldRef.current];
+    // Other rows removed in the same update are still in the document until it ends.
+    queueMicrotask(() => {
+      if (removed.isConnected || document.activeElement !== document.body) return;
+      targets.find((target) => target?.isConnected)?.focus();
+    });
   });
   useLayoutEffect(
     () => () => {
-      moveFocusOnRemoval();
+      keepFocusOnRemoval();
     },
     [],
   );
@@ -194,11 +203,8 @@ const PersonRow = <Role extends SharedRole>({
         options={options}
         disabled={disabled}
         onChange={onChange}
-        removal={{
-          nextFocus,
-          onRemove: () => {
-            onChange(undefined);
-          },
+        onRemove={() => {
+          onChange(undefined);
         }}
       />
     </li>

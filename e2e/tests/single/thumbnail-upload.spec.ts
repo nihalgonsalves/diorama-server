@@ -62,10 +62,9 @@ test("the owner adds, replaces and removes a diorama's image", async ({ page, mc
   await signIn(page, alice);
   const thumbnail = page.getByRole("link", { name: title }).locator("img");
   const loadedSize = async () =>
-    thumbnail.evaluate(async (image: HTMLImageElement) => {
-      await image.decode();
-      return [image.naturalWidth, image.naturalHeight];
-    });
+    thumbnail.evaluate((image: HTMLImageElement) =>
+      image.complete ? [image.naturalWidth, image.naturalHeight] : "loading",
+    );
   await expect(page.getByRole("link", { name: title })).toBeVisible();
   await expect(thumbnail).toHaveCount(0);
 
@@ -83,14 +82,14 @@ test("the owner adds, replaces and removes a diorama's image", async ({ page, mc
   await expect(adding.dialog.getByRole("button", { name: "Remove" })).toBeVisible();
   await adding.save();
   await expect(thumbnail).toBeVisible();
-  expect(await loadedSize()).toEqual([630, 630]);
+  await expect.poll(loadedSize).toEqual([630, 630]);
   const firstUrl = await thumbnail.getAttribute("src");
 
   const replacing = await openDetails(page, title);
   await replacing.drop(square("tomato"));
   await replacing.save();
   await expect(thumbnail).not.toHaveAttribute("src", firstUrl ?? "");
-  expect(await loadedSize()).toEqual([630, 630]);
+  await expect.poll(loadedSize).toEqual([630, 630]);
 
   const removing = await openDetails(page, title);
   await removing.dialog.getByRole("button", { name: "Remove" }).click();

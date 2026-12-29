@@ -5,6 +5,7 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { FrameLocator, Locator, Page } from "@playwright/test";
 import { z } from "zod";
 
+import { openThreadFromList } from "../../src/comments.ts";
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
@@ -681,8 +682,7 @@ test("in a view, a button whose write is under way is busy, and keeps the focus"
       return params;
     },
   });
-  await view.getByRole("button", { name: "Comments: 1 open" }).click();
-  await view.getByRole("button", { name: /Which year/ }).click();
+  await openThreadFromList(view, /Which year/);
   const thread = view.getByRole("dialog", { name: "Comment thread" });
   await expect(thread.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
 
@@ -877,8 +877,7 @@ test("deleting a comment that someone else replied to leaves a placeholder and t
     reply_to: threadId,
   });
   await openSignedIn(page, diorama.url, alice);
-  await page.getByRole("button", { name: "Comments: 1 open" }).click();
-  await page.getByRole("button", { name: /Which year/ }).click();
+  await openThreadFromList(page, /Which year/);
   const thread = page.getByRole("dialog", { name: "Comment thread" });
 
   await thread.getByRole("button", { name: "Comment actions" }).click();

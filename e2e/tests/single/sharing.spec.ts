@@ -1,6 +1,7 @@
 import { commentIdSchema } from "@diorama-server/server/shared/comments";
 import type { Locator, Page } from "@playwright/test";
 
+import { openThreadFromList } from "../../src/comments.ts";
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
@@ -184,6 +185,31 @@ test("a save over another window's change shows the latest access instead", asyn
   await expectStatus(dialog, "Role changed.");
 });
 
+test("removing people elsewhere while a role menu is open keeps the focus in the dialog", async ({
+  page,
+  mcp,
+  share,
+}) => {
+  const [owner] = await Promise.all([mcp(alice), mcp(bob), mcp(carol)]);
+  const title = `Removed ${crypto.randomUUID()}`;
+  const diorama = await publish(owner, "<h1>Removed</h1>", title);
+  await share(diorama.id, { people: { [bob]: "viewer", [carol]: "viewer" } });
+  await openSignedIn(page, `${diorama.url}#_diorama/share`, alice);
+  const dialog = shareDialog(page, title);
+  await peopleIn(dialog).getByRole("button").first().click();
+  await expect(page.getByRole("menuitemradio", { name: "Viewer" })).toBeVisible();
+
+  await share(diorama.id, {});
+  // The list reloads when its window is shown again.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+
+  await expect(personIn(dialog, bob)).toBeHidden();
+  await expect(personIn(dialog, carol)).toBeHidden();
+  await expect(emailField(dialog)).toBeFocused();
+});
+
 test("a menu pressed during a save doesn't open once it ends", async ({ page, mcp, share }) => {
   const [owner] = await Promise.all([mcp(alice), mcp(bob), mcp(carol)]);
   const title = `Slow ${crypto.randomUUID()}`;
@@ -330,9 +356,7 @@ test("a share link opens the dialog after signing in, for the owner alone", asyn
 
 const expectControls = async (scope: Scope, title: string, mayComment: boolean) => {
   const toolbar = scope.getByRole("toolbar", { name: "Comments" });
-  await toolbar.getByRole("button", { name: "Comments: 1 open" }).click();
-  // Until Chromium draws the list over the page's frame, clicks there still go to the frame.
-  await scope.getByRole("button", { name: /From the owner/ }).press("Enter");
+  await openThreadFromList(scope, /From the owner/);
   await expect(scope.getByRole("dialog", { name: "Comment thread" })).toContainText(
     "From the owner",
   );

@@ -120,3 +120,13 @@ jobs:
             e2e/playwright-report/
             e2e/test-results/
           retention-days: 7
+  required:
+    if: always()
+    needs: [check, test, codegen, compose-example, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check that every job succeeded or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
