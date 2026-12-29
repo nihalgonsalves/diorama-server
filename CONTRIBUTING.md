@@ -62,6 +62,14 @@ Linux keeps no cookies in cross-site frames. Run them on macOS.
 `pnpm --filter @diorama-server/e2e stack:down` stops the test stacks and removes their volumes.
 Append `single` or `hosted` to remove just that stack.
 
+### Agent reviews
+
+If you use a coding agent, ask it to run the
+[`review-changes`](.agents/skills/review-changes/SKILL.md) skill before you open a pull request. It
+covers bugs, simplifications, security and comments. `pnpm install` links the skills it needs,
+except `simplify` and `code-review`, which are built into Claude Code. Other agents follow the
+skill's descriptions instead.
+
 ## Inspect the local stack
 
 | Tool                             | Where to look                                                               |

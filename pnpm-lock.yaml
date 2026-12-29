@@ -188,6 +188,9 @@ importers:
 
   .:
     devDependencies:
+      '@cloudflare/security-audit-skill':
+        specifier: github:cloudflare/security-audit-skill#ff8913ca900023b4b50b7d0db54fb9c321d7d29f
+        version: https://codeload.github.com/cloudflare/security-audit-skill/tar.gz/ff8913ca900023b4b50b7d0db54fb9c321d7d29f
       '@diorama-server/logging':
         specifier: workspace:*
         version: link:packages/logging
@@ -864,6 +867,10 @@ packages:
 
   '@cloudflare/runtime-types@1.0.8':
     resolution: {integrity: sha512-wrnb8s99VlYKGFmdgxECQaHuYFRAf+jOQyCskBUrfRleSZ/VEv27DZwu94wSFhwFqPVSKLs2kxvMA/AKKZG5vQ==}
+
+  '@cloudflare/security-audit-skill@https://codeload.github.com/cloudflare/security-audit-skill/tar.gz/ff8913ca900023b4b50b7d0db54fb9c321d7d29f':
+    resolution: {gitHosted: true, integrity: sha512-bDNGyCKNuvmCF2BVRUPWSQO38adpmUoedxwECOXQ7e7xfkkgg+IamACdKc1Q+0koBsvtTtL5iPiFhwfFNa4pLA==, tarball: https://codeload.github.com/cloudflare/security-audit-skill/tar.gz/ff8913ca900023b4b50b7d0db54fb9c321d7d29f}
+    version: 0.0.0
 
   '@cloudflare/unenv-preset@2.16.2':
     resolution: {integrity: sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ==}
@@ -5863,6 +5870,8 @@ snapshots:
       - bufferutil
       - kerberos
       - utf-8-validate
+
+  '@cloudflare/security-audit-skill@https://codeload.github.com/cloudflare/security-audit-skill/tar.gz/ff8913ca900023b4b50b7d0db54fb9c321d7d29f': {}
 
   '@cloudflare/unenv-preset@2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261217.1)':
     dependencies:
