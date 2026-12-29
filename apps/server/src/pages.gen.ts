@@ -8,6 +8,8 @@ import type { getConfig as File_404_getConfig } from './pages/404';
 // prettier-ignore
 import type { getConfig as File_Account_getConfig } from './pages/account';
 // prettier-ignore
+import type { getConfig as File_AuthLogin_getConfig } from './pages/auth/login';
+// prettier-ignore
 import type { getConfig as File_OauthConsent_getConfig } from './pages/oauth/consent';
 // prettier-ignore
 import type { getConfig as File_OrgSlugDioramasIdVersionId_getConfig } from './pages/org/[slug]/dioramas/[id]/[versionId]';
@@ -24,6 +26,7 @@ import type { getConfig as File_SignedOut_getConfig } from './pages/signed-out';
 type Page =
 | ({ path: '/404' } & GetConfigResponse<typeof File_404_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
+| ({ path: '/auth/login' } & GetConfigResponse<typeof File_AuthLogin_getConfig>)
 | ({ path: '/oauth/consent' } & GetConfigResponse<typeof File_OauthConsent_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]/[versionId]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdVersionId_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdIndex_getConfig>)

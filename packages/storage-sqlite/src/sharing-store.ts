@@ -60,6 +60,7 @@ const readSharing = async (db: Database, dioramaId: string): Promise<DioramaShar
     .select({
       version: dioramas.accessVersion,
       orgName: orgs.name,
+      orgKind: orgs.kind,
       owner: { userId: owners.id, name: owners.name, email: owners.email },
       subject: dioramaAccess.subject,
       userId: dioramaAccess.userId,
@@ -81,6 +82,7 @@ const readSharing = async (db: Database, dioramaId: string): Promise<DioramaShar
   return {
     version: first.version,
     orgName: first.orgName,
+    orgKind: first.orgKind,
     owner: personFromRow(first.owner),
     // Not by when access was given, as changing a role would move the person.
     entries: rows

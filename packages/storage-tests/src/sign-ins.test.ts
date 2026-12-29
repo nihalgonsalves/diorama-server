@@ -76,7 +76,12 @@ it("a sign-in opens nothing once its account's access has ended, but a later one
     groups: [],
   };
   const signIn = async (signedInAt: Temporal.Instant) =>
-    members.recordSignIn({ orgId, identity, orgRole: "member", signedInAt });
+    storage().members.recordSignIn({
+      org: { type: "existing", orgId },
+      identity,
+      orgRole: "member",
+      signedInAt,
+    });
   const open = async (member: Awaited<ReturnType<typeof signIn>>) =>
     (await issueCredentials(storage(), crypto.randomUUID(), signInOf(member))).map((issued) => {
       if (issued.status === "rejected") throw issued.reason;
@@ -176,6 +181,54 @@ it("drafts, downloads and browser links end no later than their grant", async ()
   );
 });
 
+it.each([
+  { startsAgainAt: "each-use" as const, hoursLeft: 3 },
+  { startsAgainAt: "provider-confirmation" as const, hoursLeft: 1 },
+])(
+  "2 hours after the provider confirmed, a refresh leaves $hoursLeft of 3 hours if they start again at $startsAgainAt",
+  async ({ startsAgainAt, hoursLeft }) => {
+    const { oauth, rows } = storage();
+    const member = await signInTestMember(storage(), await createTestOrg(storage()), {
+      subject: crypto.randomUUID(),
+    });
+    const first = crypto.randomUUID();
+    await saveTestGrant(storage(), signInNow(member), first);
+    await rows.update(
+      "accounts",
+      { subject: member.subject },
+      { providerConfirmedAt: Temporal.Now.instant().subtract({ hours: 2 }) },
+    );
+
+    const lifetime = Temporal.Duration.from({ hours: 3 });
+    const next = crypto.randomUUID();
+    const refreshed = await oauth.rotateRefreshToken(
+      { clientId: "client", connectionHash: first, refreshTokenHash: first },
+      { accessTokenHash: next, accessTokenTtl: lifetime, refreshTokenHash: next },
+      Temporal.Duration.from({ minutes: 1 }),
+      { lifetime, startsAgainAt },
+    );
+
+    if (refreshed.type !== "issued") throw new Error("The refresh was refused");
+    const left = Temporal.Now.instant().until(refreshed.accessTokenExpiresAt).total("hours");
+    expect(left).toBeCloseTo(hoursLeft, 1);
+  },
+);
+
+it("extending a session moves its end", async () => {
+  const { sessions } = storage();
+  const member = await signInTestMember(storage(), await createTestOrg(storage()), {
+    subject: crypto.randomUUID(),
+  });
+  const idHash = crypto.randomUUID();
+  await sessions.createSession(idHash, signInNow(member), Temporal.Duration.from({ hours: 1 }));
+
+  await sessions.extendSession(idHash, Temporal.Duration.from({ hours: 3 }));
+
+  const session = await sessions.getSession(idHash);
+  const inTwoHours = Temporal.Now.instant().add({ hours: 2 });
+  expect(session && Temporal.Instant.compare(session.expiresAt, inTwoHours)).toBe(1);
+});
+
 it("a refresh token replaced several times ago revokes only its own grant", async () => {
   const { oauth } = storage();
   const member = await signInTestMember(storage(), await createTestOrg(storage()), {
@@ -187,7 +240,7 @@ it("a refresh token replaced several times ago revokes only its own grant", asyn
       { clientId: "client", connectionHash: connection, refreshTokenHash: from },
       { accessTokenHash: to, accessTokenTtl: hour, refreshTokenHash: to },
       hour,
-      { fromProviderConfirmation: hour },
+      { lifetime: hour, startsAgainAt: "each-use" },
     );
   const connect = async () => {
     const connection = crypto.randomUUID();
@@ -224,7 +277,7 @@ it("refreshes at once, or again within the replay window, with one refresh token
       { clientId: "client", connectionHash: first, refreshTokenHash: first },
       { accessTokenHash: next, accessTokenTtl: hour, refreshTokenHash: next },
       hour,
-      { fromProviderConfirmation: hour },
+      { lifetime: hour, startsAgainAt: "each-use" },
     );
 
   const outcomes = [...(await Promise.all([refresh(), refresh(), refresh()])), await refresh()];

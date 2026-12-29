@@ -1,34 +1,36 @@
 import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 
 import { logger } from "../../logger.ts";
-import { identityFrom } from "../../oauth/id-token.ts";
 import type { Mode } from "../mode.ts";
 
 import { hasAdminClaim, isAdmitted, missingClaims } from "./admission.ts";
 import type { SingleModeConfig } from "./config.ts";
 
-export const createSingleMode = async (config: SingleModeConfig, orgs: OrgStore): Promise<Mode> => {
+export const createSingleMode = async (
+  config: SingleModeConfig,
+  orgs: OrgStore,
+): Promise<Omit<Mode, "providers">> => {
   const org = await orgs.ensureSingleOrg(config.org);
 
   return {
-    orgNameOf: async () => org.name,
-    decideAdmission: async (claims, during) => {
-      const identity = identityFrom(claims);
+    useExtendsAccess: false,
+    decideAdmission: async (user, during) => {
+      const { identity } = user;
       if (!isAdmitted(config.admissionRule, identity)) {
         logger.warn("The admission rule refused a person", {
           during,
           rule: config.admissionRule.kind,
           subject: identity.subject,
-          missingClaims: missingClaims(config.admissionRule, claims),
+          missingClaims: missingClaims(config.admissionRule, user),
         });
         return { outcome: "not-admitted", orgName: org.name };
       }
       return {
         outcome: "admitted",
         member: {
-          orgId: org.id,
+          org: { type: "existing", orgId: org.id },
           identity,
-          orgRole: hasAdminClaim(config.adminRule, claims) ? "admin" : "member",
+          orgRole: hasAdminClaim(config.adminRule, user) ? "admin" : "member",
         },
       };
     },

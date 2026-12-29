@@ -28,8 +28,8 @@ import {
 } from "../version-files.ts";
 
 import type { AccessLookup } from "./access-lookup.ts";
-import { draftGone, type Invalid, invalid, type PublishFailure } from "./outcomes.ts";
-import type { PublishHeldDraft, PublishResult } from "./publishing.ts";
+import { draftGone, type Invalid, invalid, type PublishFailure, storageFull } from "./outcomes.ts";
+import type { PublishHeldDraft, ReservePublish, PublishResult } from "./publishing.ts";
 import type { StoredFiles } from "./stored-files.ts";
 
 export const uploadTokenLifetime = Temporal.Duration.from({ minutes: 15 });
@@ -105,6 +105,7 @@ export const createDrafting = (drafts: DraftStore) => {
     accessLookup: { getAllowed, getReadable },
     storedFiles: { readText, textFileIn, uploadContents },
     publishHeldDraft,
+    reservePublish,
   }: {
     principal: Principal;
     dioramas: DioramaStore;
@@ -112,6 +113,7 @@ export const createDrafting = (drafts: DraftStore) => {
     accessLookup: AccessLookup;
     storedFiles: StoredFiles;
     publishHeldDraft: PublishHeldDraft;
+    reservePublish: ReservePublish;
   }) => {
     const holderOf = (oauthGrantId: string): DraftHolder => ({
       ...orgUserOf(principal),
@@ -134,7 +136,8 @@ export const createDrafting = (drafts: DraftStore) => {
       if (reserved.outcome === "full") return draftFull;
       let isAdded = false;
       try {
-        await reserveStorage(dioramas, principal.orgId, draft.dioramaId, added);
+        const storage = await reserveStorage(dioramas, principal.orgId, draft.dioramaId, added);
+        if (storage.outcome === "storage-full") return storageFull;
         const stored = await store();
         if (stored.outcome === "mismatch") return digestMismatch;
         const changed = await change();
@@ -248,6 +251,8 @@ export const createDrafting = (drafts: DraftStore) => {
         const existing =
           dioramaId === undefined ? undefined : await getAllowed(dioramaId, "publish");
         if (existing && existing.outcome !== "allowed") return existing;
+        const publish = await reservePublish();
+        if (publish.outcome === "invalid") return publish;
         const { token, stored } = newUploadToken();
         const started = await drafts.createDraft(
           {

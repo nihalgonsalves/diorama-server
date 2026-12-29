@@ -1,6 +1,5 @@
-# The end-to-end tests run against this stack, which has the production image. Its ports are its own,
-# so it can run beside `pnpm dev`. e2e/src/stack.ts writes generated/ and then starts the stack.
-# It gives each worktree its own name and ports.
+# Its ports are its own, so it can run beside `pnpm dev`. e2e/src/stack.ts writes generated/ and then
+# starts the stack. It gives each worktree its own name and ports.
 name: ${E2E_NAME:-diorama-e2e}
 
 x-image: &image

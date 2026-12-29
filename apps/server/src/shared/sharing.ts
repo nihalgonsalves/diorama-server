@@ -1,4 +1,5 @@
 import { sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { z } from "zod";
 
@@ -25,6 +26,7 @@ const storedEntrySchema = z.object({
 export const dioramaSharingSchema = z.object({
   version: z.int(),
   org_name: z.string(),
+  org_kind: z.enum(orgKinds),
   owner: personSchema,
   entries: z.array(storedEntrySchema),
 });

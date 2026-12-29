@@ -9,16 +9,33 @@ import { type TypeId, uuidFromTypeId } from "@diorama-server/core/type-ids";
 import { build } from "vite";
 import { z } from "zod";
 
-import { composeEnvironment, ports } from "./stack-checkout.ts";
+import { composeEnvironment, projects, type StackName, stackNames } from "./stack-checkout.ts";
 
-export const appUrl = new URL(`https://localhost:${ports.app}`);
+const stackOf = (name: StackName, callbackPath: string) => {
+  const { ports } = projects[name];
+  const generatedDir = new URL(`../stacks/${name}/generated/`, import.meta.url);
+  return {
+    ports,
+    generatedDir,
+    appUrl: new URL(`https://localhost:${ports.app}`),
+    issuerUrl: new URL(`http://localhost:${ports.dex}/dex`),
+    caddyRootCertificate: new URL("caddy-root.crt", generatedDir),
+    callbackPath,
+  };
+};
+
+export const stacks = {
+  single: stackOf("single", "/auth/callback"),
+  hosted: stackOf("hosted", "/auth/callback/google"),
+};
+
+export const { appUrl, issuerUrl, caddyRootCertificate } = stacks.single;
 /** Must match ORG_SLUG in stacks/single/compose.yaml. */
 export const orgSlug = "e2e";
 export const homeUrl = new URL(orgPath(orgSlug), appUrl).href;
 export const deletedUrl = new URL(deletedPath(orgSlug), appUrl).href;
-export const contentDomain = `content.localhost:${ports.content}`;
+export const contentDomain = `content.localhost:${stacks.single.ports.content}`;
 export const embedOrigin = `https://embed.${contentDomain}`;
-export const issuerUrl = new URL(`http://localhost:${ports.dex}/dex`);
 
 const contentHosts = createContentHosts({
   contentUrl: new URL(`https://${contentDomain}`),
@@ -38,10 +55,7 @@ export const versionOrigin = (diorama: Published) =>
 export const versionUrl = (diorama: Published) =>
   new URL(viewerPath(orgSlug, diorama.id, diorama.current_version.id), appUrl).href;
 
-const stackDir = new URL("../stacks/single/", import.meta.url);
-const generatedDir = new URL("generated/", stackDir);
-export const hostBundle = new URL("host.js", generatedDir);
-export const caddyRootCertificate = new URL("caddy-root.crt", generatedDir);
+export const hostBundle = new URL("host.js", stacks.single.generatedDir);
 
 /** Dex on Postgres fails some of one person's sign-ins when they overlap, as tests' do. */
 const memoryStorage: [string, string] = [
@@ -81,15 +95,15 @@ const emailFinderLogins = emailFinders
   )
   .join("");
 
-const dexConfig = async () =>
+const dexConfig = async (stack: (typeof stacks)[StackName]) =>
   `${(
     [
-      ["issuer: https://localhost:5556/dex", `issuer: ${issuerUrl.href}`],
+      ["issuer: https://localhost:5556/dex", `issuer: ${stack.issuerUrl.href}`],
       memoryStorage,
       ["id: diorama-dev", "id: diorama-e2e"],
       ["name: diorama (dev)", "name: diorama (e2e)"],
       ["secret: diorama-dev-secret", "secret: diorama-e2e-secret"],
-      ["https://localhost:4000/auth/callback", new URL("/auth/callback", appUrl).href],
+      ["https://localhost:4000/auth/callback", new URL(stack.callbackPath, stack.appUrl).href],
     ] satisfies [string, string][]
   ).reduce(
     (config, [from, to]) => replaceOnce(config, from, to),
@@ -101,20 +115,24 @@ const storage = z
   .default("postgres")
   .parse(process.env["E2E_STORAGE"]);
 
-const composeFiles = {
-  postgres: ["compose.yaml"],
-  sqlite: ["compose.yaml", "compose.sqlite.yaml"],
-};
+const composeFiles = (stack: StackName, usedStorage = storage) => [
+  "single/compose.yaml",
+  ...(stack === "hosted" ? ["hosted/compose.yaml"] : []),
+  ...(usedStorage === "sqlite" ? ["single/compose.sqlite.yaml"] : []),
+];
 
-const composeArgs = (args: string[], files = composeFiles[storage]) => [
+const composeArgs = (files: string[], args: string[]) => [
   "compose",
-  ...files.flatMap((file) => ["--file", fileURLToPath(new URL(file, stackDir))]),
+  ...files.flatMap((file) => [
+    "--file",
+    fileURLToPath(new URL(`../stacks/${file}`, import.meta.url)),
+  ]),
   ...args,
 ];
 
-const compose = async (...args: string[]) =>
-  promisify(execFile)("docker", composeArgs(args), {
-    env: composeEnvironment,
+const compose = async (stack: StackName, args: string[], files = composeFiles(stack)) =>
+  promisify(execFile)("docker", composeArgs(files, args), {
+    env: composeEnvironment(stack),
     maxBuffer: 64 * 1024 * 1024,
   });
 
@@ -153,8 +171,8 @@ export const runSql = async (sql: string, variables: Record<string, string>) => 
         ];
   const child = execFile(
     "docker",
-    composeArgs(["exec", "--no-TTY", ...command]),
-    { env: composeEnvironment },
+    composeArgs(composeFiles("single"), ["exec", "--no-TTY", ...command]),
+    { env: composeEnvironment("single") },
     (error, rows) => {
       if (error) reject(error);
       else resolve(rows.trim());
@@ -166,7 +184,9 @@ export const runSql = async (sql: string, variables: Record<string, string>) => 
 };
 
 export const collectedTelemetry = async () =>
-  (await compose("logs", "--no-log-prefix", "--since=2m", "otel-collector")).stdout.split("\n");
+  (
+    await compose("single", ["logs", "--no-log-prefix", "--since=2m", "otel-collector"])
+  ).stdout.split("\n");
 
 /** Revokes a client's grants, as evicting them does: their tokens go with them. */
 export const revokeMcpGrants = async (clientId: string) =>
@@ -219,37 +239,37 @@ export const buildHost = async () => {
   const results = Array.isArray(output) ? output : [output];
   const chunk = results.flatMap((result) => ("output" in result ? result.output : []))[0];
   if (chunk?.type !== "chunk") throw new Error("Building the test host produced no chunk");
-  await mkdir(generatedDir, { recursive: true });
+  await mkdir(stacks.single.generatedDir, { recursive: true });
   await writeFile(hostBundle, chunk.code);
 };
 
-export const startStack = async () => {
-  await mkdir(generatedDir, { recursive: true });
-  const path = new URL("dex.yaml", generatedDir);
-  const config = await dexConfig();
+export const startStack = async (name: StackName) => {
+  const stack = stacks[name];
+  await mkdir(stack.generatedDir, { recursive: true });
+  const path = new URL("dex.yaml", stack.generatedDir);
+  const config = await dexConfig(stack);
   const previousConfig = await readFile(path, "utf8").catch(() => undefined);
   if (config !== previousConfig) {
     await writeFile(path, config);
     // `up` doesn't restart a container when only the content of a mounted file changes.
-    await compose("rm", "--stop", "--force", "dex");
+    await compose(name, ["rm", "--stop", "--force", "dex"]);
   }
-  await compose("up", "--build", "--detach", "--wait", "--remove-orphans");
-  await compose(
+  await compose(name, ["up", "--build", "--detach", "--wait", "--remove-orphans"]);
+  await compose(name, [
     "cp",
     "caddy:/data/caddy/pki/authorities/local/root.crt",
-    fileURLToPath(caddyRootCertificate),
-  );
-  await addPeopleWithUnsureEmails();
+    fileURLToPath(stack.caddyRootCertificate),
+  ]);
+  if (name === "single") await addPeopleWithUnsureEmails();
 };
 
+const stopStack = async (name: StackName) =>
+  compose(name, ["--profile", "*", "down", "--volumes"], composeFiles(name, "sqlite"));
+
 if (import.meta.main) {
-  const [command, name] = process.argv.slice(2);
-  if ((command !== "up" && command !== "down") || (name !== undefined && name !== "single")) {
-    throw new Error("Usage: stack.ts up|down [single]");
-  }
-  if (command === "up") await startStack();
-  else {
-    const args = composeArgs(["--profile", "*", "down", "--volumes"], composeFiles.sqlite);
-    await promisify(execFile)("docker", args, { env: composeEnvironment });
-  }
+  const [command, name] = z
+    .tuple([z.enum(["up", "down"]), z.enum(stackNames).optional()])
+    .parse(process.argv.slice(2));
+  const run = command === "up" ? startStack : stopStack;
+  await Promise.all((name === undefined ? stackNames : [name]).map(async (each) => run(each)));
 }

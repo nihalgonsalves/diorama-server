@@ -19,7 +19,5 @@ const castTypeOf = (column: PgColumn) =>
 export const valueFor = <Column extends PgColumn>(column: Column, value: GetColumnData<Column>) =>
   sql<GetColumnData<Column>>`${sql.param(value, column)}::${castTypeOf(column)}`.as(column.name);
 
-export const sumOrZero = (column: PgColumn, filter?: SQL) =>
-  sql`coalesce(sum(${column})${filter ? sql` filter (where ${filter})` : sql``}, 0)`.mapWith(
-    Number,
-  );
+export const sumOrZero = (value: PgColumn | SQL, filter?: SQL) =>
+  sql`coalesce(sum(${value})${filter ? sql` filter (where ${filter})` : sql``}, 0)`.mapWith(Number);

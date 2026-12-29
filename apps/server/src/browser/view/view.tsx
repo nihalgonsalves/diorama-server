@@ -8,7 +8,7 @@ import { DioramaGrid, type GridLink } from "../../shared/diorama-grid.tsx";
 import { DioramaListControls } from "../../shared/diorama-list-controls.tsx";
 import { EmptyList } from "../../shared/empty-list.tsx";
 import { opensElsewhere } from "../../shared/links.ts";
-import type { ListSearch } from "../../shared/list-search.ts";
+import { type ListSearch, scopesIn } from "../../shared/list-search.ts";
 import { MenuCollisionContext } from "../../shared/menu-collision.ts";
 import { stableScrollbar } from "../../shared/scrollbar.ts";
 import { statusStyle } from "../../shared/status.ts";
@@ -110,6 +110,7 @@ const DioramaList = () => {
         ? "Your library couldn't be loaded."
         : undefined;
 
+  const scopes = listed && scopesIn({ kind: listed.org_kind });
   const layout = pickedLayout ?? (paged ? "list" : "grid");
   const isSameSearch =
     listed !== undefined &&
@@ -155,6 +156,7 @@ const DioramaList = () => {
       <section aria-label="Library" className={styles.list}>
         <DioramaListControls
           search={{ query, scope, archived }}
+          scopes={scopes}
           onSearch={searchFor}
           layout={layout}
           onLayoutChange={pickLayout}
@@ -180,6 +182,7 @@ const DioramaList = () => {
               empty={
                 <EmptyList
                   search={searchOf(listed)}
+                  scopes={scopes}
                   renderSearch={({ search: to, className, children }) => (
                     <button
                       type="button"

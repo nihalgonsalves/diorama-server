@@ -11,23 +11,35 @@ const portsFrom = (first: number, dex: number) => ({
   dex,
 });
 
-/** The main checkout's name and ports must match the defaults in stacks/single/compose.yaml. */
-const stackOfCheckout = () => {
+export const stackNames = ["single", "hosted"] as const;
+export type StackName = (typeof stackNames)[number];
+
+/** The main checkout's single stack must match the defaults in stacks/single/compose.yaml. */
+const projectsOfCheckout = () => {
   const isWorktree = statSync(join(checkoutDir, ".git")).isFile();
-  if (!isWorktree) return { name: "diorama-e2e", ports: portsFrom(4100, 5656) };
+  if (!isWorktree) {
+    return {
+      single: { name: "diorama-e2e", ports: portsFrom(4100, 5656) },
+      hosted: { name: "diorama-e2e-hosted", ports: portsFrom(4200, 5657) },
+    };
+  }
   const id = createHash("sha256").update(checkoutDir).digest("hex").slice(0, 8);
   const first = 40_000 + (Number.parseInt(id, 16) % 900) * 10;
-  return { name: `diorama-e2e-${id}`, ports: portsFrom(first, first + 4) };
+  return {
+    single: { name: `diorama-e2e-${id}`, ports: portsFrom(first, first + 4) },
+    hosted: { name: `diorama-e2e-${id}-hosted`, ports: portsFrom(first + 5, first + 9) },
+  };
 };
 
-const stack = stackOfCheckout();
+export const projects = projectsOfCheckout();
 
-export const { ports } = stack;
-
-export const composeEnvironment = {
-  ...process.env,
-  E2E_NAME: stack.name,
-  E2E_APP_PORT: String(ports.app),
-  E2E_CONTENT_PORT: String(ports.content),
-  E2E_DEX_PORT: String(ports.dex),
+export const composeEnvironment = (stack: StackName) => {
+  const { name, ports } = projects[stack];
+  return {
+    ...process.env,
+    E2E_NAME: name,
+    E2E_APP_PORT: String(ports.app),
+    E2E_CONTENT_PORT: String(ports.content),
+    E2E_DEX_PORT: String(ports.dex),
+  };
 };

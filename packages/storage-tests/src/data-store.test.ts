@@ -7,6 +7,7 @@ import {
 } from "@diorama-server/core/data/data-watch";
 import { pageDocument } from "@diorama-server/core/data/data-writes";
 import { jsonCodec } from "@diorama-server/core/json-codec";
+import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   accessTo,
   createTestOrg,
@@ -421,6 +422,67 @@ it("limits writes per minute, giving each author a share", async () => {
   await expect(store.write(bob, fifty())).resolves.toMatchObject({
     outcome: "written",
   });
+});
+
+it("limits the data of a personal org's dioramas together, on the content server too", async () => {
+  const { owner } = await setup();
+  const store = storage().contentServer.data;
+  const { rows } = storage();
+  const { orgId, ownerId } = owner.diorama;
+  const other = crypto.randomUUID();
+  await rows.insert("dioramas", {
+    id: other,
+    orgId,
+    ownerId,
+    currentVersionId: crypto.randomUUID(),
+    deletedAt: Temporal.Now.instant(),
+  });
+  await rows.insert("pageData", { dioramaId: other, bytes: personalOrgLimits.maxDataBytes });
+  const write = async (path: string, data: DocumentData, ifVersion: number | null) =>
+    store.write(owner, batch([{ op: "set", path, data, ifVersion }]));
+
+  await expect(write("tasks/a", { title: "In a team" }, null)).resolves.toStrictEqual({
+    outcome: "written",
+    version: 1,
+  });
+  await rows.update("orgs", { id: orgId }, { kind: "personal" });
+  await expect(write("tasks/b", {}, null)).resolves.toStrictEqual({ outcome: "quota-exceeded" });
+  await expect(write("tasks/a", { title: "Less" }, 1)).resolves.toStrictEqual({
+    outcome: "written",
+    version: 2,
+  });
+  await expect(
+    store.write(owner, batch([{ op: "delete", path: "tasks/a", ifVersion: 2 }])),
+  ).resolves.toStrictEqual({ outcome: "written", version: 3 });
+});
+
+it("concurrent writes to a personal org's dioramas can't all fit in the same space", async () => {
+  const { owner } = await setup();
+  const { rows } = storage();
+  const { diorama, principal } = owner;
+  const { orgId, ownerId } = diorama;
+  await rows.update("orgs", { id: orgId }, { kind: "personal" });
+  const addDiorama = async () => (await publishTestPage(storage(), principal)).id;
+  const content = "x".repeat(1000);
+  await rows.insert("pageData", {
+    dioramaId: await addDiorama(),
+    bytes: personalOrgLimits.maxDataBytes - 1500,
+  });
+  const ids = await Promise.all(Array.from({ length: 6 }, addDiorama));
+
+  const store = storage().contentServer.data;
+  const results = await Promise.all(
+    ids.map(async (id) =>
+      store.write(
+        accessTo(principal, "read", { id, orgId, ownerId, dataRules: [] }),
+        batch([{ op: "set", path: "tasks/a", data: { content }, ifVersion: null }]),
+      ),
+    ),
+  );
+  expect(results.map(({ outcome }) => outcome).toSorted()).toStrictEqual([
+    ...Array.from({ length: 5 }, () => "quota-exceeded"),
+    "written",
+  ]);
 });
 
 it("goes with its diorama", async () => {

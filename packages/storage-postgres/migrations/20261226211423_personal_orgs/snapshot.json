@@ -1,0 +1,159 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "12ca56a9-7ea4-432b-9682-b8f7f412bf67",
+  "prevIds": ["084f3489-59d6-4f1a-98ff-97114312bd02"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "org_publishes"],
+      "writes": [
+        "s|tbl|public.org_publishes",
+        "n|tbl|public.org_publishes",
+        "e|tbl|public.org_publishes",
+        "n|rel|public.org_publishes",
+        "n|type|public.org_publishes",
+        "n|rel|public.org_publishes_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "orgs", "kind"],
+      "writes": ["s|col|public.orgs.kind", "n|col|public.orgs.kind", "e|col|public.orgs.kind"],
+      "reads": ["n|tbl|public.orgs", "n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "org_publishes"],
+      "writes": [
+        "s|fk|public.org_publishes.org_publishes_org_id_orgs_id_fkey",
+        "n|fk|public.org_publishes.org_publishes_org_id_orgs_id_fkey",
+        "e|fk|public.org_publishes.org_publishes_org_id_orgs_id_fkey",
+        "n|con|public.org_publishes.org_publishes_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.org_publishes",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.org_publishes.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "org_publishes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_publishes",
+        "name": "org_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_publishes",
+        "name": "window_start",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_publishes",
+        "name": "count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_publishes",
+        "name": "org_publishes_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_publishes",
+        "name": "org_publishes_pkey",
+        "columns": ["org_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_kind",
+        "value": "\"kind\" in ('team', 'personal')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

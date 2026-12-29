@@ -1,5 +1,5 @@
 import type { MemberStore } from "@diorama-server/core/auth/member-store";
-import type { ProviderAccount } from "@diorama-server/core/auth/principal";
+import type { ProviderAccount, UserIdentity } from "@diorama-server/core/auth/principal";
 import {
   type ProviderCheck,
   type ProviderCheckResult,
@@ -11,7 +11,6 @@ import { z } from "zod";
 
 import { logger } from "../logger.ts";
 import type { Mode } from "../modes/mode.ts";
-import type { IdTokenClaims } from "../oauth/id-token.ts";
 import { type UpstreamIdentityProvider, upstreamRequestTimeout } from "../oauth/upstream.ts";
 
 import { createSealer } from "./sealer.ts";
@@ -36,50 +35,51 @@ export const createRefreshTokenSealer = (secrets: ServerSecrets) => {
   };
 };
 
-const isAbout = (claims: IdTokenClaims, { issuer, subject }: ProviderAccount) =>
-  claims.iss === issuer && claims.sub === subject;
+const isAbout = (identity: UserIdentity, { issuer, subject }: ProviderAccount) =>
+  identity.issuer === issuer && identity.subject === subject;
 
 export const createProviderChecks = ({
   store,
   members,
-  upstream,
   mode,
   serverSecrets,
 }: {
   store: ProviderCheckStore;
   members: Pick<MemberStore, "endAccessFromEarlierSignIns">;
-  upstream: UpstreamIdentityProvider;
   mode: Mode;
   serverSecrets: ServerSecrets;
 }) => {
   const refreshTokens = createRefreshTokenSealer(serverSecrets);
 
-  const isFromConfiguredProvider = ({ issuer }: ProviderAccount) =>
-    upstream.isConfiguredIssuer(issuer);
+  const providerOf = (account: ProviderAccount) =>
+    mode.providers.find(({ isIssuerOf }) => isIssuerOf(account));
 
-  const ask = async (check: ProviderCheck): Promise<ProviderCheckResult> => {
+  const ask = async (
+    provider: UpstreamIdentityProvider,
+    check: ProviderCheck,
+  ): Promise<ProviderCheckResult> => {
     const opened = await refreshTokens.open(check, check.sealedRefreshToken);
     if (opened.type === "unreadable") {
       logger.error("No SERVER_SECRET opens an account's refresh token, so it can't be checked");
       return { type: "failed" };
     }
-    const refresh = await upstream.refresh(opened.payload.refreshToken);
+    const refresh = await provider.refresh(opened.payload.refreshToken);
     switch (refresh.type) {
       case "refresh-token-refused":
       case "failed":
         return { type: refresh.type };
-      case "no-claims":
+      case "not-identified":
         return {
           type: "inconclusive",
           sealedRefreshToken: await refreshTokens.seal(check, refresh.nextRefreshToken),
         };
-      case "claims": {
-        if (!isAbout(refresh.claims, check)) {
+      case "identified": {
+        if (!isAbout(refresh.user.identity, check)) {
           logger.error("The provider answered a refresh with another account");
           return { type: "failed" };
         }
         const sealedRefreshToken = await refreshTokens.seal(check, refresh.nextRefreshToken);
-        const decision = await mode.decideAdmission(refresh.claims, "refresh");
+        const decision = await mode.decideAdmission(refresh.user, "refresh");
         switch (decision.outcome) {
           case "admitted":
             return { type: "confirmed", member: decision.member, sealedRefreshToken };
@@ -98,7 +98,8 @@ export const createProviderChecks = ({
     account: ProviderAccount,
     { confirmedWithin }: { confirmedWithin: Temporal.Duration },
   ) => {
-    if (!isFromConfiguredProvider(account)) {
+    const provider = providerOf(account);
+    if (!provider) {
       logger.warn("Access ended for an account whose provider isn't configured", {
         issuer: account.issuer,
         subject: account.subject,
@@ -109,10 +110,12 @@ export const createProviderChecks = ({
     const timing = { confirmedWithin, retryFailedAfter, outageLimit };
     const claim = await store.claimCheck(account, timing, lease);
     if (claim.type === "claimed") {
-      await store.finishCheckUnlessSuperseded(claim.check, await ask(claim.check));
+      await store.finishCheckUnlessSuperseded(claim.check, await ask(provider, claim.check));
     }
     return standingFrom(await store.getFacts(account, timing));
   };
+
+  const isFromConfiguredProvider = (account: ProviderAccount) => providerOf(account) !== undefined;
 
   return { check, isFromConfiguredProvider };
 };

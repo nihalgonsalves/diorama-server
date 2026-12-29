@@ -63,12 +63,14 @@ const styles = {
 
 export const ScopeTabs = ({
   scope: current,
+  scopes = listScopes,
   orgName,
   hrefFor,
   onPick,
   onPreview,
 }: {
   scope: ListScope;
+  scopes?: readonly ListScope[] | undefined;
   orgName: string | undefined;
   hrefFor: ((scope: ListScope) => string) | undefined;
   onPick: (scope: ListScope) => void;
@@ -76,7 +78,7 @@ export const ScopeTabs = ({
 }) => (
   <nav aria-label="Lists">
     <ul className={styles.tabs}>
-      {listScopes.map((scope) => {
+      {scopes.map((scope) => {
         const { label, detail } = scopeLabel(scope, orgName);
         const isCurrent = scope === current;
         const content = (

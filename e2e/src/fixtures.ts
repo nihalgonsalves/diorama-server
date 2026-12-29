@@ -4,7 +4,7 @@ import { expect, test as base } from "@playwright/test";
 import { connectMcp } from "./mcp.ts";
 import { shareDiorama, type SharedWith } from "./sharing.ts";
 import { openSignedIn } from "./sign-in.ts";
-import { appUrl, emailFinders, homeUrl } from "./stack.ts";
+import { emailFinders, homeUrl } from "./stack.ts";
 
 export const alice = "alice@example.com";
 
@@ -22,7 +22,7 @@ type WorkerFixtures = {
 
 export const test = base.extend<object, WorkerFixtures>({
   /** No page on the app's origin breaks its own policy. Browsers' viewers for text and JSON do. */
-  context: async ({ context }, provide) => {
+  context: async ({ context, baseURL }, provide) => {
     const violations: string[] = [];
     await context.addInitScript(
       ([origin, prefix]) => {
@@ -31,7 +31,7 @@ export const test = base.extend<object, WorkerFixtures>({
           console.error(`${prefix} ${event.effectiveDirective} ${event.blockedURI}`);
         });
       },
-      [appUrl.origin, violationPrefix] as const,
+      [new URL(baseURL ?? "").origin, violationPrefix] as const,
     );
     context.on("console", (message) => {
       if (message.text().startsWith(violationPrefix)) violations.push(message.text());

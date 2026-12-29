@@ -4,8 +4,10 @@ import type { TypeId } from "@diorama-server/core/type-ids";
 
 import type { VersionEntry } from "./diorama-tools.ts";
 
-export const signInPath = (returnTo: string) =>
-  `/auth/login?${new URLSearchParams({ return_to: returnTo }).toString()}`;
+export const loginPath = "/auth/login";
+
+export const signInPath = (returnTo: string, provider?: string) =>
+  `${loginPath}?${new URLSearchParams({ return_to: returnTo, ...(provider !== undefined && { provider }) }).toString()}`;
 
 export const pageSignInPath = "/sign-in";
 

@@ -27,8 +27,9 @@ const views: Record<string, Record<string, readonly string[]>> = {
 const tables: Record<string, Access> = {
   live_dioramas: { read: "all" },
   live_drafts: { read: "all" },
-  // Foreign keys read the id.
-  dioramas: { read: ["id"] },
+  // A personal org's page data has a limit, which counts deleted dioramas too.
+  orgs: { read: ["id", "kind"] },
+  dioramas: { read: ["id", "org_id"] },
   diorama_versions: { read: "all" },
   version_files: { read: "all" },
   draft_files: { read: "all" },

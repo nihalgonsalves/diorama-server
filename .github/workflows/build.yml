@@ -72,8 +72,10 @@ jobs:
           - { storage: postgres, project: firefox, shard: 1/2 }
           - { storage: postgres, project: firefox, shard: 2/2 }
           - { storage: postgres, project: webkit, shard: 1/1 }
+          - { storage: postgres, project: hosted, shard: 1/1 }
           - { storage: sqlite, project: chromium, shard: 1/2 }
           - { storage: sqlite, project: chromium, shard: 2/2 }
+          - { storage: sqlite, project: hosted, shard: 1/1 }
     env:
       E2E_STORAGE: ${{ matrix.storage }}
       PROJECT: ${{ matrix.project }}
@@ -87,7 +89,9 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile
       - name: Install the browser
-        run: pnpm --filter @diorama-server/e2e exec playwright install --with-deps "$PROJECT"
+        run: |
+          browser=${PROJECT/hosted/chromium}
+          pnpm --filter @diorama-server/e2e exec playwright install --with-deps "$browser"
       - run: pnpm test:e2e --project="$PROJECT" --shard="$SHARD"
       - name: Check that the servers exit cleanly when they are stopped
         run: |

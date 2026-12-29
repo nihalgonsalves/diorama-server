@@ -20,10 +20,11 @@ const continuationSchema = z.discriminatedUnion("kind", [
 export type SignInContinuation = z.infer<typeof continuationSchema>;
 
 const pendingLoginSchema = z.object({
+  providerId: z.string(),
   continuation: continuationSchema,
   upstreamChecks: z.object({
     codeVerifier: z.string(),
-    nonce: z.string(),
+    nonce: z.string().optional(),
     offlineAccess: z.enum(["requested", "not-requested"]),
     account: z.enum(["any", "ask-which"]),
   }),

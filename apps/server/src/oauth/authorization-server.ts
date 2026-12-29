@@ -1,3 +1,4 @@
+import type { RecordedSignIn } from "@diorama-server/core/auth/member-store";
 import type {
   AuthorizationRequest,
   GrantLimits,
@@ -38,6 +39,7 @@ import type { UpstreamLogin, UpstreamSignInResult } from "../auth/upstream-login
 import type { Config } from "../config.ts";
 import { type ConsentBrowser, consentPath, otherAccountPath, type Pages } from "../http/pages.ts";
 import { keepOpener } from "../http/security-headers.ts";
+import type { Mode } from "../modes/mode.ts";
 
 import { type ClientMetadataResolver, isClientMetadataUrl } from "./client-metadata.ts";
 import type { ClientNames } from "./client-names.ts";
@@ -54,11 +56,16 @@ const formActionSource = (redirectUri: string) => {
 const browserAfter = (
   start: { type: "started" } | { type: "already-live"; principal: OrgMember },
   { principal }: SignedInMember,
+  providerNameOf: UpstreamLogin["providerNameOf"],
 ): ConsentBrowser => {
   if (start.type === "started") return { type: "just-signed-in" };
   return start.principal.id === principal.id
     ? { type: "already-signed-in" }
-    : { type: "signed-in-as-another", principal: start.principal };
+    : {
+        type: "signed-in-as-another",
+        principal: start.principal,
+        provider: providerNameOf(start.principal),
+      };
 };
 
 const codeTtl = Temporal.Duration.from({ minutes: 1 });
@@ -79,7 +86,24 @@ const authorizeParamsSchema = z.object({
   code_challenge_method: z.literal("S256"),
   state: z.string().max(256).optional(),
   resource: z.string().optional(),
+  provider: z.string().optional(),
+  account: z.enum(["any", "ask-which"]).catch("any"),
 });
+
+const signInChoiceUrl = (
+  { clientId, redirectUri, codeChallenge, state, resource }: AuthorizationRequest,
+  choice: { provider?: string; account: UpstreamLoginOptions["account"] },
+) =>
+  `/oauth/authorize?${new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
+    ...(state !== undefined && { state }),
+    resource,
+    ...choice,
+  }).toString()}`;
 
 const consentFormSchema = z.object({
   consent_id: z.string().min(1),
@@ -203,8 +227,10 @@ export const createAuthorizationServer = ({
   resolveClientMetadata,
   clientNames,
   requesterKey,
+  mode,
 }: {
   config: Config;
+  mode: Pick<Mode, "useExtendsAccess">;
   store: OAuthStore;
   pendingConsents: PendingConsents;
   browserSessions: BrowserSessions;
@@ -223,7 +249,8 @@ export const createAuthorizationServer = ({
       : clientIds.read(clientId);
 
   const grantLimits: GrantLimits = {
-    fromProviderConfirmation: accessLifetime,
+    lifetime: accessLifetime,
+    startsAgainAt: mode.useExtendsAccess ? "each-use" : "provider-confirmation",
     fromSignIn: config.mcpGrantMaxAge,
   };
 
@@ -255,17 +282,27 @@ export const createAuthorizationServer = ({
     c: Context,
     request: AuthorizationRequest,
     account: UpstreamLoginOptions["account"],
+    providerId?: string,
   ) => {
     const beginning = await upstreamLogin.begin(
       c,
       { kind: "mcp", request },
-      { offlineAccess: "if-supported", account },
+      {
+        providerId,
+        account,
+        choiceUrl: (provider) => signInChoiceUrl(request, { provider, account }),
+      },
     );
     switch (beginning.type) {
       case "redirect":
         return beginning.response;
       case "request-too-long":
         return redirectWithError(c, request, OAuthErrorCode.InvalidRequest);
+      case "choice-needed":
+        return pages.renderSignIn(c, {
+          choices: beginning.choices,
+          connecting: await clientNames(request.clientId),
+        });
       default:
         return beginning satisfies never;
     }
@@ -277,6 +314,7 @@ export const createAuthorizationServer = ({
     member: SignedInMember,
     sessionIdHash: string,
     browser: ConsentBrowser,
+    account: RecordedSignIn["account"],
   ): Promise<
     | { type: "asked"; response: Response }
     | { type: "access-ended-since-sign-in" }
@@ -299,6 +337,8 @@ export const createAuthorizationServer = ({
             client: await clientNames(request.clientId),
             returnsTo: { origin: redirectUrl.origin, isThisComputer: isLoopbackHttp(redirectUrl) },
             principal: member.principal,
+            provider: upstreamLogin.providerNameOf(member.principal),
+            account,
             browser,
           },
           // Both answers redirect to the client, which browsers check against form-action.
@@ -388,7 +428,8 @@ export const createAuthorizationServer = ({
       request,
       result,
       start.idHash,
-      browserAfter(start, result),
+      browserAfter(start, result, upstreamLogin.providerNameOf),
+      result.account,
     );
     switch (asking.type) {
       case "access-ended-since-sign-in":
@@ -536,14 +577,24 @@ export const createAuthorizationServer = ({
         resource: config.mcpUrl.href,
       };
 
+      const { provider, account } = params.data;
+      if (upstreamLogin.isChoice(provider) || account === "ask-which") {
+        return signInAtProvider(c, request, account, provider);
+      }
+
       const session = await reusableSession(c);
       switch (session.type) {
         case "sign-in-needed":
           return signInAtProvider(c, request, "any");
         case "reusable": {
-          const asking = await askForConsent(c, request, session.member, session.idHash, {
-            type: "already-signed-in",
-          });
+          const asking = await askForConsent(
+            c,
+            request,
+            session.member,
+            session.idHash,
+            { type: "already-signed-in" },
+            "existing",
+          );
           switch (asking.type) {
             case "access-ended-since-sign-in":
             case "session-ended":
@@ -569,7 +620,7 @@ export const createAuthorizationServer = ({
     ),
     async (c) =>
       withPendingConsent(c, c.req.valid("query").consent_id, async ({ request }) =>
-        signInAtProvider(c, request, "ask-which"),
+        c.redirect(signInChoiceUrl(request, { account: "ask-which" }), 303),
       ),
   );
 

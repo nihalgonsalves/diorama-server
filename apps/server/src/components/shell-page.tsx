@@ -2,6 +2,7 @@ import { requestNotFound } from "waku/router/server";
 
 import { css } from "#styled-system/css";
 
+import { accountName } from "../auth/account-name.ts";
 import { DeletedNotice } from "../browser/shell/deleted-notice.tsx";
 import { HomeCrumbs, Shell } from "../browser/shell/shell.tsx";
 import { signedInPageContext } from "../http/page-context.ts";
@@ -30,7 +31,7 @@ export const ShellPage = async (props: { id: string; versionId?: string; query: 
     return null;
   }
   if (found.outcome === "invalid") respondWith(400);
-  const account = <Account name={principal.email ?? principal.subject} />;
+  const account = <Account name={accountName(principal)} />;
   return (
     <div className={styles.page}>
       {found.outcome === "deleted" ? (

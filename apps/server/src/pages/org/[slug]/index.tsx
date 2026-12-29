@@ -12,7 +12,7 @@ import { signedInPageContext } from "../../../http/page-context.ts";
 import { DioramaGrid, nextPageHref, type ThumbnailProps } from "../../../shared/diorama-grid.tsx";
 import { EmptyList } from "../../../shared/empty-list.tsx";
 import { listLayoutCookie, listLayoutSchema } from "../../../shared/list-layout.ts";
-import { listPath } from "../../../shared/list-search.ts";
+import { listPath, scopesIn } from "../../../shared/list-search.ts";
 import { statusStyle } from "../../../shared/status.ts";
 import { ThumbnailImage } from "../../../shared/thumbnail-image.tsx";
 import { thumbnailPath } from "../../../shared/thumbnails.ts";
@@ -27,10 +27,9 @@ const IndexThumbnail = ({ diorama, className }: ThumbnailProps) => (
 export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const { principal, data, respondWith } = signedInPageContext();
   const { orgSlug } = principal;
-  const [listed, orgName] = await Promise.all([
-    data.index(principal, query),
-    data.orgNameOf(principal).then(withVisibleCharacters),
-  ]);
+  const [listed, org] = await Promise.all([data.index(principal, query), data.orgOf(principal)]);
+  const orgName = withVisibleCharacters(org.name);
+  const scopes = scopesIn(org);
   if (listed.outcome === "invalid") {
     respondWith(400);
     return (
@@ -45,13 +44,20 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
 
   return (
     <AppPage title="Library" heading="Library" principal={principal}>
-      <IndexList orgSlug={orgSlug} orgName={orgName} search={search} layout={layout}>
+      <IndexList
+        orgSlug={orgSlug}
+        orgName={orgName}
+        scopes={scopes}
+        search={search}
+        layout={layout}
+      >
         <DioramaGrid
           dioramas={listed.dioramas}
           pinned={listed.pinned}
           empty={
             <EmptyList
               search={search}
+              scopes={scopes}
               orgName={orgName}
               renderSearch={({ search: to, className, children }) => (
                 <Link to={listPath(orgSlug, to)} className={className}>

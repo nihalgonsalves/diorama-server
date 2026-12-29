@@ -26,6 +26,7 @@ export const createSqliteSessionStore = (db: Database): SessionStore => ({
   getSession: async (idHash) => {
     const [row] = await db
       .select({
+        expiresAt: browserSessions.expiresAt,
         signedInAt: browserSessions.signedInAt,
         providerConfirmedAt: accounts.providerConfirmedAt,
         canAskProvider: isTrue(isNotNull(accounts.sealedRefreshToken)),
@@ -38,6 +39,13 @@ export const createSqliteSessionStore = (db: Database): SessionStore => ({
     if (!row?.member) return undefined;
     const { member, ...session } = row;
     return { ...session, ...member };
+  },
+
+  extendSession: async (idHash, lifetime) => {
+    await db
+      .update(browserSessions)
+      .set({ expiresAt: expiresIn(lifetime) })
+      .where(and(eq(browserSessions.idHash, idHash), isLive(browserSessions.expiresAt)));
   },
 
   deleteSession: async (idHash) => {

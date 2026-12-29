@@ -1,5 +1,6 @@
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
 import { createHealthChecks } from "@diorama-server/core/http/health-checks";
+import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import { createServices } from "@diorama-server/core/services";
 import { configureServerLogging } from "@diorama-server/logging/configure-logging";
 import { createS3FileStore } from "@diorama-server/storage-s3/file-store";
@@ -8,14 +9,33 @@ import { runJobAndLogFailure } from "@diorama-server/telemetry/spans";
 import { startTelemetry } from "@diorama-server/telemetry/start-telemetry";
 
 import { createApp } from "./app.ts";
-import { loadConfig } from "./config.ts";
+import { loadConfig, type ModeConfig } from "./config.ts";
 import type { PageRenderer } from "./http/pages.ts";
 import { logger } from "./logger.ts";
+import { createHostedMode } from "./modes/hosted/hosted-mode.ts";
+import type { Mode } from "./modes/mode.ts";
 import { createSingleMode } from "./modes/single/single-mode.ts";
+import { connectProviders, type IdentityProviders } from "./oauth/providers.ts";
 import { createSafeJsonFetcher } from "./oauth/safe-fetch.ts";
-import { discoverUpstream } from "./oauth/upstream.ts";
 import { createInProcessScheduler } from "./webhooks/in-process-scheduler.ts";
 import { createWebhookPorts } from "./webhooks/ports.ts";
+
+const admissionIn = async (config: ModeConfig, orgs: OrgStore) => {
+  switch (config.kind) {
+    case "single":
+      return createSingleMode(config, orgs);
+    case "hosted":
+      return createHostedMode(orgs);
+    default:
+      return config satisfies never;
+  }
+};
+
+export const createMode = async (
+  config: ModeConfig,
+  orgs: OrgStore,
+  providers: IdentityProviders,
+): Promise<Mode> => ({ ...(await admissionIn(config, orgs)), providers });
 
 const connect = async () => {
   const config = loadConfig();
@@ -61,24 +81,23 @@ const connect = async () => {
   // `waku dev` runs this module again when it or a module it imports changes.
   import.meta.hot?.dispose(closeInBackground);
 
-  const [mode, upstream] = await Promise.all([
-    createSingleMode(config.mode, stores.orgs),
-    discoverUpstream(config),
-  ]).catch((error: unknown) => {
-    closeInBackground();
-    throw error;
-  });
+  const mode = await connectProviders(config.publicUrl, config.mode.providers)
+    .then(async (providers) => createMode(config.mode, stores.orgs, providers))
+    .catch((error: unknown) => {
+      closeInBackground();
+      throw error;
+    });
 
   return {
     close,
     config,
     mode,
+    orgs: stores.orgs,
     store: stores.oauth,
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
     ...services,
-    upstream,
     healthChecks: createHealthChecks(ping),
     fetchClientMetadata: createSafeJsonFetcher({
       egressProxy: config.egressProxy,

@@ -19,6 +19,7 @@ import { sha256Hex } from "./crypto/digest.ts";
 import type { DataRules } from "./data/data-rules.ts";
 import type { DeliveryScheduler } from "./events/delivery-scheduler.ts";
 import type { WebhookPorts } from "./events/webhook-deliveries.ts";
+import type { Org } from "./orgs/org-store.ts";
 import { createServices } from "./services.ts";
 import type { AccessEntry } from "./sharing/sharing-store.ts";
 import type { Stores } from "./stores.ts";
@@ -35,6 +36,7 @@ export type TestTable =
   | "eventSubscriptions"
   | "grants"
   | "memberships"
+  | "orgPublishes"
   | "orgs"
   | "pageData"
   | "pageDocuments"
@@ -61,9 +63,9 @@ export type TestStorage = Stores & {
   refusalIn: (error: unknown) => Refusal | undefined;
 };
 
-export const createTestOrg = async ({ rows }: TestStorage) => {
+export const createTestOrg = async ({ rows }: TestStorage, kind: Org["kind"] = "team") => {
   const id = crypto.randomUUID();
-  await rows.insert("orgs", { id, slug: id, name: id });
+  await rows.insert("orgs", { id, slug: id, name: id, kind });
   return id;
 };
 
@@ -76,7 +78,7 @@ export const signInTestMember = async (
   }: Partial<UserIdentity> & { subject: string; orgRole?: OrgRole },
 ) => {
   const { principal } = await members.recordSignIn({
-    orgId,
+    org: { type: "existing", orgId },
     identity: { issuer: "https://idp.example", emailVerified: false, groups: [], ...identity },
     orgRole,
     signedInAt: Temporal.Now.instant(),
@@ -99,7 +101,7 @@ export const saveTestGrant = async (
       clientId: "client",
       resource: "https://app.example/mcp",
       connectionHash: hash,
-      limits: { fromProviderConfirmation: lifetime },
+      limits: { lifetime, startsAgainAt: "provider-confirmation" },
       maxGrantsPerUser: 10,
     },
     {

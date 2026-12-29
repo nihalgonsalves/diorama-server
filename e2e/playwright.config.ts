@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { appUrl } from "./src/stack.ts";
+import { stacks } from "./src/stack.ts";
 
 const browsers = [
   ["chromium", "Desktop Chrome"],
@@ -48,8 +48,7 @@ export default defineConfig({
   maxFailures: process.env["CI"] === undefined ? 0 : 10,
   reporter: process.env["CI"] === undefined ? "list" : [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: appUrl.href,
-    // The stack's certificates come from Caddy's local CA, which the browsers don't trust.
+    // The stacks' certificates come from Caddy's local CAs, which the browsers don't trust.
     ignoreHTTPSErrors: true,
     trace: "retain-on-failure",
   },
@@ -65,7 +64,14 @@ export default defineConfig({
       ],
       grepInvert: skipsFramedPages(name) ? /@framed-page/ : [],
       dependencies: ["single-stack"],
-      use: { ...devices[device] },
+      use: { ...devices[device], baseURL: stacks.single.appUrl.href },
     })),
+    { name: "hosted-stack", testMatch: "hosted.setup.ts" },
+    {
+      name: "hosted",
+      testDir: "tests/hosted",
+      dependencies: ["hosted-stack"],
+      use: { ...devices["Desktop Chrome"], baseURL: stacks.hosted.appUrl.href },
+    },
   ],
 });

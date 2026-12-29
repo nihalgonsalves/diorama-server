@@ -40,7 +40,7 @@ it("a value inside the query's text isn't logged", async () => {
 });
 
 it("a value that Postgres quotes in its detail isn't logged, but the constraint is", async () => {
-  const org = { slug: userText, name: userText };
+  const org = { slug: userText, name: userText, kind: "team" as const };
   await getDb().insert(orgs).values(org);
   const error = await failureOf(getDb().insert(orgs).values(org));
 

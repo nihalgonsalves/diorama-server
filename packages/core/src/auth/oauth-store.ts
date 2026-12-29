@@ -32,7 +32,8 @@ export type ConnectedClient = {
 };
 
 export type GrantLimits = {
-  fromProviderConfirmation: Temporal.Duration;
+  lifetime: Temporal.Duration;
+  startsAgainAt: "each-use" | "provider-confirmation";
   fromSignIn?: Temporal.Duration | undefined;
 };
 

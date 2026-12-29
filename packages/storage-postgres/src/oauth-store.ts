@@ -97,10 +97,13 @@ const afterSignIn = (
 
 const grantExpiry = (
   signIn: GrantSignIn,
-  { fromProviderConfirmation, fromSignIn }: GrantLimits,
+  { lifetime, startsAgainAt, fromSignIn }: GrantLimits,
 ): SQL<Temporal.Instant> => {
-  const confirmedAt = sql`(select ${accounts.providerConfirmedAt} from ${accounts} where ${ofAccount(accounts, signIn)})`;
-  const expiry = sql<Temporal.Instant>`${confirmedAt} + ${interval(fromProviderConfirmation)}`;
+  const startedAt =
+    startsAgainAt === "each-use"
+      ? now
+      : sql`(select ${accounts.providerConfirmedAt} from ${accounts} where ${ofAccount(accounts, signIn)})`;
+  const expiry = sql<Temporal.Instant>`${startedAt} + ${interval(lifetime)}`;
   return fromSignIn ? sql`least(${expiry}, ${afterSignIn(signIn, fromSignIn)})` : expiry;
 };
 

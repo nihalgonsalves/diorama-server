@@ -6,13 +6,17 @@ import type {
   UserIdentity,
 } from "./principal.ts";
 
-export type AdmittedMember = { orgId: string; identity: UserIdentity; orgRole: OrgRole };
+export type OrgToJoin = { type: "existing"; orgId: string } | { type: "personal" };
+
+export type AdmittedMember = { org: OrgToJoin; identity: UserIdentity; orgRole: OrgRole };
+
+export type SignInToRecord = AdmittedMember &
+  Pick<SignIn, "signedInAt"> & { sealedRefreshToken?: string };
+
+export type RecordedSignIn = SignedInMember & { account: "new" | "existing" };
 
 export type MemberStore = {
   storeTimeNow: () => Promise<Temporal.Instant>;
-  /** Creates the person and their membership if needed. The role and groups replace earlier ones. */
-  recordSignIn: (
-    signIn: AdmittedMember & Pick<SignIn, "signedInAt"> & { sealedRefreshToken?: string },
-  ) => Promise<SignedInMember>;
+  recordSignIn: (signIn: SignInToRecord) => Promise<RecordedSignIn>;
   endAccessFromEarlierSignIns: (account: ProviderAccount) => Promise<void>;
 };

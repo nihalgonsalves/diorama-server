@@ -1,5 +1,6 @@
 import { authorizeOrg } from "@diorama-server/core/auth/authorization";
 import { type OrgMember, type OrgRole, orgUserOf } from "@diorama-server/core/auth/principal";
+import { orgSlugSchema } from "@diorama-server/core/orgs/org-store";
 import {
   accessTo,
   createTestOrg,
@@ -39,6 +40,37 @@ it("an identity signing in again, or many times at once, is one person", async (
   expect(new Set(members.map(({ id }) => id)).size).toBe(1);
   const people = await storage().rows.find("users", { email: "eager@example.com" });
   expect(people).toHaveLength(1);
+});
+
+it("an account's first sign-ins, many at once, make one person with one personal org", async () => {
+  const signIn = async () =>
+    storage().members.recordSignIn({
+      org: { type: "personal" },
+      identity: {
+        issuer: "https://idp.example",
+        subject: "founder",
+        email: "founder@example.com",
+        emailVerified: true,
+        name: "Founder",
+        groups: [],
+      },
+      orgRole: "admin",
+      signedInAt: Temporal.Now.instant(),
+    });
+
+  const first = await Promise.all(Array.from({ length: 8 }, signIn));
+  const again = await signIn();
+  expect(again.account).toBe("existing");
+  const { principal } = again;
+
+  expect(first.map((signedIn) => signedIn.principal)).toStrictEqual(first.map(() => principal));
+  expect(first.filter(({ account }) => account === "new")).toHaveLength(1);
+  expect(orgSlugSchema.parse(principal.orgSlug)).not.toContain("founder");
+  const { rows } = storage();
+  await expect(rows.find("users", { email: "founder@example.com" })).resolves.toHaveLength(1);
+  await expect(rows.find("orgs", { kind: "personal" })).resolves.toMatchObject([
+    { id: principal.orgId, name: "Personal" },
+  ]);
 });
 
 it("identities with the same email address are different people", async () => {

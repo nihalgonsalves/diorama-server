@@ -17,7 +17,14 @@ import { createPostgresStores } from "@diorama-server/storage-postgres/stores";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { config, fileStore, publishPage, signInToApp, startServer } from "../../test/testing.ts";
+import {
+  config,
+  fileStore,
+  publishPage,
+  signInToApp,
+  startServer,
+  testEnv,
+} from "../../test/testing.ts";
 import { bootstrapResultSchema } from "../shared/api.ts";
 import { signInPath } from "../shared/shell.ts";
 
@@ -242,11 +249,10 @@ describe("viewing a diorama", () => {
     const path = `${openVersionPath(versionOf(diorama))}?path=%2Fdocs%2F`;
 
     const { url } = await alice.browse(appUrl(path));
-    const { slug } = config.mode.org;
     expect(url.href).toBe(
       appUrl(
         viewerPath(
-          slug,
+          testEnv.ORG_SLUG,
           typeId("dio", diorama.id),
           typeId("ver", diorama.currentVersion.id),
           "/docs/",

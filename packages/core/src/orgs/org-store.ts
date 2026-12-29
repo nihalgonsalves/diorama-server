@@ -8,10 +8,13 @@ export const orgSlugSchema = z
     "A slug has lowercase letters, digits and single hyphens between them",
   );
 
+export const orgKinds = ["team", "personal"] as const;
+
 export type Org = {
   id: string;
   slug: string;
   name: string;
+  kind: (typeof orgKinds)[number];
 };
 
 export type OrgStore = {
@@ -20,4 +23,6 @@ export type OrgStore = {
    * Refuses a database whose org has another slug, as links contain the slug.
    */
   ensureSingleOrg: (org: { slug: string; name: string }) => Promise<Org>;
+  ensureNoTeamOrgs: () => Promise<void>;
+  getOrg: (orgId: string) => Promise<Org>;
 };

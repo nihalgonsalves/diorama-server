@@ -15,6 +15,7 @@ import type {
   VersionFile,
 } from "@diorama-server/core/dioramas/diorama-store";
 import type { PageMetadata } from "@diorama-server/core/dioramas/page-metadata";
+import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   and,
   desc,
@@ -45,7 +46,7 @@ import {
   recheckAccess,
 } from "./access.ts";
 import { recordChange } from "./changes.ts";
-import { ago, expiresIn, nameOfUser, versionOf } from "./columns.ts";
+import { ago, countInWindow, expiresIn, nameOfUser, versionOf } from "./columns.ts";
 import { resolveThreads } from "./comment-store.ts";
 import {
   contentContributorsOf,
@@ -72,11 +73,12 @@ import {
   dioramaVersions,
   draftFiles,
   drafts,
+  orgPublishes,
   storedFiles,
   users,
   versionFiles,
 } from "./schema.ts";
-import { isNotBeingDeleted, reserveStorageIn } from "./storage-reservations.ts";
+import { isNotBeingDeleted, isPersonal, reserveStorageIn } from "./storage-reservations.ts";
 
 const dioramaRowColumns = {
   id: dioramas.id,
@@ -435,6 +437,19 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       .innerJoin(dioramaVersions, eq(dioramaVersions.id, versionFiles.versionId))
       .where(and(eq(dioramaVersions.dioramaId, dioramaId), isAmong(versionFiles.sha256, sha256s)));
     return new Set(rows.map((row) => row.sha256));
+  },
+
+  reservePublish: async (orgId) => {
+    if (!(await isPersonal(db, orgId))) return { outcome: "reserved" };
+    const reserved = await db
+      .insert(orgPublishes)
+      .values({ orgId, count: 1 })
+      .onConflictDoUpdate({
+        target: orgPublishes.orgId,
+        ...countInWindow(orgPublishes, personalOrgLimits.publishes),
+      })
+      .returning({ orgId: orgPublishes.orgId });
+    return { outcome: reserved.length > 0 ? "reserved" : "limited" };
   },
 
   tryReserveStorage: async (orgId, dioramaId, files) =>

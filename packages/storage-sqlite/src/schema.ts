@@ -5,6 +5,7 @@ import { type SharedRole, sharedRoleSchema } from "@diorama-server/core/auth/rol
 import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -55,7 +56,17 @@ export const orgs = table("orgs", {
   id: newId(),
   slug: text().notNull().unique(),
   name: text().notNull(),
+  // SQLite can't add a required column to a table with rows unless it has a default.
+  kind: text({ enum: orgKinds }).notNull().default("team"),
   createdAt: instantDefaultNow(),
+});
+
+export const orgPublishes = table("org_publishes", {
+  orgId: uuid()
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  windowStart: instantDefaultNow(),
+  count: integer().notNull(),
 });
 
 export const users = table(
@@ -265,6 +276,7 @@ export const dioramas = table(
   },
   (row) => [
     unique().on(row.id, row.orgId),
+    index("dioramas_org_id_index").on(row.orgId),
     index("dioramas_org_listed_index")
       .on(row.orgId, row.updatedAt, row.id)
       .where(sql`${row.archivedAt} is null and ${row.deletedAt} is null`),
@@ -416,6 +428,7 @@ export const storedFiles = table(
   },
   (row) => [
     primaryKey({ columns: [row.dioramaId, row.sha256] }),
+    index("stored_files_org_id_index").on(row.orgId),
     index("stored_files_reserved_at_index").on(row.reservedAt).where(isNotNull(row.reservedAt)),
   ],
 );

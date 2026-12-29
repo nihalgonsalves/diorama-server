@@ -4,18 +4,20 @@ import { sha256Hex } from "@diorama-server/core/crypto/digest";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
 import type { Draft } from "@diorama-server/core/dioramas/draft-store";
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
+import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   accessTo,
   createMemoryFileStore,
   createTestGrant,
   createTestOrg,
   createTestServices,
+  expireDraft,
   nextMillisecond,
   reserveLongAgo,
   sessionGrant,
   signInTestMember,
 } from "@diorama-server/core/testing";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useFreshStorage } from "./test-storage.ts";
 
@@ -37,6 +39,9 @@ const manifest = (rules: unknown[]) => ({
 
 const countedFiles = async (dioramaId: string) =>
   (await storage().rows.find("storedFiles", { dioramaId })).length;
+
+const setStoredSize = async (dioramaId: string, size: number) =>
+  storage().rows.update("storedFiles", { dioramaId }, { size });
 
 const requestDeletionLongAgo = async (dioramaId: string) =>
   storage().rows.update(
@@ -749,5 +754,97 @@ describe("dioramas", () => {
     });
     await store.endDeletionLease(lease, lease.files);
     await expect(countedFiles(id)).resolves.toBe(2);
+  });
+
+  describe("in a personal org", () => {
+    let owner: OrgMember;
+
+    beforeEach(async () => {
+      owner = await signInTestMember(storage(), await createTestOrg(storage(), "personal"), {
+        subject: crypto.randomUUID(),
+      });
+    });
+
+    const expectRefused = async (message: RegExp, title: string) => {
+      const stored = files.puts.length;
+      await expect(service(owner).create({ files: page(title) })).resolves.toMatchObject({
+        outcome: "invalid",
+        message: expect.stringMatching(message) as unknown,
+      });
+      expect(files.puts).toHaveLength(stored);
+      await expect(publishNew(alice, title)).resolves.toBeDefined();
+    };
+
+    it("full storage refuses publishes until a diorama is purged", async () => {
+      const large = await publishNew(owner, "Large");
+      await setStoredSize(large.id, personalOrgLimits.maxFileBytes);
+      await expectRefused(/storage is full/, "After full");
+
+      await service(owner).delete(large.id);
+      await expectRefused(/storage is full/, "After deleting");
+      await service(owner).purge(large.id);
+      await expect(publishNew(owner, "After purging")).resolves.toBeDefined();
+    });
+
+    it("files of a draft count until it expires and the cleanup deletes them", async () => {
+      const started = await service(owner).startDraft({
+        oauthGrantId: await createTestGrant(storage(), owner),
+        empty: true,
+      });
+      if (started.outcome !== "started") throw new Error(started.outcome);
+      const { draft } = started;
+      const stage = async (path: string, text: string) => {
+        const content = html(text);
+        return service(owner).putDraftFile(uploadTo(started), {
+          path,
+          sha256: await sha256Hex(content),
+          size: content.byteLength,
+          body: new Blob([content]).stream(),
+        });
+      };
+      await expect(stage("index.html", "Staged")).resolves.toMatchObject({ outcome: "stored" });
+      await setStoredSize(draft.dioramaId, personalOrgLimits.maxFileBytes);
+      await expect(stage("index.html", "Staged")).resolves.toMatchObject({ outcome: "stored" });
+      await expect(stage("more.html", "More")).resolves.toMatchObject({
+        outcome: "invalid",
+        message: expect.stringMatching(/storage is full/) as unknown,
+      });
+      await expectRefused(/storage is full/, "Beside the draft");
+
+      await expireDraft(storage(), draft.id);
+      await storage().drafts.deleteExpired();
+      await reserveLongAgo(storage(), draft.dioramaId);
+      await expect(
+        deleteAbandonedFiles({ dioramas: storage().dioramas, files: files.store }),
+      ).resolves.toStrictEqual([]);
+      expect(files.holds(draft.dioramaId)).toBe(false);
+      await expect(publishNew(owner, "After the cleanup")).resolves.toBeDefined();
+    });
+
+    it("concurrent publishes can't all fit in the same space", async () => {
+      const large = await publishNew(owner, "Large");
+      await setStoredSize(large.id, personalOrgLimits.maxFileBytes - 4096);
+      const together = await Promise.all(
+        ["1", "2", "3", "4"].map(async (title) => service(owner).create({ files: page(title) })),
+      );
+      expect(together.filter(({ outcome }) => outcome === "published")).toHaveLength(1);
+    });
+
+    it("publishes are limited until the window ends, also when they start together", async () => {
+      const setPublishes = async (set: Record<string, unknown>) =>
+        storage().rows.update("orgPublishes", { orgId: owner.orgId }, set);
+      await publishNew(owner, "First");
+      await setPublishes({ count: personalOrgLimits.publishes.count - 1 });
+      const together = await Promise.all(
+        Array.from({ length: 4 }, async () => service(owner).create({ files: page("Together") })),
+      );
+      expect(together.filter(({ outcome }) => outcome === "published")).toHaveLength(1);
+      await expectRefused(/Try again later/, "After the limit");
+
+      await setPublishes({
+        windowStart: Temporal.Now.instant().subtract(personalOrgLimits.publishes.per),
+      });
+      await expect(publishNew(owner, "Next window")).resolves.toBeDefined();
+    });
   });
 });

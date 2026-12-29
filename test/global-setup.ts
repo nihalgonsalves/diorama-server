@@ -12,6 +12,7 @@ import type { TestProject } from "vitest/node";
 const s3Bucket = "diorama";
 
 const devIssuer = "https://localhost:5556/dex";
+const devCallback = "      - https://localhost:4000/auth/callback";
 /** Each run stops its containers at the end, so checkouts can't share them. */
 const checkoutId = createHash("sha256")
   .update(import.meta.dirname)
@@ -40,18 +41,33 @@ const postgresStorage = (host: string, login: string) => `storage:
     ssl:
       mode: disable`;
 
+/** Separate from other tests' people, as Dex fails overlapping sign-ins of one person. */
+const hostedPeople = ["erin", "frank"]
+  .map(
+    (name, index) => `  - email: ${name}@example.com
+    username: ${name}
+    name: ${name}
+    userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c3e0${index}
+    groups: [staff]
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+`,
+  )
+  .join("");
+
 const startDex = async (name: string, issuer: string, storage: string) => {
   const devConfig = await readFile(new URL("../dev/dex/config.yaml", import.meta.url), "utf8");
-  const config = replaceOnce(
-    replaceOnce(devConfig, `issuer: ${devIssuer}`, `issuer: ${issuer}`),
-    postgresStorage("dex-postgres", "dex"),
-    storage,
-  );
+  const config = [
+    [`issuer: ${devIssuer}`, `issuer: ${issuer}`] as const,
+    [postgresStorage("dex-postgres", "dex"), storage] as const,
+    [devCallback, `${devCallback}\n${devCallback}/google`] as const,
+  ].reduce((text, [from, to]) => replaceOnce(text, from, to), devConfig);
   return new GenericContainer("ghcr.io/dexidp/dex:v2.46.1")
     .withName(containerName(name))
     .withReuse()
     .withCommand(["dex", "serve", "/etc/dex/config.yaml"])
-    .withCopyContentToContainer([{ content: config, target: "/etc/dex/config.yaml" }])
+    .withCopyContentToContainer([
+      { content: `${config}${hostedPeople}`, target: "/etc/dex/config.yaml" },
+    ])
     .withExposedPorts({ container: 5556, host: Number(new URL(issuer).port) })
     .withWaitStrategy(Wait.forHttp("/dex/.well-known/openid-configuration", 5556))
     .start();

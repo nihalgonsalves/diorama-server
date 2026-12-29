@@ -6,8 +6,9 @@ import { accessAllowsData, dataRulesSchema } from "@diorama-server/core/data/dat
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
 import type { ReadDocument, StoredDocument } from "@diorama-server/core/data/data-writes";
+import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { collectionOf } from "@diorama-server/protocol/data";
-import { and, eq, gt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, lte, not, or, sql } from "drizzle-orm";
 
 import { readAccessFacts, readDataRules } from "./access.ts";
 import { recordChange } from "./changes.ts";
@@ -15,10 +16,12 @@ import { ago } from "./columns.ts";
 import { recordContributor } from "./contributors.ts";
 import { documentColumns, maxQueries, selectQuery } from "./data-queries.ts";
 import { commitIf, type Database, type Queries, readNow, retryWhileStale } from "./database.ts";
-import { existsIn, isAmong, sumOrZero } from "./expressions.ts";
+import { existsIn, isAmong, isTrue, oneRow, sumOrZero } from "./expressions.ts";
 import {
+  dioramas,
   dioramaVersions,
   liveDioramas,
+  orgs,
   pageData,
   pageDataWrites,
   pageDocuments,
@@ -51,6 +54,13 @@ const withAuthorNames = async (
     createdBy: author(document.createdBy),
     updatedBy: author(document.updatedBy),
   }));
+};
+
+const fitsOrgLimit = (orgId: string, addedBytes: number) => {
+  if (addedBytes <= 0) return undefined;
+  const isPersonal = existsIn(orgs, and(eq(orgs.id, orgId), eq(orgs.kind, "personal")));
+  const bytes = sql`(select coalesce(sum(${pageData.bytes}), 0) from ${dioramas} inner join ${pageData} on ${pageData.dioramaId} = ${dioramas.id} where ${dioramas.orgId} = ${orgId})`;
+  return or(not(isPersonal), lte(sql`${bytes} + ${addedBytes}`, personalOrgLimits.maxDataBytes));
 };
 
 const readDocuments = async (db: Database, dioramaId: string, paths: string[]) => {
@@ -110,7 +120,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
     },
 
     write: async (access, batch) => {
-      const { dioramaId, principal } = access;
+      const { dioramaId, diorama, principal } = access;
       const authorId = principal.id;
       const refused = batch.writes.find(({ path }) => !accessAllowsData(access, "write", path));
       if (refused) return { outcome: "forbidden", path: refused.path };
@@ -168,12 +178,18 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
           if (decision.outcome !== "apply") return decision;
 
           const { version: nextSeq, changes, usage: nextUsage } = decision;
+          const fitsLimit = fitsOrgLimit(diorama.orgId, nextUsage.bytes - usage.bytes);
+          if (fitsLimit) {
+            const [limit] = await db.select({ fits: isTrue(fitsLimit) }).from(oneRow);
+            if (!limit?.fits) return { outcome: "quota-exceeded" };
+          }
           const kept = changes.flatMap(({ document }) => (document ? [document] : []));
           const deleted = changes.flatMap(({ path, document }) => (document ? [] : [path]));
           const written = await commitIf(
             db,
             and(
               facts.isUnchanged,
+              fitsLimit,
               existsIn(
                 liveDioramas,
                 and(eq(liveDioramas.id, dioramaId), eq(liveDioramas.currentVersionId, version.id)),

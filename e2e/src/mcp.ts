@@ -15,19 +15,23 @@ import {
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
 import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
-import type { Browser } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { Agent, setGlobalDispatcher } from "undici";
 import type { z } from "zod";
 
 import { signInAtIdentityProvider } from "./sign-in.ts";
-import { appUrl, caddyRootCertificate, issuerUrl } from "./stack.ts";
+import { appUrl, caddyRootCertificate } from "./stack.ts";
 
-export type McpTarget = { mcpUrl: URL; issuerUrl: URL; caCertificate: URL };
+export type McpTarget = {
+  mcpUrl: URL;
+  caCertificate: URL;
+  signIn: (page: Page, login: string) => Promise<void>;
+};
 
 export const e2eTarget: McpTarget = {
   mcpUrl: new URL("/mcp", appUrl),
-  issuerUrl,
   caCertificate: caddyRootCertificate,
+  signIn: signInAtIdentityProvider,
 };
 
 const defaultRedirectUrl = "http://127.0.0.1:43210/callback";
@@ -117,7 +121,7 @@ export const connectMcp = async (
   try {
     const page = await context.newPage();
     await page.goto(startAt.href);
-    await signInAtIdentityProvider(page, login, target.issuerUrl);
+    await target.signIn(page, login);
     // Nothing listens on the redirect URL: the request only has to be seen, not answered.
     const callback = page.waitForRequest((request) => request.url().startsWith(defaultRedirectUrl));
     await page.getByRole("button", { name: "Allow" }).click();

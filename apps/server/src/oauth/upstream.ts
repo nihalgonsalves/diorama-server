@@ -1,9 +1,22 @@
+import type { ProviderAccount, UserIdentity } from "@diorama-server/core/auth/principal";
 import * as oidc from "openid-client";
 
-import type { Config } from "../config.ts";
 import { logger } from "../logger.ts";
 
-import { googleIssuer, type IdTokenClaims, idTokenClaimsSchema } from "./id-token.ts";
+import { googleIssuer, idTokenClaimsSchema, identityFrom } from "./id-token.ts";
+
+export type OidcProviderSettings = {
+  protocol: "oidc";
+  id: string;
+  name: string;
+  callbackPath: string;
+  issuer: URL;
+  clientId: string;
+  clientSecret: string;
+  allowInsecureHttp: boolean;
+  scope: string;
+  offlineAccess: "if-supported" | "never";
+};
 
 export type UpstreamLoginOptions = {
   offlineAccess: "if-supported" | "never";
@@ -12,18 +25,26 @@ export type UpstreamLoginOptions = {
 
 export type UpstreamLoginChecks = Pick<UpstreamLoginOptions, "account"> & {
   codeVerifier: string;
-  nonce: string;
+  nonce?: string | undefined;
   offlineAccess: "requested" | "not-requested";
 };
 
+export type UpstreamUser = {
+  identity: UserIdentity;
+  claims: Readonly<Record<string, unknown>>;
+};
+
 export type UpstreamRefresh =
-  | { type: "claims"; claims: IdTokenClaims; nextRefreshToken: string }
-  | { type: "no-claims"; nextRefreshToken: string }
+  | { type: "identified"; user: UpstreamUser; nextRefreshToken: string }
+  | { type: "not-identified"; nextRefreshToken: string }
   | { type: "refresh-token-refused" }
   | { type: "failed" };
 
 export type UpstreamIdentityProvider = {
-  isConfiguredIssuer: (issuer: string) => boolean;
+  id: string;
+  name: string;
+  callbackPath: string;
+  isIssuerOf: (account: ProviderAccount) => boolean;
   startLogin: (
     state: string,
     options: UpstreamLoginOptions,
@@ -32,7 +53,7 @@ export type UpstreamIdentityProvider = {
     callbackUrl: URL,
     checks: UpstreamLoginChecks & { state: string },
   ) => Promise<
-    | { type: "signed-in"; claims: IdTokenClaims; refreshToken?: string }
+    | { type: "signed-in"; user: UpstreamUser; refreshToken?: string }
     | { type: "offline-access-refused" }
   >;
   refresh: (refreshToken: string) => Promise<UpstreamRefresh>;
@@ -68,14 +89,10 @@ const entraHosts = new Set([
   "login.partner.microsoftonline.cn",
 ]);
 
-const scope = "openid email profile groups";
-
-const offlineAccessOf = ({
-  issuer,
-  scopes_supported: scopes,
-}: oidc.ServerMetadata):
-  | { type: "supported"; params: Record<string, string> }
-  | { type: "unsupported" } => {
+const offlineAccessOf = (
+  { issuer, scopes_supported: scopes }: oidc.ServerMetadata,
+  scope: string,
+): { type: "supported"; params: Record<string, string> } | { type: "unsupported" } => {
   if (issuer === googleIssuer) return { type: "supported", params: { access_type: "offline" } };
   return scopes?.includes("offline_access") === true
     ? { type: "supported", params: { scope: `${scope} offline_access` } }
@@ -93,34 +110,53 @@ const accountPromptOf = ({ issuer, prompt_values_supported: values }: oidc.Serve
     ? "select_account"
     : "login";
 
-const entraTenantPlaceholder = "{tenantid}";
+/** Entra ID's endpoints for several tenants have an issuer with a placeholder. */
+const issuerPattern = (issuer: string) =>
+  new RegExp(`^${RegExp.escape(issuer).replace(RegExp.escape("{tenantid}"), "[^/]+")}$`);
 
-const configuredIssuerCheck = ({ issuer }: oidc.ServerMetadata) => {
-  const [beforeTenant = "", afterTenant] = issuer.split(entraTenantPlaceholder);
-  return (candidate: string) =>
-    afterTenant === undefined
-      ? candidate === issuer
-      : candidate.startsWith(beforeTenant) && candidate.endsWith(afterTenant);
+export const userFrom = (claims: unknown): UpstreamUser => {
+  const parsed = idTokenClaimsSchema.parse(claims);
+  return { identity: identityFrom(parsed), claims: parsed };
 };
 
-export const discoverUpstream = async (config: Config): Promise<UpstreamIdentityProvider> => {
-  const redirectUri = new URL("/auth/callback", config.publicUrl).href;
+export const discoverUpstream = async (
+  publicUrl: URL,
+  {
+    id,
+    name,
+    callbackPath,
+    issuer,
+    clientId,
+    clientSecret,
+    allowInsecureHttp,
+    scope,
+    offlineAccess: wantedOfflineAccess,
+  }: OidcProviderSettings,
+): Promise<UpstreamIdentityProvider> => {
+  const redirectUri = new URL(callbackPath, publicUrl).href;
   const oidcConfig = await oidc.discovery(
-    config.oidc.issuer,
-    config.oidc.clientId,
-    config.oidc.clientSecret,
+    issuer,
+    clientId,
+    clientSecret,
     undefined,
-    config.oidc.allowInsecureHttp
+    allowInsecureHttp
       ? // oxlint-disable-next-line typescript/no-deprecated -- deprecated only as a warning; needed for a plain-HTTP dev issuer
         { execute: [oidc.allowInsecureRequests] }
       : undefined,
   );
   oidcConfig.timeout = upstreamRequestTimeout.total("seconds");
-  const offlineAccess = offlineAccessOf(oidcConfig.serverMetadata());
+  const offlineAccess =
+    wantedOfflineAccess === "never"
+      ? ({ type: "unsupported" } as const)
+      : offlineAccessOf(oidcConfig.serverMetadata(), scope);
   const accountPrompt = accountPromptOf(oidcConfig.serverMetadata());
+  const accountIssuer = issuerPattern(oidcConfig.serverMetadata().issuer);
 
   return {
-    isConfiguredIssuer: configuredIssuerCheck(oidcConfig.serverMetadata()),
+    id,
+    name,
+    callbackPath,
+    isIssuerOf: (account) => accountIssuer.test(account.issuer),
 
     startLogin: async (state, options) => {
       const requested = options.offlineAccess === "if-supported" ? offlineAccess : undefined;
@@ -153,7 +189,7 @@ export const discoverUpstream = async (config: Config): Promise<UpstreamIdentity
         tokens = await oidc.authorizationCodeGrant(oidcConfig, callbackUrl, {
           expectedState: checks.state,
           pkceCodeVerifier: checks.codeVerifier,
-          expectedNonce: checks.nonce,
+          ...(checks.nonce !== undefined && { expectedNonce: checks.nonce }),
           idTokenExpected: true,
         });
       } catch (error) {
@@ -165,11 +201,11 @@ export const discoverUpstream = async (config: Config): Promise<UpstreamIdentity
         }
         throw error;
       }
-      const claims = idTokenClaimsSchema.parse(tokens.claims());
+      const user = userFrom(tokens.claims());
       // Keycloak also issues refresh tokens without offline access, which end with its own session.
       return checks.offlineAccess === "requested" && tokens.refresh_token !== undefined
-        ? { type: "signed-in", claims, refreshToken: tokens.refresh_token }
-        : { type: "signed-in", claims };
+        ? { type: "signed-in", user, refreshToken: tokens.refresh_token }
+        : { type: "signed-in", user };
     },
 
     refresh: async (refreshToken) => {
@@ -178,8 +214,8 @@ export const discoverUpstream = async (config: Config): Promise<UpstreamIdentity
         const nextRefreshToken = tokens.refresh_token ?? refreshToken;
         const claims = tokens.claims();
         return claims === undefined
-          ? { type: "no-claims", nextRefreshToken }
-          : { type: "claims", claims: idTokenClaimsSchema.parse(claims), nextRefreshToken };
+          ? { type: "not-identified", nextRefreshToken }
+          : { type: "identified", user: userFrom(claims), nextRefreshToken };
       } catch (error) {
         if (error instanceof oidc.ResponseBodyError && error.error === "invalid_grant") {
           return { type: "refresh-token-refused" };

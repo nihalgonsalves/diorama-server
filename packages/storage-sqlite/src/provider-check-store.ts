@@ -12,7 +12,7 @@ import { endAccess, ofAccount } from "./accounts.ts";
 import { ago, expiresIn, isUnleased, sameMembership } from "./columns.ts";
 import { commitIf, type Database } from "./database.ts";
 import { existsIn, isTrue, now } from "./expressions.ts";
-import { emailColumns, replaceGroups } from "./member-store.ts";
+import { emailColumns, orgIdOf, replaceGroups } from "./member-store.ts";
 import { accounts, memberships, users } from "./schema.ts";
 
 const isCheckDue = ({ confirmedWithin, retryFailedAfter }: ProviderCheckTiming) =>
@@ -32,7 +32,8 @@ const isCheckDue = ({ confirmedWithin, retryFailedAfter }: ProviderCheckTiming) 
 const updateMember = (
   db: Database,
   userId: string,
-  { orgId, identity, orgRole }: AdmittedMember,
+  orgId: string,
+  { identity, orgRole }: AdmittedMember,
 ) => {
   const { email, emailVerified, name, groups } = identity;
   return [
@@ -107,10 +108,11 @@ export const createSqliteProviderCheckStore = (db: Database): ProviderCheckStore
           .where(isHolding(check.sealedRefreshToken))
           .returning({ userId: accounts.userId });
         if (!rotated) return;
+        const orgId = await orgIdOf(db, rotated.userId, result.member.org);
         await finishIfHolding(
           result.sealedRefreshToken,
           { providerConfirmedAt: now, providerInconclusiveAt: null, providerCheckFailedAt: null },
-          ...updateMember(db, rotated.userId, result.member),
+          ...updateMember(db, rotated.userId, orgId, result.member),
         );
         return;
       }
