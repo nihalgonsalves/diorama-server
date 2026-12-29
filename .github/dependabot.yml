@@ -8,6 +8,10 @@ updates:
       default-days: 7
     versioning-strategy: increase
     groups:
+      # A release candidate, whose unstable APIs the server uses.
+      waku:
+        patterns:
+          - "waku"
       all:
         patterns:
           - "*"
@@ -33,3 +37,18 @@ updates:
       - dependency-name: node
         update-types:
           - "version-update:semver-major"
+
+  - package-ecosystem: docker-compose
+    directories:
+      - "/"
+      - "/deploy/compose"
+      - "/deploy/compose/smoke-test"
+      - "/e2e/stacks/single"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      all:
+        patterns:
+          - "*"

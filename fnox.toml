@@ -1,0 +1,6 @@
+if_missing = "error"
+
+[secrets]
+TUNNEL_TOKEN = { description = "The Cloudflare named tunnel's token, for `pnpm dev:tunnel`" }
+TUNNEL_CONTENT_DOMAIN = { description = "The tunnel's zone: dioramas are served from `{id}.{zone}`" }
+TUNNEL_APP_HOST = { description = "The app's hostname beneath the zone, such as `diorama.{zone}`" }

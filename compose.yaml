@@ -1,0 +1,393 @@
+name: diorama
+
+services:
+  postgres:
+    attach: false
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  migrate:
+    build:
+      context: .
+      target: dev
+    command: ["node", "--enable-source-maps", "./packages/storage/src/migrate-command.ts"]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: rebuild
+          path: ./packages/storage-postgres/migrations
+
+  # The server shares this network namespace, so the issuer and public URLs (localhost:5556,
+  # localhost:4000) resolve to Caddy both from the host and from inside the server container.
+  caddy:
+    attach: false
+    image: caddy:2.11.9
+    ports:
+      - "4000:4000"
+      - "4002:4002"
+      - "5556:5556"
+      - "127.0.0.1:6274:6274"
+      - "127.0.0.1:6275:6275"
+    volumes:
+      - ./dev/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./dev/certs:/certs:ro
+
+  view:
+    attach: false
+    build:
+      context: .
+      target: dev
+    command: ["pnpm", "--filter", "@diorama-server/server", "build:view:watch"]
+    volumes:
+      - view-build:/usr/src/app/apps/server/build
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/server/src
+          target: /usr/src/app/apps/server/src
+        - action: sync
+          path: ./packages
+          target: /usr/src/app/packages
+          ignore:
+            - "**/node_modules/"
+            - "**/package.json"
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./packages/protocol/package.json
+        - action: rebuild
+          path: ./packages/design-tokens/package.json
+        - action: rebuild
+          path: ./apps/server/package.json
+        - action: rebuild
+          path: ./apps/server/panda.config.ts
+        - action: rebuild
+          path: ./apps/server/panda.view.config.ts
+
+  content-browser:
+    attach: false
+    build:
+      context: .
+      target: content-browser
+    command: ["pnpm", "--filter", "@diorama-server/content", "build:watch"]
+    volumes:
+      - content-build:/usr/src/app/apps/content/build
+    develop:
+      watch:
+        - action: sync
+          path: ./packages/protocol/src
+          target: /usr/src/app/packages/protocol/src
+        - action: sync
+          path: ./apps/content/browser
+          target: /usr/src/app/apps/content/browser
+        - action: sync
+          path: ./apps/content/src/build.ts
+          target: /usr/src/app/apps/content/src/build.ts
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./packages/protocol/package.json
+        - action: rebuild
+          path: ./apps/content/package.json
+
+  server:
+    build:
+      context: .
+      target: dev
+    network_mode: service:caddy
+    environment:
+      PORT: 4001
+      APP_URL: https://localhost:4000
+      CONTENT_URL: https://content.localhost:4002
+      ORG_NAME: Diorama Dev
+      ORG_SLUG: dev
+      ORG_TRUST_ALL_USERS: "true"
+      ORG_ADMIN_CLAIM: groups
+      ORG_ADMIN_VALUES: '["admins"]'
+      OIDC_ISSUER: https://localhost:5556/dex
+      OIDC_CLIENT_ID: diorama-dev
+      OIDC_CLIENT_SECRET: diorama-dev-secret
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      SERVER_SECRET: ${SERVER_SECRET:?run `mise run setup`}
+      TRUSTED_PROXY_HOPS: 1
+      EGRESS_PROXY: http://smokescreen:4750
+      S3_ENDPOINT: http://s3:8333
+      S3_BUCKET: diorama
+      S3_ACCESS_KEY_ID: diorama-dev
+      S3_SECRET_ACCESS_KEY: diorama-dev-secret
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
+      NODE_EXTRA_CA_CERTS: /certs/rootCA.pem
+    volumes:
+      - ./dev/certs:/certs:ro
+      - view-build:/usr/src/app/apps/server/build:ro
+    depends_on:
+      view:
+        condition: service_started
+      caddy:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+      dex:
+        condition: service_healthy
+      smokescreen:
+        condition: service_started
+      s3-create-bucket:
+        condition: service_completed_successfully
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/server
+          target: /usr/src/app/apps/server
+          ignore:
+            - node_modules/
+            - package.json
+            - build/
+            - dist/
+            - styled-system/
+        - action: sync
+          path: ./packages
+          target: /usr/src/app/packages
+          ignore:
+            - "**/node_modules/"
+            - "**/package.json"
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./packages/core/package.json
+        - action: rebuild
+          path: ./packages/protocol/package.json
+        - action: rebuild
+          path: ./packages/storage-postgres/package.json
+        - action: rebuild
+          path: ./packages/storage-sqlite/package.json
+        - action: rebuild
+          path: ./packages/storage/package.json
+        - action: rebuild
+          path: ./packages/storage-s3/package.json
+        - action: rebuild
+          path: ./packages/logging/package.json
+        - action: rebuild
+          path: ./packages/telemetry/package.json
+        - action: rebuild
+          path: ./packages/design-tokens/package.json
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./apps/server/package.json
+
+  # A login for the content server with only the privileges the migrations grant diorama_content.
+  content-database-login:
+    attach: false
+    image: postgres:19-alpine
+    environment:
+      PGPASSWORD: postgres
+    command:
+      - psql
+      - --host=postgres
+      - --username=postgres
+      - --set=ON_ERROR_STOP=1
+      - --command=DO $$$$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'diorama_content_dev') THEN CREATE ROLE diorama_content_dev LOGIN PASSWORD 'diorama_content_dev'; END IF; END $$$$
+      - --command=GRANT diorama_content TO diorama_content_dev
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  content:
+    build:
+      context: .
+      target: dev
+    command: ["node", "--watch", "--enable-source-maps", "./apps/content/src/index.ts"]
+    network_mode: service:caddy
+    environment:
+      PORT: 4003
+      APP_URL: https://localhost:4000
+      CONTENT_URL: https://content.localhost:4002
+      CONTENT_SECRET: ${CONTENT_SECRET:?run `mise run setup`}
+      DATABASE_URL: postgres://diorama_content_dev:diorama_content_dev@postgres:5432/postgres
+      S3_ENDPOINT: http://s3:8333
+      S3_BUCKET: diorama
+      S3_ACCESS_KEY_ID: diorama-content-dev
+      S3_SECRET_ACCESS_KEY: diorama-content-dev-secret
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
+    volumes:
+      - content-build:/usr/src/app/apps/content/build:ro
+    depends_on:
+      content-browser:
+        condition: service_started
+      caddy:
+        condition: service_started
+      content-database-login:
+        condition: service_completed_successfully
+      s3-create-bucket:
+        condition: service_completed_successfully
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/content
+          target: /usr/src/app/apps/content
+          ignore:
+            - node_modules/
+            - package.json
+        - action: sync
+          path: ./packages
+          target: /usr/src/app/packages
+          ignore:
+            - "**/node_modules/"
+            - "**/package.json"
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./packages/core/package.json
+        - action: rebuild
+          path: ./packages/protocol/package.json
+        - action: rebuild
+          path: ./packages/storage-postgres/package.json
+        - action: rebuild
+          path: ./packages/storage-sqlite/package.json
+        - action: rebuild
+          path: ./packages/storage/package.json
+        - action: rebuild
+          path: ./packages/storage-s3/package.json
+        - action: rebuild
+          path: ./packages/logging/package.json
+        - action: rebuild
+          path: ./packages/telemetry/package.json
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./apps/content/package.json
+
+  # The MCP Inspector at http://localhost:6274; its URL with the API token is in its logs.
+  # A read-only --config session refuses the writes OAuth makes, so each start copies the
+  # repo's server list into a writable catalog.
+  inspector:
+    attach: false
+    image: ghcr.io/modelcontextprotocol/inspector:2.18.0
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - sh
+      - -c
+      - cp /config/mcp.json "$$HOME/.mcp-inspector/mcp.json" &&
+        exec mcp-inspector --web --catalog "$$HOME/.mcp-inspector/mcp.json"
+    network_mode: service:caddy
+    environment:
+      NODE_EXTRA_CA_CERTS: /certs/rootCA.pem
+      MCP_INSPECTOR_SECRET_STORE: file
+    volumes:
+      - inspector:/home/node/.mcp-inspector
+      - ./dev/inspector/mcp.json:/config/mcp.json:ro
+      - ./dev/certs:/certs:ro
+    depends_on:
+      caddy:
+        condition: service_started
+
+  # Traces and logs at http://localhost:18888, kept until the container stops.
+  telemetry:
+    attach: false
+    image: mcr.microsoft.com/aspire/dashboard:17.0.1
+    environment:
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "127.0.0.1:18888:18888"
+
+  smokescreen:
+    attach: false
+    image: ghcr.io/stripe/smokescreen:v1.0.1
+
+  # TODO: remove in favour of sqlite
+  # https://github.com/dexidp/dex/pull/4991
+  dex-postgres:
+    attach: false
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: dex
+      POSTGRES_PASSWORD: dex
+    volumes:
+      - dex-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=dex"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  dex:
+    attach: false
+    # when bumping, check that https://github.com/dexidp/dex/pull/4991 was
+    # included and remove postgres in favour of sqlite again
+    image: ghcr.io/dexidp/dex:v2.46.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    volumes:
+      - ./dev/dex/config.yaml:/etc/dex/config.yaml:ro
+    depends_on:
+      dex-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:5558/healthz/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  s3:
+    attach: false
+    image: chrislusf/seaweedfs:4.56
+    command:
+      - server
+      - -ip.bind=0.0.0.0
+      - -dir=/data
+      - -master.volumeSizeLimitMB=128
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "${S3_PORT:-8333}:8333"
+    volumes:
+      - s3:/data
+      - ./dev/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8333/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  s3-create-bucket:
+    attach: false
+    image: chrislusf/seaweedfs:4.56
+    entrypoint:
+      - sh
+      - -c
+      # The master can pass its healthcheck before it has elected a leader, and then refuses commands.
+      - |
+        for attempt in $$(seq 30); do
+          out=$$(echo 's3.bucket.create -name diorama' | weed shell -master=s3:9333 2>&1)
+          case "$$out" in
+            *"already exists"*) exit 0 ;;
+            *rror*) echo "$$out"; sleep 1 ;;
+            *) exit 0 ;;
+          esac
+        done
+        exit 1
+    depends_on:
+      s3:
+        condition: service_healthy
+
+volumes:
+  content-build:
+  dex-postgres:
+  inspector:
+  postgres:
+  s3:
+  view-build:

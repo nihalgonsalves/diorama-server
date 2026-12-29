@@ -1,0 +1,40 @@
+import { pageSourcesEnvSchema } from "@diorama-server/core/config/page-sources";
+import { embedUrlFor, siteUrlsSchema } from "@diorama-server/core/config/site-urls";
+import { secretListSchema } from "@diorama-server/core/crypto/keys";
+import { s3EnvSchema } from "@diorama-server/storage-s3/config";
+import { databaseLocationSchema } from "@diorama-server/storage/database-location";
+import { telemetryEnvSchema, telemetrySettingsFrom } from "@diorama-server/telemetry/settings";
+import { z } from "zod";
+
+const envSchema = z.intersection(
+  z.object({
+    PORT: z.coerce.number().int().min(1).max(65_535).default(4003),
+    CONTENT_SECRET: secretListSchema("CONTENT_SECRET"),
+    DATABASE_URL: databaseLocationSchema,
+    ...pageSourcesEnvSchema.shape,
+    ...telemetryEnvSchema.shape,
+  }),
+  siteUrlsSchema,
+);
+
+export const parseConfig = (env: Record<string, string | undefined>) => {
+  const parsed = envSchema.parse(env);
+  return {
+    nodeEnv: parsed.NODE_ENV,
+    port: parsed.PORT,
+    appOrigin: parsed.APP_URL.origin,
+    pageSources: parsed.PAGE_SOURCES,
+    contentUrl: parsed.CONTENT_URL,
+    embedUrl: embedUrlFor(parsed.CONTENT_URL, parsed.EMBED_URL),
+    contentSecrets: parsed.CONTENT_SECRET,
+    database: parsed.DATABASE_URL,
+    telemetry: telemetrySettingsFrom(parsed),
+  };
+};
+
+export type Config = ReturnType<typeof parseConfig>;
+
+export const loadConfig = () => ({
+  ...parseConfig(process.env),
+  s3: s3EnvSchema.parse(process.env),
+});

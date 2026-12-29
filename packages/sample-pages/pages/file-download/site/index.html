@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>File download</title>
+    <meta
+      name="description"
+      content="Buttons that save a text file and a binary file through the runtime's download capability, and one that is too large to save."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      button {
+        font: inherit;
+        font-weight: var(--font-weight-semibold);
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      button:disabled {
+        background: var(--color-background-disabled);
+        color: var(--color-text-disabled);
+        cursor: default;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+      }
+      output[data-result="pass"] {
+        color: var(--color-text-success);
+      }
+      output[data-result="fail"] {
+        color: var(--color-text-danger);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>File download</h1>
+    <p>
+      Press each button. The first two should save a file, or say that you cancelled. The third
+      should be refused. Where downloads aren't offered, the buttons stay off.
+    </p>
+    <ul>
+      <li>
+        <button type="button" id="text" disabled>Save text</button
+        ><output id="text-result"></output>
+      </li>
+      <li>
+        <button type="button" id="bytes" disabled>Save bytes</button
+        ><output id="bytes-result"></output>
+      </li>
+      <li>
+        <button type="button" id="large" disabled>Save too much</button
+        ><output id="large-result"></output>
+      </li>
+    </ul>
+    <script type="module">
+      const download = await diorama.use("download");
+
+      const files = {
+        text: { name: "hello.txt", content: "Hello from a diorama.\n", type: "text/plain" },
+        bytes: {
+          name: "data.bin",
+          content: new Blob([new Uint8Array([1, 2, 3])]),
+          type: "application/octet-stream",
+        },
+        large: { name: "large.bin", content: new Blob([new Uint8Array(8 * 1024 * 1024 + 1)]) },
+      };
+
+      for (const [id, file] of Object.entries(files)) {
+        const button = document.getElementById(id);
+        const output = document.getElementById(`${id}-result`);
+        const show = (passed, text) => {
+          output.dataset.result = passed ? "pass" : "fail";
+          output.textContent = `${passed ? "PASS" : "FAIL"} ${text}`;
+        };
+        button.disabled = download === null;
+        button.addEventListener("click", async () => {
+          const outcome = await download.save(file).catch((error) => error.name);
+          if (id === "large") show(outcome === "RangeError", `refused with ${outcome}`);
+          else if (["saved", "started", "refused"].includes(outcome)) show(true, outcome);
+          else show(false, `failed with ${outcome}`);
+        });
+      }
+      if (download === null)
+        document.getElementById("text-result").textContent = "Downloads aren't offered here.";
+    </script>
+  </body>
+</html>

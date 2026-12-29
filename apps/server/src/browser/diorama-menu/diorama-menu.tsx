@@ -1,0 +1,595 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { Menu } from "@base-ui/react/menu";
+import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
+import type { Role } from "@diorama-server/core/auth/roles";
+import { pageDetailCharacterLimits } from "@diorama-server/core/dioramas/diorama-limits";
+import { ORPCError } from "@orpc/client";
+import type { UseMutationResult } from "@tanstack/react-query";
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  Ellipsis,
+  ExternalLink,
+  History,
+  Link2,
+  LogOut,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2,
+  UserPlus,
+  type LucideIcon,
+} from "lucide-react";
+import { type KeyboardEvent, use, useId, useState } from "react";
+import type { z } from "zod";
+
+import { css, cx } from "#styled-system/css";
+import { vstack } from "#styled-system/patterns";
+import { button } from "#styled-system/recipes";
+
+import { dialogStyles } from "../../shared/dialog.ts";
+import type { dioramaDetailsSchema } from "../../shared/diorama-tools.ts";
+import { ErrorMessage } from "../../shared/error-message.tsx";
+import { iconStyle } from "../../shared/icon.ts";
+import { inputStyle } from "../../shared/input.ts";
+import { MenuCollisionContext } from "../../shared/menu-collision.ts";
+import { menuStyles } from "../../shared/menu.ts";
+import { timeAgo } from "../../shared/time-ago.ts";
+import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
+import { ConfirmDialog } from "../confirm-dialog.tsx";
+import { refusalReason } from "../refusal-reason.ts";
+import { isBehindLatest, type VersionChoice, type VersionSubmenuChoice } from "../versions.ts";
+
+const styles = {
+  ...menuStyles,
+  ...dialogStyles,
+  access: css({
+    maxWidth: "[20rem]",
+    paddingBlock: "1",
+    paddingInline: "3",
+    color: "text-secondary",
+    fontSize: "text-xs",
+    lineHeight: "text-xs",
+    overflowWrap: "anywhere",
+  }),
+  danger: css({ color: "text-danger" }),
+  label: vstack({ alignItems: "flex-start", gap: "0" }),
+  hint: css({ color: "text-tertiary", fontSize: "text-xs", lineHeight: "text-xs" }),
+  versions: css({ maxHeight: "[20rem]", overflowY: "auto" }),
+  fields: vstack({ alignItems: "stretch", gap: "3" }),
+  field: vstack({ alignItems: "stretch", gap: "1", fontWeight: "medium" }),
+  textarea: css({ resize: "vertical", fontWeight: "normal" }),
+};
+
+export type DioramaDetails = z.output<typeof dioramaDetailsSchema>;
+
+const VersionSubmenu = ({ versions, shownId, onPick }: VersionSubmenuChoice) => {
+  const now = Temporal.Now.instant();
+  return (
+    <Menu.SubmenuRoot>
+      <Menu.SubmenuTrigger className={styles.item}>
+        <History className={iconStyle} />
+        Version
+        <ChevronRight className={cx(iconStyle, styles.submenuArrow)} />
+      </Menu.SubmenuTrigger>
+      <Menu.Portal>
+        <Menu.Positioner sideOffset={4}>
+          <Menu.Popup className={cx(styles.popup, styles.versions)}>
+            <Menu.RadioGroup
+              value={shownId}
+              onValueChange={(id) => {
+                const picked = versions.find((version) => version.id === id);
+                if (picked && picked.id !== shownId) onPick(picked);
+              }}
+            >
+              {versions.map((version, index) => (
+                <Menu.RadioItem
+                  key={version.id}
+                  value={version.id}
+                  closeOnClick
+                  className={styles.radioItem}
+                >
+                  <Menu.RadioItemIndicator keepMounted className={styles.check}>
+                    <Check className={iconStyle} />
+                  </Menu.RadioItemIndicator>
+                  {`Version ${version.number}${index === 0 ? " · latest" : ""}`}
+                  <time className={styles.detail} dateTime={version.created_at}>
+                    {timeAgo(version.created_at, now)}
+                  </time>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.SubmenuRoot>
+  );
+};
+
+type DetailsAction = {
+  heading: string;
+  note: string;
+  submit: string;
+  pending: string;
+  failure: string;
+  needsChange: boolean;
+};
+
+const detailsActions = {
+  edit: {
+    heading: "Edit details",
+    note: "Saving publishes a new version with this title and description in its page.",
+    submit: "Save",
+    pending: "Saving…",
+    failure: "The details couldn’t be saved.",
+    needsChange: true,
+  },
+  duplicate: {
+    heading: "Duplicate",
+    note: "The copy is yours, with this version’s files. Page data and comments stay behind.",
+    submit: "Duplicate",
+    pending: "Duplicating…",
+    failure: "The copy couldn’t be made.",
+    needsChange: false,
+  },
+} satisfies Record<string, DetailsAction>;
+
+const failureMessage = (error: Error, { failure }: DetailsAction) =>
+  error instanceof ORPCError && error.defined && error.code === "BAD_REQUEST"
+    ? `${failure} ${error.message}`
+    : (refusalReason(error) ?? failure);
+
+/** Mounted while open, so it starts from the diorama's current details each time. */
+const DetailsDialog = ({
+  action,
+  onOpenChange,
+  initial,
+  mutation,
+}: {
+  action: DetailsAction;
+  onOpenChange: (open: boolean) => void;
+  initial: DioramaDetails;
+  mutation: UseMutationResult<unknown, Error, DioramaDetails>;
+}) => {
+  const ids = { title: useId(), description: useId() };
+  const [details, setDetails] = useState(initial);
+  const edited = { title: details.title.trim(), description: details.description.trim() };
+  const savable =
+    !mutation.isPending &&
+    edited.title !== "" &&
+    (!action.needsChange ||
+      edited.title !== initial.title ||
+      edited.description !== initial.description);
+  const save = () => {
+    if (!savable) return;
+    mutation.mutate(edited, {
+      onSuccess: () => {
+        onOpenChange(false);
+      },
+    });
+  };
+  const saveOnEnter = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      save();
+    }
+  };
+
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!mutation.isPending) onOpenChange(next);
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Popup className={styles.dialog}>
+          <Dialog.Title className={styles.title}>{action.heading}</Dialog.Title>
+          <div className={styles.fields}>
+            <label className={styles.field} htmlFor={ids.title}>
+              Title
+              <input
+                id={ids.title}
+                className={inputStyle}
+                value={details.title}
+                maxLength={pageDetailCharacterLimits.titleLength}
+                required
+                onChange={(event) => {
+                  setDetails({ ...details, title: event.target.value });
+                }}
+                onKeyDown={saveOnEnter}
+              />
+            </label>
+            <label className={styles.field} htmlFor={ids.description}>
+              Description
+              <textarea
+                id={ids.description}
+                className={cx(inputStyle, styles.textarea)}
+                value={details.description}
+                maxLength={pageDetailCharacterLimits.descriptionLength}
+                rows={3}
+                onChange={(event) => {
+                  setDetails({ ...details, description: event.target.value });
+                }}
+                onKeyDown={saveOnEnter}
+              />
+            </label>
+            <Dialog.Description className={styles.description}>{action.note}</Dialog.Description>
+          </div>
+          <ErrorMessage
+            message={mutation.isError ? failureMessage(mutation.error, action) : undefined}
+          />
+          <div className={styles.actions}>
+            <Dialog.Close className={button()} disabled={mutation.isPending}>
+              Cancel
+            </Dialog.Close>
+            <button
+              type="button"
+              className={button({ variant: "primary" })}
+              disabled={!savable}
+              onClick={save}
+            >
+              {mutation.isPending ? action.pending : action.submit}
+            </button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+};
+
+const ToggleItem = ({
+  mutation,
+  on,
+  icons: [OffIcon, OnIcon],
+  verbs: [offVerb, onVerb],
+  close,
+}: {
+  mutation: UseMutationResult<unknown, Error, boolean>;
+  on: boolean;
+  icons: [LucideIcon, LucideIcon];
+  verbs: [string, string];
+  close: () => void;
+}) => {
+  const shownOn = mutation.isPending ? mutation.variables : on;
+  const Icon = shownOn ? OffIcon : OnIcon;
+  const verb = shownOn ? offVerb : onVerb;
+  return (
+    <Menu.Item
+      className={styles.item}
+      closeOnClick={false}
+      disabled={mutation.isPending}
+      onClick={() => {
+        mutation.mutate(!on, { onSuccess: close });
+      }}
+    >
+      <Icon className={iconStyle} />
+      {mutation.isError
+        ? (refusalReason(mutation.error) ?? `Couldn’t ${verb}. Try again`)
+        : `${verb.charAt(0).toUpperCase()}${verb.slice(1)}`}
+    </Menu.Item>
+  );
+};
+
+const abilities: Record<Exclude<Role, "owner">, string> = {
+  viewer: "You can view.",
+  commenter: "You can view and comment.",
+  editor: "You can edit.",
+};
+
+/**
+ * Views may be framed without `allow-forms` or `allow-modals`: buttons act directly, and the
+ * confirmation is the page's own.
+ */
+export const DioramaMenu = ({
+  role,
+  owner,
+  share,
+  leave,
+  title,
+  description,
+  pinned,
+  archived,
+  deletion,
+  undoable = false,
+  update,
+  duplication,
+  pinning,
+  archiving,
+  download,
+  copyLink,
+  openCurrentVersion,
+  versionChoice,
+}: {
+  role: Role;
+  owner: string;
+  share: { label: string; onClick: () => void } | undefined;
+  leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
+  title: string;
+  description: string | undefined;
+  pinned: boolean;
+  pinning: UseMutationResult<unknown, Error, boolean>;
+  archived: boolean;
+  archiving: UseMutationResult<unknown, Error, boolean>;
+  deletion: UseMutationResult<unknown, Error, void>;
+  undoable?: boolean;
+  update: UseMutationResult<unknown, Error, DioramaDetails>;
+  duplication: UseMutationResult<unknown, Error, DioramaDetails>;
+  download: { href: string } | { open: () => void } | undefined;
+  copyLink?: (() => void) | undefined;
+  openCurrentVersion: { href: string } | { open: () => void } | undefined;
+  versionChoice?: VersionChoice | undefined;
+}) => {
+  const isHydrated = useIsHydrated();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirming, setConfirming] = useState<"delete" | "leave">();
+  const [detailing, setDetailing] = useState<keyof typeof detailsActions>();
+  const behindLatest = versionChoice !== undefined && isBehindLatest(versionChoice);
+  const mayEdit = roleAllows(role, "publish");
+  const mayArchive = roleAllows(role, "archive");
+  const mayDelete = roleAllows(role, "delete");
+  const shared = roleAllows(role, "share") ? share : undefined;
+  const editHintId = useId();
+  const details = { title, description: description ?? "" };
+  const detailed =
+    detailing === "edit"
+      ? { action: detailsActions.edit, mutation: update, initial: details }
+      : detailing === "duplicate"
+        ? {
+            action: detailsActions.duplicate,
+            mutation: duplication,
+            initial: { ...details, title: `${title} (copy)` },
+          }
+        : undefined;
+
+  return (
+    <>
+      <Menu.Root
+        open={menuOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            pinning.reset();
+            archiving.reset();
+          }
+          setMenuOpen(open);
+        }}
+      >
+        <Menu.Trigger
+          className={cx(button({ size: "icon", variant: "ghost" }), styles.trigger)}
+          aria-label={`Actions for ${title}`}
+          title="More actions"
+          disabled={!isHydrated}
+        >
+          <Ellipsis className={iconStyle} />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner
+            align="end"
+            sideOffset={4}
+            collisionAvoidance={use(MenuCollisionContext)}
+          >
+            <Menu.Popup className={styles.popup}>
+              {role !== "owner" && (
+                <>
+                  <Menu.Group>
+                    <Menu.GroupLabel className={styles.access}>
+                      Owner: {owner}. {abilities[role]}
+                    </Menu.GroupLabel>
+                  </Menu.Group>
+                  <Menu.Separator className={styles.separator} />
+                </>
+              )}
+              {shared && (
+                <Menu.Item className={styles.item} onClick={shared.onClick}>
+                  <UserPlus className={iconStyle} />
+                  {shared.label}
+                </Menu.Item>
+              )}
+              {versionChoice && versionChoice.versions.length > 1 && (
+                <>
+                  {"showHistory" in versionChoice ? (
+                    <Menu.Item className={styles.item} onClick={versionChoice.showHistory}>
+                      <History className={iconStyle} />
+                      Version history…
+                    </Menu.Item>
+                  ) : (
+                    <VersionSubmenu {...versionChoice} />
+                  )}
+                  <Menu.Separator className={styles.separator} />
+                </>
+              )}
+              <ToggleItem
+                mutation={pinning}
+                on={pinned}
+                icons={[PinOff, Pin]}
+                verbs={["unpin", "pin"]}
+                close={() => {
+                  setMenuOpen(false);
+                }}
+              />
+              {/* Saving publishes onto the latest version, so it starts from the latest's details. */}
+              {mayEdit && (
+                <Menu.Item
+                  className={styles.item}
+                  disabled={behindLatest}
+                  aria-describedby={behindLatest ? editHintId : undefined}
+                  onClick={() => {
+                    update.reset();
+                    setDetailing("edit");
+                  }}
+                >
+                  <Pencil className={iconStyle} />
+                  <span className={styles.label}>
+                    Edit details…
+                    {behindLatest && (
+                      <span id={editHintId} className={styles.hint} aria-hidden="true">
+                        Only on the latest version
+                      </span>
+                    )}
+                  </span>
+                </Menu.Item>
+              )}
+              <Menu.Item
+                className={styles.item}
+                onClick={() => {
+                  duplication.reset();
+                  setDetailing("duplicate");
+                }}
+              >
+                <Copy className={iconStyle} />
+                Duplicate…
+              </Menu.Item>
+              {copyLink && (
+                <Menu.Item className={styles.item} onClick={copyLink}>
+                  <Link2 className={iconStyle} />
+                  Copy link
+                </Menu.Item>
+              )}
+              {openCurrentVersion &&
+                !behindLatest &&
+                ("href" in openCurrentVersion ? (
+                  <Menu.LinkItem
+                    className={cx(styles.item, styles.linkItem)}
+                    href={openCurrentVersion.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink className={iconStyle} />
+                    Open on its own
+                  </Menu.LinkItem>
+                ) : (
+                  <Menu.Item className={styles.item} onClick={openCurrentVersion.open}>
+                    <ExternalLink className={iconStyle} />
+                    Open on its own
+                  </Menu.Item>
+                ))}
+              {download && (
+                <>
+                  <Menu.Separator className={styles.separator} />
+                  {"href" in download ? (
+                    // The response is an attachment, so the page stays.
+                    <Menu.LinkItem
+                      className={cx(styles.item, styles.linkItem)}
+                      href={download.href}
+                    >
+                      <Download className={iconStyle} />
+                      Download
+                    </Menu.LinkItem>
+                  ) : (
+                    <Menu.Item className={styles.item} onClick={download.open}>
+                      <Download className={iconStyle} />
+                      Download
+                    </Menu.Item>
+                  )}
+                </>
+              )}
+              {(mayArchive || mayDelete || leave) && (
+                <Menu.Separator className={styles.separator} />
+              )}
+              {mayArchive && (
+                <ToggleItem
+                  mutation={archiving}
+                  on={archived}
+                  icons={[ArchiveRestore, Archive]}
+                  verbs={["unarchive", "archive"]}
+                  close={() => {
+                    setMenuOpen(false);
+                  }}
+                />
+              )}
+              {mayDelete && (
+                <Menu.Item
+                  className={cx(styles.item, styles.danger)}
+                  disabled={deletion.isPending}
+                  onClick={() => {
+                    if (undoable) {
+                      deletion.mutate();
+                      return;
+                    }
+                    deletion.reset();
+                    setConfirming("delete");
+                  }}
+                >
+                  <Trash2 className={iconStyle} />
+                  {undoable ? "Delete" : "Delete…"}
+                </Menu.Item>
+              )}
+              {leave && (
+                <Menu.Item
+                  className={cx(styles.item, styles.danger)}
+                  onClick={() => {
+                    leave.mutation.reset();
+                    setConfirming("leave");
+                  }}
+                >
+                  <LogOut className={iconStyle} />
+                  Leave…
+                </Menu.Item>
+              )}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      {detailed && (
+        <DetailsDialog
+          onOpenChange={(open) => {
+            if (!open) setDetailing(undefined);
+          }}
+          {...detailed}
+        />
+      )}
+      <ConfirmDialog
+        open={confirming === "delete"}
+        title={`Delete “${title}”?`}
+        error={
+          deletion.isError
+            ? (refusalReason(deletion.error) ?? `“${title}” couldn’t be deleted.`)
+            : undefined
+        }
+        isPending={deletion.isPending}
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        onConfirm={() => {
+          deletion.mutate(undefined, {
+            onSuccess: () => {
+              setConfirming(undefined);
+            },
+          });
+        }}
+        onClose={() => {
+          setConfirming(undefined);
+        }}
+      >
+        It stops opening for everyone, its links included. You can restore it from Deleted in the
+        app.
+      </ConfirmDialog>
+      {leave && (
+        <ConfirmDialog
+          open={confirming === "leave"}
+          title={`Leave “${title}”?`}
+          error={leave.mutation.isError ? `You couldn’t leave “${title}”. Try again.` : undefined}
+          isPending={leave.mutation.isPending}
+          confirmLabel="Leave"
+          pendingLabel="Leaving…"
+          onConfirm={() => {
+            leave.mutation.mutate(undefined, {
+              onSuccess: () => {
+                setConfirming(undefined);
+              },
+            });
+          }}
+          onClose={() => {
+            setConfirming(undefined);
+          }}
+        >
+          {leave.note}
+        </ConfirmDialog>
+      )}
+    </>
+  );
+};

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "data": {
+    "rules": [
+      { "path": "notes", "read": "viewer", "write": "viewer" },
+      { "path": "checks", "read": "viewer", "write": "viewer" }
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+import { expect, test } from "../../src/fixtures.ts";
+import { connectMcp } from "../../src/mcp.ts";
+import { openSignedIn } from "../../src/sign-in.ts";
+import { appUrl, homeUrl } from "../../src/stack.ts";
+
+test("a person disconnects an app on their account page, and it can't refresh its token", async ({
+  page,
+  browser,
+  finder,
+}) => {
+  const { client, clientId, provider } = await connectMcp(browser, finder);
+  await client.close();
+  const name = `“${provider.clientMetadata.client_name ?? ""}”`;
+  await openSignedIn(page, homeUrl, finder);
+
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("link", { name: "Account" }).click();
+  await expect(page.getByRole("region", { name: "Profile" })).toContainText(finder);
+  const row = page
+    .getByRole("region", { name: "Connected apps" })
+    .getByRole("listitem")
+    .filter({ hasText: name });
+  await expect(row).toContainText("Unverified name");
+  const connectClaude = page.getByRole("link", { name: "Claude" });
+  const claudeUrl = new URL((await connectClaude.getAttribute("href")) ?? "");
+  expect(claudeUrl.searchParams.get("connectorUrl")).toBe(new URL("/mcp", appUrl).href);
+
+  await row.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(row).toBeHidden();
+
+  const tokens = await provider.tokens();
+  const refresh = await fetch(new URL("/oauth/token", appUrl), {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: tokens?.refresh_token ?? "",
+    }),
+  });
+  expect(refresh.status).toBe(400);
+  expect(await refresh.json()).toMatchObject({ error: "invalid_grant" });
+});
+
+test("a person signs out their other browsers on their account page", async ({
+  page,
+  browser,
+  finder,
+}) => {
+  await using otherContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  const other = await otherContext.newPage();
+  await openSignedIn(other, homeUrl, finder);
+  await openSignedIn(page, homeUrl, finder);
+
+  await page.goto(new URL("/account", appUrl).href);
+  const sessions = page.getByRole("region", { name: "Active sessions" });
+  await expect(sessions.getByRole("listitem").first()).toContainText("This browser");
+  await sessions.getByRole("button", { name: "Sign out others" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Sign out others" }).click();
+  await expect(sessions.getByRole("listitem")).toHaveCount(1);
+
+  await other.goto(homeUrl);
+  await expect(other).not.toHaveURL(homeUrl);
+  await page.reload();
+  await expect(sessions).toBeVisible();
+});

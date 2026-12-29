@@ -1,0 +1,209 @@
+"use client";
+
+import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
+import type { Role } from "@diorama-server/core/auth/roles";
+import { openPath } from "@diorama-server/core/content/content-hosts";
+import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
+import { orgPath, viewerPath } from "@diorama-server/core/orgs/org-paths";
+import { type TypeId, uuidFromTypeId } from "@diorama-server/core/type-ids";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "waku/router/client";
+
+import { downloadPath } from "../../shared/downloads.ts";
+import { orpc } from "../api-client.ts";
+import { copyAppLink } from "../clipboard.ts";
+import { refusalReason } from "../refusal-reason.ts";
+import { ShareDialog } from "../sharing/share-dialog.tsx";
+import { setShareLink, useShareLink } from "../shell/shell-url.ts";
+import { notify } from "../toasts.tsx";
+import { useRefresh } from "../use-refresh.ts";
+import { linkedVersionId, type VersionChoice } from "../versions.ts";
+
+import { type DioramaDetails, DioramaMenu } from "./diorama-menu.tsx";
+
+export type Toggled = { pinned?: boolean; archived?: boolean };
+
+export const AppDioramaMenu = ({
+  orgSlug,
+  id,
+  role,
+  owner,
+  visibility,
+  sharedWithYou,
+  versionId,
+  title,
+  description,
+  pinned,
+  archived,
+  place,
+  onToggled,
+  versionChoice,
+}: {
+  orgSlug: string;
+  id: TypeId<"dio">;
+  role: Role;
+  owner: string;
+  visibility: Visibility;
+  sharedWithYou: boolean;
+  versionId?: TypeId<"ver"> | undefined;
+  title: string;
+  description: string | undefined;
+  pinned: boolean;
+  archived: boolean;
+  place: "shell" | "index";
+  onToggled?: (change: Toggled) => void;
+  versionChoice?: VersionChoice | undefined;
+}) => {
+  const router = useRouter();
+  const shareLinked = useShareLink();
+  const [sharingHere, setSharingHere] = useState(false);
+  const inShell = place === "shell";
+  const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
+  const setSharing = inShell ? setShareLink : setSharingHere;
+  const refresh = useRefresh();
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+  // Not awaited: a failed navigation isn't a failed change.
+  const open = (to: string) => {
+    router.push(to).catch(console.error);
+  };
+  const leaveOrRefresh = async () => {
+    if (inShell) open(orgPath(orgSlug));
+    else await refresh();
+  };
+  // A refresh of the shell could move it to a newer version, losing unsaved work in its page.
+  const showToggled = async (change: Toggled) => {
+    if (onToggled && !unmounted.current) onToggled(change);
+    else await refresh();
+  };
+  const deletion = useMutation({
+    mutationFn: async () => orpc.dioramas.remove.call({ diorama_id: id }),
+    onSuccess: () => {
+      void leaveOrRefresh();
+      const undo = () => {
+        orpc.dioramas.restore.call({ diorama_id: id }).then(
+          () => {
+            void refresh();
+          },
+          () => {
+            notify(`“${title}” couldn’t be restored.`, { type: "error" });
+          },
+        );
+      };
+      notify(`Deleted “${title}”.`, { action: { label: "Undo", onClick: undo } });
+    },
+    onError: (error) => {
+      notify(refusalReason(error) ?? `“${title}” couldn’t be deleted.`, { type: "error" });
+    },
+  });
+  const leaving = useMutation({
+    mutationFn: async () => orpc.sharing.leave.call({ diorama_id: id }),
+    onSuccess: () => {
+      notify(`You left “${title}”.`);
+      void leaveOrRefresh();
+    },
+  });
+  const update = useMutation({
+    mutationFn: async (details: DioramaDetails) =>
+      orpc.dioramas.updateDetails.call({ diorama_id: id, ...details }),
+    onSuccess: () => {
+      // The shell moves to the new version itself, unless its page has unsaved work.
+      if (!inShell) void refresh();
+    },
+  });
+  const duplication = useMutation({
+    mutationFn: async (details: DioramaDetails) =>
+      orpc.dioramas.duplicate.call({ diorama_id: id, version_id: versionId, ...details }),
+    onSuccess: ({ diorama: copy }) => {
+      if (inShell) open(viewerPath(orgSlug, copy.id));
+      else void refresh();
+    },
+  });
+  const pinning = useMutation({
+    mutationFn: async (pin: boolean) => orpc.dioramas.pin.call({ diorama_id: id, pinned: pin }),
+    onSuccess: async (_, pin) => showToggled({ pinned: pin }),
+  });
+  const setArchived = async (archive: boolean) =>
+    orpc.dioramas.setArchived.call({ diorama_id: id, archived: archive });
+  const archiving = useMutation({
+    mutationFn: setArchived,
+    onSuccess: async (_, archive) => {
+      // Not through the mutation: the card, and this menu, may be gone by then.
+      const undo = () => {
+        setArchived(!archive).then(
+          () => {
+            void showToggled({ archived: !archive });
+          },
+          () => {
+            notify(`“${title}” couldn’t be ${archive ? "unarchived" : "archived"}.`, {
+              type: "error",
+            });
+          },
+        );
+      };
+      notify(`${archive ? "Archived" : "Unarchived"} “${title}”.`, {
+        action: { label: "Undo", onClick: undo },
+      });
+      await showToggled({ archived: archive });
+    },
+  });
+  return (
+    <>
+      <DioramaMenu
+        role={role}
+        owner={owner}
+        share={{
+          label: "Share…",
+          onClick: () => {
+            setSharing(true);
+          },
+        }}
+        leave={
+          sharedWithYou
+            ? {
+                mutation: leaving,
+                note:
+                  visibility === "everyone"
+                    ? "You lose the role that the owner gave you directly. You keep the access that everyone in your organization has."
+                    : "You can’t open it any more, unless its owner shares it with you again.",
+              }
+            : undefined
+        }
+        title={title}
+        description={description}
+        pinned={pinned}
+        archived={archived}
+        archiving={archiving}
+        deletion={deletion}
+        undoable
+        update={update}
+        duplication={duplication}
+        pinning={pinning}
+        versionChoice={versionChoice}
+        copyLink={() => {
+          copyAppLink(viewerPath(orgSlug, id, linkedVersionId(versionChoice)));
+        }}
+        openCurrentVersion={{ href: openPath(uuidFromTypeId(id)) }}
+        download={
+          versionId === undefined ? undefined : { href: downloadPath(orgSlug, id, versionId) }
+        }
+      />
+      {sharing && (
+        <ShareDialog
+          dioramaId={id}
+          title={title}
+          linkPath={viewerPath(orgSlug, id)}
+          onClose={() => {
+            setSharing(false);
+          }}
+        />
+      )}
+    </>
+  );
+};

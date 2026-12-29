@@ -1,0 +1,179 @@
+import { displayName } from "@diorama-server/core/auth/display-names";
+import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
+import { orgMemberSchema } from "@diorama-server/core/auth/principal";
+import type { ContentAccess } from "@diorama-server/core/content/content-access";
+import { hashSecret } from "@diorama-server/core/crypto/secrets";
+import type { Services } from "@diorama-server/core/services";
+import {
+  type AuthInfo,
+  OAuthError,
+  OAuthErrorCode,
+  type OAuthTokenVerifier,
+} from "@modelcontextprotocol/server";
+import { z } from "zod";
+
+import type { Config } from "../config.ts";
+import type { ClientNames } from "../oauth/client-names.ts";
+import { clientInfoSchema } from "../shared/client-info.ts";
+import { version } from "../shared/version.ts";
+import type { ViewRouter } from "../view-router.ts";
+
+import { appIcon } from "./app-icon.ts";
+import { registerCommentEvents } from "./comment-events.ts";
+import { registerCommentTools } from "./comment-tools.ts";
+import { registerDataTools } from "./data-tools.ts";
+import { registerDioramaResources } from "./diorama-resources.ts";
+import { registerDioramaTools } from "./diorama-tools.ts";
+import { McpAppsServer } from "./mcp-apps-server.ts";
+import { type PageGuide, registerPageGuide } from "./page-guide.ts";
+import { serverInstructions } from "./server-instructions.ts";
+import { memberSummary } from "./summaries.ts";
+import { registerViewerResources, type ViewerResources, viewerMeta } from "./view-resource.ts";
+import { registerViewTools } from "./view-tools.ts";
+
+export const createTokenVerifier = (store: OAuthStore): OAuthTokenVerifier => ({
+  verifyAccessToken: async (token) => {
+    const issued = await store.getAccessToken(hashSecret(token));
+    if (!issued) throw new OAuthError(OAuthErrorCode.InvalidToken, "Unknown or expired token");
+    return {
+      token,
+      clientId: issued.clientId,
+      scopes: [],
+      expiresAt: Math.floor(issued.expiresAt.epochMilliseconds / 1000),
+      resource: new URL(issued.resource),
+      extra: { principal: issued.principal, grantId: issued.grantId },
+    };
+  },
+});
+
+const authExtraSchema = z.object({ principal: orgMemberSchema, grantId: z.uuid() });
+
+export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
+
+export const createMcpServer = ({
+  config,
+  era,
+  authInfo,
+  request,
+  dioramasFor,
+  commentsFor,
+  commentEventsFor,
+  dataFor,
+  viewRouter,
+  clientNames,
+  contentAccess,
+  viewerResources,
+  pageGuide,
+}: {
+  config: Config;
+  era: "legacy" | "modern";
+  authInfo: AuthInfo | undefined;
+  request: Request | undefined;
+  dioramasFor: Services["dioramasFor"];
+  commentsFor: Services["commentsFor"];
+  commentEventsFor: Services["commentEventsFor"];
+  dataFor: Services["dataFor"];
+  viewRouter: ViewRouter;
+  clientNames: ClientNames;
+  contentAccess: ContentAccess;
+  viewerResources: ViewerResources;
+  pageGuide: PageGuide;
+}) => {
+  const { principal, grantId } = authFrom(authInfo);
+  const server = new McpAppsServer(
+    { name: "diorama", title: config.appName, version, icons: [appIcon] },
+    { instructions: serverInstructions, extensions: [pageGuide.skill] },
+  );
+  const clientNameOr = async (fallback: string) => {
+    // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
+    const client = server.server.getClientVersion();
+    const selfChosen = displayName(client?.title ?? null) ?? displayName(client?.name ?? null);
+    if (selfChosen !== null) return selfChosen;
+    const registered =
+      authInfo?.clientId === undefined ? undefined : await clientNames(authInfo.clientId);
+    return registered === undefined || registered.type === "unnamed" ? fallback : registered.name;
+  };
+  const dioramas = dioramasFor(principal);
+  registerViewerResources(server, viewerResources);
+  registerDioramaTools(server, {
+    config,
+    principal,
+    oauthGrantId: grantId,
+    dioramas,
+    contentAccess,
+    viewerResources,
+    pageEssentials: pageGuide.essentials,
+  });
+  registerDioramaResources(server, { config, principal, dioramas });
+  registerPageGuide(server, pageGuide);
+  registerCommentTools(server, {
+    config,
+    principal,
+    comments: commentsFor({ principal }),
+    agentComments: async () =>
+      commentsFor({ principal, agent: { name: await clientNameOr("An agent"), grantId } }),
+  });
+
+  registerCommentEvents(server, {
+    config,
+    principal,
+    events: commentEventsFor({ principal, grantId }),
+    tokenExpiresAt: authInfo?.expiresAt,
+  });
+
+  registerDataTools(server, { principal, data: dataFor(principal) });
+  registerViewTools(server, {
+    router: viewRouter,
+    principal,
+    clientName: async () => clientNameOr("Unnamed app"),
+  });
+
+  if (config.nodeEnv !== "production") {
+    server.registerTool(
+      "get-client-info",
+      {
+        title: "Get client info",
+        description:
+          "Debug only: the signed-in user, the token's client and this server's setup. Where the client shows MCP Apps, the view adds what the host tells it.",
+        outputSchema: clientInfoSchema,
+        annotations: { readOnlyHint: true },
+        _meta: viewerMeta(viewerResources.fullscreen, ["global", "thread"]),
+      },
+      async (ctx) => {
+        const info = clientInfoSchema.parse({
+          principal: memberSummary(principal),
+          token: {
+            clientId: authInfo?.clientId,
+            scopes: authInfo?.scopes,
+            expiresAt: authInfo?.expiresAt,
+            resource: authInfo?.resource?.href,
+          },
+          // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
+          mcpClient: server.server.getClientVersion(),
+          mcpEra: era,
+          // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
+          mcpClientCapabilities: server.server.getClientCapabilities(),
+          mcpRequest: {
+            id: String(ctx.mcpReq.id),
+            sessionId: ctx.sessionId,
+            // oxlint-disable-next-line no-underscore-dangle -- MCP's name for the field
+            meta: ctx.mcpReq._meta,
+          },
+          httpRequest: { userAgent: request?.headers.get("user-agent") ?? undefined },
+          server: {
+            nodeEnv: config.nodeEnv,
+            publicUrl: config.publicUrl.href,
+            oidcIssuer: config.oidc.issuer.href,
+            nodeVersion: process.version,
+          },
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(info, null, 2) }],
+          structuredContent: info,
+        };
+      },
+    );
+  }
+
+  return server;
+};

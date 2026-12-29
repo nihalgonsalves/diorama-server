@@ -1,0 +1,33 @@
+# Runs the stack on a SQLite file in place of Postgres: E2E_STORAGE=sqlite in e2e/src/stack.ts.
+x-sqlite: &sqlite
+  volumes:
+    - data:/data
+  environment:
+    DATABASE_URL: file:///data/diorama.db
+
+services:
+  postgres:
+    profiles: [postgres]
+
+  content-database-login:
+    profiles: [postgres]
+
+  migrate:
+    <<: *sqlite
+    depends_on: !reset {}
+
+  server:
+    <<: *sqlite
+
+  content:
+    <<: *sqlite
+    depends_on: !override
+      caddy:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+      s3-create-bucket:
+        condition: service_completed_successfully
+
+volumes:
+  data:

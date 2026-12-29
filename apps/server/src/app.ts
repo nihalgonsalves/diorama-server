@@ -1,0 +1,266 @@
+import type { MemberStore } from "@diorama-server/core/auth/member-store";
+import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
+import type { ProviderCheckStore } from "@diorama-server/core/auth/provider-check-store";
+import type { SessionStore } from "@diorama-server/core/auth/session-store";
+import type { HealthChecks } from "@diorama-server/core/http/health-checks";
+import { orgPath } from "@diorama-server/core/orgs/org-paths";
+import type { Services } from "@diorama-server/core/services";
+import { answerFailureWithoutLogging, logRequests } from "@diorama-server/logging/requests";
+import { returnPathFrom } from "@diorama-server/protocol/shell";
+import { traceRequests } from "@diorama-server/telemetry/trace-requests";
+import { hostHeaderValidation } from "@modelcontextprotocol/hono";
+import {
+  createMcpHandler,
+  getOAuthProtectedResourceMetadataUrl,
+  oauthMetadataResponse,
+  requireBearerAuth,
+} from "@modelcontextprotocol/server";
+import { type Context, Hono } from "hono";
+import { rateLimiter } from "hono-rate-limiter";
+import { contextStorage } from "hono/context-storage";
+import type { BlankEnv, BlankInput } from "hono/types";
+
+import { createProviderChecks } from "./auth/provider-checks.ts";
+import { requireSameOrigin } from "./auth/same-origin.ts";
+import { createBrowserSessions, type SessionEnv } from "./auth/session.ts";
+import { createUpstreamLogin } from "./auth/upstream-login.ts";
+import type { Config } from "./config.ts";
+import { createPages, type PageRenderer } from "./http/pages.ts";
+import { forwardedClientAddress, rateLimitKey } from "./http/rate-limit.ts";
+import { defaultSecurityHeaders } from "./http/security-headers.ts";
+import { logger } from "./logger.ts";
+import { createMcpEndpoint } from "./mcp/mcp-endpoint.ts";
+import { createPageGuide } from "./mcp/page-guide.ts";
+import { createMcpServer, createTokenVerifier } from "./mcp/server.ts";
+import { createViewer } from "./mcp/view-resource.ts";
+import type { Mode } from "./modes/mode.ts";
+import {
+  authorizationServerMetadata,
+  createAuthorizationServer,
+} from "./oauth/authorization-server.ts";
+import { createClientMetadataResolver } from "./oauth/client-metadata.ts";
+import { createClientNames } from "./oauth/client-names.ts";
+import { createPendingConsents } from "./oauth/pending-consents.ts";
+import type { JsonFetcher } from "./oauth/safe-fetch.ts";
+import type { UpstreamIdentityProvider } from "./oauth/upstream.ts";
+import { createConnectedAppsData, createSignedInBrowsersData } from "./routes/account-page.ts";
+import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
+import { createDeletedData } from "./routes/deleted-page.ts";
+import { createDownloadRoutes } from "./routes/downloads.ts";
+import { createDraftRoutes } from "./routes/drafts.ts";
+import { createIndexData } from "./routes/index-page.ts";
+import { createOpenRoutes } from "./routes/open.ts";
+import { createShellData } from "./routes/shell.ts";
+import { createSignInPage } from "./routes/sign-in-page.ts";
+import { createThumbnailRoutes } from "./routes/thumbnails.ts";
+import { apiPrefix } from "./shared/api.ts";
+import { signInPath } from "./shared/shell.ts";
+import { createViewRouter } from "./view-router.ts";
+
+const assetsRoute = "/assets/*";
+
+export const createApp = ({
+  config,
+  mode,
+  store,
+  members,
+  providerCheckStore,
+  sessions,
+  draftAccess,
+  upstream,
+  fetchClientMetadata,
+  healthChecks,
+  dioramasFor,
+  commentsFor,
+  commentEventsFor,
+  sharingFor,
+  dataFor,
+  contentAccess,
+  pageRenderer,
+}: Services & {
+  config: Config;
+  mode: Mode;
+  store: OAuthStore;
+  members: MemberStore;
+  providerCheckStore: ProviderCheckStore;
+  sessions: SessionStore;
+  pageRenderer: PageRenderer;
+  upstream: UpstreamIdentityProvider;
+  fetchClientMetadata: JsonFetcher;
+  healthChecks: HealthChecks;
+}) => {
+  const metadataOptions = {
+    oauthMetadata: authorizationServerMetadata(config),
+    resourceServerUrl: config.mcpUrl,
+    resourceName: config.appName,
+    dangerouslyAllowInsecureIssuerUrl: config.publicUrl.protocol === "http:",
+  };
+  const requireAuth = requireBearerAuth({
+    verifier: createTokenVerifier(store),
+    resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(config.mcpUrl),
+    expectedResource: config.mcpUrl,
+  });
+  const clientNames = createClientNames(config.serverSecrets);
+  const viewer = createViewer(config, { reload: config.nodeEnv === "development" });
+  const pageGuide = createPageGuide(config.pageSources);
+  const viewRouter = createViewRouter({ config, dioramasFor, commentsFor });
+  const mcpHandler = createMcpHandler(async ({ era, authInfo, requestInfo }) =>
+    createMcpServer({
+      config,
+      era,
+      authInfo,
+      request: requestInfo,
+      dioramasFor,
+      commentsFor,
+      commentEventsFor,
+      dataFor,
+      viewRouter,
+      clientNames,
+      contentAccess,
+      viewerResources: await viewer(),
+      pageGuide: await pageGuide,
+    }),
+  );
+
+  const pages = createPages({
+    config,
+    renderer: pageRenderer,
+    data: {
+      index: createIndexData({ config, dioramasFor }),
+      shell: createShellData({ config, dioramasFor }),
+      deleted: createDeletedData({ dioramasFor }),
+      connectedApps: createConnectedAppsData({ store, clientNames }),
+      signedInBrowsers: createSignedInBrowsersData({ sessions }),
+      orgNameOf: mode.orgNameOf,
+    },
+  });
+  const upstreamLogin = createUpstreamLogin({ config, upstream, members, mode });
+  const providerChecks = createProviderChecks({
+    store: providerCheckStore,
+    members,
+    upstream,
+    mode,
+    serverSecrets: config.serverSecrets,
+  });
+  const browserSessions = createBrowserSessions({
+    config,
+    sessions,
+    providerChecks,
+    upstreamLogin,
+  });
+  const requesterKey = (c: Context) =>
+    rateLimitKey(forwardedClientAddress(c.req.header("x-forwarded-for"), config.trustedProxyHops));
+  const authorizationServer = createAuthorizationServer({
+    config,
+    store,
+    pages,
+    providerChecks,
+    pendingConsents: createPendingConsents({ config, store }),
+    browserSessions,
+    upstreamLogin,
+    resolveClientMetadata: createClientMetadataResolver(fetchClientMetadata),
+    clientNames,
+    requesterKey,
+  });
+
+  const app = new Hono();
+  app.onError(answerFailureWithoutLogging);
+
+  app.use(defaultSecurityHeaders(config));
+  // Before the host check, because orchestrators send probes to the server's address.
+  for (const [path, check] of Object.entries(healthChecks)) app.get(path, check);
+  app.use(traceRequests());
+  app.use(
+    logRequests({ logger, successLevelOf: (route) => (route === assetsRoute ? "debug" : "info") }),
+  );
+  app.use(hostHeaderValidation([config.publicUrl.hostname]));
+  // For Waku's pages, which run outside Hono's handlers.
+  app.use(contextStorage());
+  // Before the same-origin check: drafts' files authenticate without cookies and refuse browsers outright.
+  app.route("/", createDraftRoutes(draftAccess));
+  // Endpoints for MCP clients, which call cross-origin and authenticate without cookies.
+  app.use(
+    requireSameOrigin({ except: ["/oauth/register", "/oauth/token", "/oauth/revoke", "/mcp"] }),
+  );
+
+  app.on(
+    ["GET", "OPTIONS"],
+    "/.well-known/*",
+    async (c) => oauthMetadataResponse(c.req.raw, metadataOptions) ?? c.notFound(),
+  );
+
+  if (config.oauthRateLimitPerMinute > 0) {
+    // In memory and per instance: defence in depth. Limits at the edge are preferable in production.
+    const limiter = rateLimiter<BlankEnv, string, BlankInput>({
+      windowMs: Temporal.Duration.from({ minutes: 1 }).total("milliseconds"),
+      limit: config.oauthRateLimitPerMinute,
+      standardHeaders: "draft-7",
+      keyGenerator: requesterKey,
+    });
+    app.use("/oauth/*", limiter);
+    app.use("/auth/*", limiter);
+  }
+
+  if (pageRenderer.assets) {
+    app.get(assetsRoute, pageRenderer.assets, async (c) => c.notFound());
+  }
+
+  app.route("/", authorizationServer.routes);
+  app.route("/", browserSessions.routes);
+  app.route("/", createSignInPage());
+  app.route(
+    "/",
+    upstreamLogin.callbackRoutes({
+      mcp: authorizationServer.finishSignIn,
+      browser: browserSessions.finishSignIn,
+    }),
+  );
+
+  const api = new Hono<SessionEnv>();
+  api.use(async (c, next) => {
+    await next();
+    c.header("cache-control", "no-store");
+  });
+  api.use(browserSessions.requireSession(() => apiErrorResponse("UNAUTHORIZED")));
+  api.use(apiBodyLimit);
+  api.all(
+    "*",
+    createApiHandler({
+      config,
+      contentAccess,
+      getSession: browserSessions.getSession,
+      dioramasFor,
+      commentsFor,
+      sharingFor,
+      oauthStore: store,
+      sessionStore: sessions,
+      viewRouter,
+    }),
+  );
+  app.route(apiPrefix, api);
+  app.route(
+    "/",
+    createThumbnailRoutes({
+      requireSession: browserSessions.requireSession(() => new Response(null, { status: 404 })),
+      dioramasFor,
+    }),
+  );
+  const signInFirst = browserSessions.requireSession((c) =>
+    c.redirect(new URL(signInPath(returnPathFrom(new URL(c.req.url))), config.publicUrl), 303),
+  );
+  app.route("/", createDownloadRoutes({ requireSession: signInFirst, dioramasFor }));
+  app.route("/", createOpenRoutes({ config, requireSession: signInFirst, contentAccess }));
+  app.get("/", signInFirst, async (c) => {
+    c.header("cache-control", "no-store");
+    return c.redirect(orgPath(c.var.principal.orgSlug), 303);
+  });
+
+  app.route("/", createMcpEndpoint({ requireAuth, handler: mcpHandler }));
+
+  // Waku renders it for paths without a page; requested by name, it would answer 200.
+  app.get("/404", async (c) => c.notFound());
+  // Last: Waku renders what no route answered, a page or its 404. Pages take no other methods.
+  app.get("*", browserSessions.loadSession, async (c) => pages.render(c, c.var.signedIn));
+
+  return app;
+};

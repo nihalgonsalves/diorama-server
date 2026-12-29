@@ -1,0 +1,204 @@
+import type { MemberStore } from "@diorama-server/core/auth/member-store";
+import type { SignedInMember } from "@diorama-server/core/auth/principal";
+import { generateSecret } from "@diorama-server/core/crypto/secrets";
+import { zValidator } from "@hono/zod-validator";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
+
+import type { Config } from "../config.ts";
+import { keepOpener } from "../http/security-headers.ts";
+import { logger } from "../logger.ts";
+import type { Mode, AdmissionDecision } from "../modes/mode.ts";
+import {
+  isAccountPromptRefusal,
+  isOfflineAccessRefusal,
+  loggableUpstreamError,
+  type UpstreamIdentityProvider,
+  type UpstreamLoginChecks,
+  type UpstreamLoginOptions,
+} from "../oauth/upstream.ts";
+
+import { cookiePolicy } from "./cookies.ts";
+import { createPendingLoginSealer, type SignInContinuation } from "./pending-login.ts";
+import { createRefreshTokenSealer } from "./provider-checks.ts";
+
+const loginTtl = Temporal.Duration.from({ minutes: 10 });
+
+const callbackQuerySchema = z.object({
+  state: z.string(),
+  error: z.string().optional(),
+});
+
+export type UpstreamSignInResult =
+  | ({ outcome: "signed-in" } & SignedInMember)
+  | Extract<AdmissionDecision, { outcome: "not-admitted" }>
+  | { outcome: "refused"; upstreamError: string }
+  | { outcome: "failed" };
+
+type ContinuationHandlers = {
+  [Kind in SignInContinuation["kind"]]: (
+    c: Context,
+    continuation: Extract<SignInContinuation, { kind: Kind }>,
+    result: UpstreamSignInResult,
+  ) => Promise<Response>;
+};
+
+const browserMismatch = (c: Context) =>
+  c.text("This sign-in was started in another browser, or has expired.", 400);
+
+const signInExpired = (c: Context) =>
+  c.text("This sign-in has expired, or a newer one replaced it. Start again.", 400);
+
+export const createUpstreamLogin = ({
+  config,
+  upstream,
+  members,
+  mode,
+}: {
+  config: Config;
+  upstream: UpstreamIdentityProvider;
+  members: MemberStore;
+  mode: Mode;
+}) => {
+  const pendingLogins = createPendingLoginSealer(config.serverSecrets);
+  const refreshTokens = createRefreshTokenSealer(config.serverSecrets);
+  const cookies = cookiePolicy(config);
+  // One per browser, so repeated sign-ins replace each other instead of filling the Cookie header.
+  const cookieName = cookies.name("login");
+  const cookieOptions = { ...cookies.options, maxAge: loginTtl.total("seconds") };
+
+  const begin = async (
+    c: Context,
+    continuation: SignInContinuation,
+    options: UpstreamLoginOptions = { offlineAccess: "if-supported", account: "any" },
+  ): Promise<{ type: "redirect"; response: Response } | { type: "request-too-long" }> => {
+    const loginId = generateSecret();
+    const login = await upstream.startLogin(loginId, options);
+    const sealing = await pendingLogins.seal(
+      loginId,
+      { continuation, upstreamChecks: login.checks },
+      loginTtl,
+    );
+    switch (sealing.type) {
+      case "too-large-for-cookie":
+        return { type: "request-too-long" };
+      case "sealed":
+        setCookie(c, cookieName, sealing.sealed, cookieOptions);
+        return { type: "redirect", response: c.redirect(login.url.href, 303) };
+      default:
+        return sealing satisfies never;
+    }
+  };
+
+  const finish = async (
+    callbackUrl: URL,
+    checks: UpstreamLoginChecks & { state: string },
+    upstreamError: string | undefined,
+  ): Promise<
+    UpstreamSignInResult | { outcome: "option-refused"; optionsWithoutIt: UpstreamLoginOptions }
+  > => {
+    const options: UpstreamLoginOptions = {
+      offlineAccess: checks.offlineAccess === "requested" ? "if-supported" : "never",
+      account: checks.account,
+    };
+    const withoutOfflineAccess = {
+      outcome: "option-refused",
+      optionsWithoutIt: { ...options, offlineAccess: "never" },
+    } as const;
+    if (upstreamError !== undefined) {
+      if (isOfflineAccessRefusal(checks, upstreamError)) return withoutOfflineAccess;
+      return isAccountPromptRefusal(checks, upstreamError)
+        ? { outcome: "option-refused", optionsWithoutIt: { ...options, account: "any" } }
+        : { outcome: "refused", upstreamError };
+    }
+    const signedInAt = await members.storeTimeNow();
+    const login = await upstream.finishLogin(callbackUrl, checks).catch((error: unknown) => {
+      logger.error("Upstream sign-in failed", { error: loggableUpstreamError(error) });
+      return undefined;
+    });
+    if (!login) return { outcome: "failed" };
+    if (login.type === "offline-access-refused") return withoutOfflineAccess;
+    const { claims, refreshToken } = login;
+    const account = { issuer: claims.iss, subject: claims.sub };
+    const decision = await mode.decideAdmission(claims, "sign-in");
+    if (decision.outcome === "not-admitted") {
+      try {
+        await members.endAccessFromEarlierSignIns(account);
+      } catch (error) {
+        logger.error("Ending a refused account's access failed", { error });
+        return { outcome: "failed" };
+      }
+      return decision;
+    }
+    return {
+      outcome: "signed-in",
+      ...(await members.recordSignIn({
+        ...decision.member,
+        signedInAt,
+        ...(refreshToken !== undefined && {
+          sealedRefreshToken: await refreshTokens.seal(account, refreshToken),
+        }),
+      })),
+    };
+  };
+
+  const callbackRoutes = (handlers: ContinuationHandlers) => {
+    const app = new Hono();
+
+    app.get(
+      "/auth/callback",
+      keepOpener,
+      zValidator("query", callbackQuerySchema, (result, c) =>
+        result.success ? undefined : browserMismatch(c),
+      ),
+      async (c) => {
+        const { state: loginId, error: upstreamError } = c.req.valid("query");
+        const sealed = getCookie(c, cookieName);
+        if (sealed === undefined) return browserMismatch(c);
+        // Left in place when it doesn't open: it may belong to a newer sign-in.
+        const login = await pendingLogins.open(loginId, sealed);
+        if (!login) return signInExpired(c);
+        deleteCookie(c, cookieName, cookieOptions);
+
+        const callbackUrl = new URL(c.req.path, config.publicUrl);
+        callbackUrl.search = new URL(c.req.url).search;
+        const result = await finish(
+          callbackUrl,
+          { ...login.upstreamChecks, state: loginId },
+          upstreamError,
+        );
+
+        const { continuation } = login;
+        switch (result.outcome) {
+          case "option-refused": {
+            const beginning = await begin(c, continuation, result.optionsWithoutIt);
+            switch (beginning.type) {
+              case "redirect":
+                return beginning.response;
+              case "request-too-long":
+                return signInExpired(c);
+              default:
+                return beginning satisfies never;
+            }
+          }
+          case "signed-in":
+          case "not-admitted":
+          case "refused":
+          case "failed":
+            return continuation.kind === "mcp"
+              ? handlers.mcp(c, continuation, result)
+              : handlers.browser(c, continuation, result);
+          default:
+            return result satisfies never;
+        }
+      },
+    );
+
+    return app;
+  };
+
+  return { begin, callbackRoutes };
+};
+
+export type UpstreamLogin = ReturnType<typeof createUpstreamLogin>;

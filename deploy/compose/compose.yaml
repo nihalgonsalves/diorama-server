@@ -1,0 +1,232 @@
+name: diorama-server
+
+x-image: &image
+  image: diorama-server
+  build:
+    context: ../..
+  restart: unless-stopped
+  read_only: true
+  # SQLite writes large sorts to a temporary file.
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - data:/data
+
+x-site: &site
+  PORT: 4000
+  APP_URL: https://${APP_HOST:?set APP_HOST in .env}
+  CONTENT_URL: https://${CONTENT_DOMAIN:?set CONTENT_DOMAIN in .env}
+  DATABASE_URL: file:///data/diorama.db
+  S3_ENDPOINT: http://s3:8333
+  S3_BUCKET: diorama
+  # Compose reads these from .env, and leaves out the ones that it doesn't set.
+  PAGE_SOURCES:
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+  OTEL_EXPORTER_OTLP_HEADERS:
+  OTEL_LOGS_EXPORTER:
+
+x-healthcheck: &healthcheck
+  test:
+    - CMD
+    - /nodejs/bin/node
+    - -e
+    - "fetch('http://localhost:4000/readyz').then((r) => process.exit(r.ok ? 0: 1), () => process.exit(1))"
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  start_interval: 1s
+
+services:
+  traefik:
+    image: traefik:v3.8.3
+    restart: unless-stopped
+    command:
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      # This limit applies to the full request, and an upload can take 5 minutes.
+      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=5m
+      - --certificatesresolvers.app.acme.tlschallenge=true
+      - --certificatesresolvers.app.acme.storage=/certificates/app.json
+      # Wildcard certificates need the DNS challenge.
+      - --certificatesresolvers.content.acme.dnschallenge.provider=${DNS_PROVIDER:?set DNS_PROVIDER in .env}
+      - --certificatesresolvers.content.acme.storage=/certificates/content.json
+    env_file: dns.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/certificates
+    configs:
+      - source: routes
+        target: /etc/traefik/routes.yaml
+
+  migrate:
+    <<: *image
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      DATABASE_URL: file:///data/diorama.db
+
+  server:
+    <<: *image
+    command: ["server"]
+    environment:
+      <<: *site
+      SERVER_SECRET: ${SERVER_SECRET:?set SERVER_SECRET in .env}
+      TRUSTED_PROXY_HOPS: 1
+      EGRESS_PROXY: http://smokescreen:4750
+      S3_ACCESS_KEY_ID: server
+      S3_SECRET_ACCESS_KEY: ${S3_SERVER_SECRET:?set S3_SERVER_SECRET in .env}
+      APP_NAME:
+      ORG_NAME:
+      ORG_SLUG:
+      ORG_EMAIL_DOMAINS:
+      ORG_GROUP:
+      ORG_TRUST_ALL_USERS:
+      ORG_ADMIN_CLAIM:
+      ORG_ADMIN_VALUES:
+      OIDC_ISSUER:
+      OIDC_CLIENT_ID:
+      OIDC_CLIENT_SECRET:
+      MCP_GRANT_MAX_DAYS:
+      OAUTH_RATE_LIMIT_PER_MINUTE:
+      VIEW_FONT_ORIGINS:
+    networks: [default, storage]
+    healthcheck: *healthcheck
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-create-bucket:
+        condition: service_completed_successfully
+      smokescreen:
+        condition: service_started
+
+  content:
+    <<: *image
+    command: ["content"]
+    environment:
+      <<: *site
+      CONTENT_SECRET: ${CONTENT_SECRET:?set CONTENT_SECRET in .env}
+      S3_ACCESS_KEY_ID: content
+      S3_SECRET_ACCESS_KEY: ${S3_CONTENT_SECRET:?set S3_CONTENT_SECRET in .env}
+    networks: [default, storage]
+    healthcheck: *healthcheck
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3-create-bucket:
+        condition: service_completed_successfully
+
+  smokescreen:
+    image: ghcr.io/stripe/smokescreen:v1.0.1
+    restart: unless-stopped
+
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -master.telemetry=false
+      # At the image's default of 1 GB, a small disk has too few volumes, and writes stop after minutes.
+      - -master.volumeSizeLimitMB=128
+      # Only the S3 port checks keys. Through the others, the content server could write files.
+      - -ip=127.0.0.1
+      - -ip.bind=127.0.0.1
+      - -s3
+      - -s3.ip.bind=0.0.0.0
+      - -s3.iam=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - files:/data
+    configs:
+      - source: s3-keys
+        target: /etc/seaweedfs/s3.json
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8333/healthz"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  s3-create-bucket:
+    image: chrislusf/seaweedfs:4.59
+    network_mode: service:s3
+    entrypoint:
+      - sh
+      - -c
+      # The master can pass its healthcheck before it has elected a leader, and then refuses commands.
+      - |
+        for attempt in $$(seq 30); do
+          out=$$(echo 's3.bucket.create -name diorama' | weed shell -master=127.0.0.1:9333 2>&1)
+          case "$$out" in
+            *"already exists"*) exit 0 ;;
+            *rror*) echo "$$out"; sleep 1 ;;
+            *) exit 0 ;;
+          esac
+        done
+        exit 1
+    depends_on:
+      s3:
+        condition: service_healthy
+
+configs:
+  routes:
+    content: |
+      http:
+        routers:
+          app:
+            rule: Host(`${APP_HOST}`)
+            entryPoints: [websecure]
+            service: app
+            tls:
+              certResolver: app
+          content:
+            rule: Host(`*.${CONTENT_DOMAIN}`)
+            entryPoints: [websecure]
+            service: content
+            tls:
+              certResolver: content
+              domains:
+                - main: "*.${CONTENT_DOMAIN}"
+        services:
+          app:
+            loadBalancer:
+              servers:
+                - url: http://server:4000
+          content:
+            loadBalancer:
+              servers:
+                - url: http://content:4000
+
+  s3-keys:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "server",
+            "credentials": [{ "accessKey": "server", "secretKey": "${S3_SERVER_SECRET}" }],
+            "actions": ["Read:diorama", "Write:diorama", "List:diorama"]
+          },
+          {
+            "name": "content",
+            "credentials": [{ "accessKey": "content", "secretKey": "${S3_CONTENT_SECRET}" }],
+            "actions": ["Read:diorama"]
+          }
+        ]
+      }
+
+networks:
+  storage:
+    internal: true
+
+volumes:
+  certificates:
+  data:
+  files:

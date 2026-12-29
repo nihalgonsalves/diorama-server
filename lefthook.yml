@@ -12,6 +12,6 @@ pre-commit:
       glob: "*.{js,ts,jsx,tsx,mjs,mts,cjs,cts,json,yml,yaml,md}"
       run: node --run format -- --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
-    typescript-build:
+    typecheck:
       glob: "*.{js,ts,jsx,tsx,mjs,mts,cjs,cts}"
-      run: node --run build
+      run: node --run typecheck

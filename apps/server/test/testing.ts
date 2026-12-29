@@ -1,0 +1,484 @@
+import { orgMemberSchema } from "@diorama-server/core/auth/principal";
+import { sha256Hex } from "@diorama-server/core/crypto/digest";
+import { utf8 } from "@diorama-server/core/crypto/encoding";
+import type { DioramaService } from "@diorama-server/core/dioramas/diorama-service";
+import type { WebhookSender } from "@diorama-server/core/events/webhook-sender";
+import { createHealthChecks } from "@diorama-server/core/http/health-checks";
+import { jsonCodec } from "@diorama-server/core/json-codec";
+import { createServices } from "@diorama-server/core/services";
+import { uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
+import { pingDatabase } from "@diorama-server/storage-postgres/database";
+import { createPostgresStores } from "@diorama-server/storage-postgres/stores";
+import type { Database } from "@diorama-server/storage-postgres/testing";
+import { s3EnvSchema } from "@diorama-server/storage-s3/config";
+import { createS3FileStore } from "@diorama-server/storage-s3/file-store";
+import {
+  Client,
+  type ClientOptions,
+  type OAuthClientInformationMixed,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState,
+  type OAuthTokens,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+} from "@modelcontextprotocol/client";
+import { getContext } from "hono/context-storage";
+import { parseSetCookie } from "set-cookie-parser";
+import { afterAll, expect, inject, vi } from "vitest";
+import { z } from "zod";
+
+import { createApp } from "../src/app.ts";
+import { parseConfig } from "../src/config.ts";
+import type { PageRenderer } from "../src/http/pages.ts";
+import { createSingleMode } from "../src/modes/single/single-mode.ts";
+import { discoverUpstream, type UpstreamIdentityProvider } from "../src/oauth/upstream.ts";
+import { sha256DigestCodec } from "../src/routes/drafts.ts";
+import type { startDraftOutputSchema } from "../src/shared/diorama-tools.ts";
+import { createInProcessScheduler } from "../src/webhooks/in-process-scheduler.ts";
+import { createWebhookPorts } from "../src/webhooks/ports.ts";
+
+export const testEnv = {
+  NODE_ENV: "test",
+  APP_URL: "https://localhost:4000",
+  ORG_NAME: "Test Org",
+  ORG_SLUG: "test-org",
+  ORG_TRUST_ALL_USERS: "true",
+  ORG_ADMIN_CLAIM: "groups",
+  ORG_ADMIN_VALUES: '["admins"]',
+  OIDC_ISSUER: inject("oidcIssuer"),
+  OIDC_CLIENT_ID: "diorama-dev",
+  OIDC_CLIENT_SECRET: "diorama-dev-secret",
+  OIDC_ALLOW_INSECURE_HTTP: "true",
+  DATABASE_URL: inject("postgresUrl"),
+  SERVER_SECRET: "test-secret-that-is-at-least-32-characters",
+  TRUSTED_PROXY_HOPS: "1",
+  EGRESS_PROXY: "none",
+  S3_ENDPOINT: inject("s3Endpoint"),
+  S3_BUCKET: "diorama",
+  S3_ACCESS_KEY_ID: "diorama-dev",
+  S3_SECRET_ACCESS_KEY: "diorama-dev-secret",
+};
+
+export const config = parseConfig(testEnv);
+
+export const fileStore = createS3FileStore(s3EnvSchema.parse(testEnv));
+
+export const clientRedirectUrl = "http://127.0.0.1:43210/callback";
+
+const clientInfoSchema = z.object({
+  principal: z.object({ email: z.string(), groups: z.array(z.string()) }),
+  token: z.object({ clientId: z.string() }),
+});
+
+export const metadataDocumentClientId = "https://client.example/oauth/client.json";
+
+const fetchClientMetadata = async (url: URL) => {
+  if (url.href !== metadataDocumentClientId) throw new Error(`Unexpected fetch of ${url.href}`);
+  return {
+    client_id: metadataDocumentClientId,
+    client_name: "metadata document test",
+    redirect_uris: [clientRedirectUrl],
+    // As ChatGPT's document does.
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+  };
+};
+
+export const postMcp = async (serverFetch: typeof fetch, message: unknown, accessToken?: string) =>
+  serverFetch(config.mcpUrl, {
+    method: "POST",
+    headers: {
+      ...(accessToken === undefined ? {} : { authorization: `Bearer ${accessToken}` }),
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify(message),
+  });
+
+export const endlessBody = () => ({
+  body: new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull: (controller) => {
+      controller.enqueue(new Uint8Array(64 * 1024).fill(0x20));
+    },
+  }),
+  duplex: "half" as const,
+});
+
+export const createTestOAuthClient = (clientMetadataUrl?: string) => {
+  let clientInformation: OAuthClientInformationMixed | undefined;
+  let tokens: OAuthTokens | undefined;
+  let codeVerifier: string | undefined;
+  let discoveryState: OAuthDiscoveryState | undefined;
+  let authorizationUrl: URL | undefined;
+
+  const provider: OAuthClientProvider = {
+    ...(clientMetadataUrl === undefined ? {} : { clientMetadataUrl }),
+    redirectUrl: clientRedirectUrl,
+    clientMetadata: {
+      client_name: "integration test",
+      redirect_uris: [clientRedirectUrl],
+      token_endpoint_auth_method: "none",
+    },
+    clientInformation: () => clientInformation,
+    saveClientInformation: (info) => {
+      clientInformation = info;
+    },
+    tokens: () => tokens,
+    saveTokens: (saved) => {
+      tokens = saved;
+    },
+    redirectToAuthorization: (url) => {
+      authorizationUrl = url;
+    },
+    saveCodeVerifier: (verifier) => {
+      codeVerifier = verifier;
+    },
+    codeVerifier: () => {
+      if (codeVerifier === undefined) throw new Error("No code verifier saved");
+      return codeVerifier;
+    },
+    saveDiscoveryState: (state) => {
+      discoveryState = state;
+    },
+    discoveryState: () => discoveryState,
+  };
+
+  return {
+    provider,
+    authorizationUrl: () => authorizationUrl,
+    clientId: () => clientInformation?.client_id ?? clientMetadataUrl,
+    refreshToken: () => tokens?.refresh_token,
+    accessToken: () => tokens?.access_token,
+  };
+};
+
+export const createBrowser = (
+  fetchFn: typeof fetch,
+  stopAt: (url: URL) => boolean = () => false,
+) => {
+  const cookies = new Map<string, Map<string, string>>();
+
+  const send = async (url: URL, init?: RequestInit) => {
+    const jar = cookies.get(url.origin) ?? new Map<string, string>();
+    cookies.set(url.origin, jar);
+    const headers = new Headers(init?.headers);
+    headers.set("cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "));
+
+    const response = await fetchFn(url, { ...init, headers, redirect: "manual" });
+    for (const cookie of parseSetCookie(response.headers.getSetCookie(), { decodeValues: false })) {
+      if (cookie.maxAge !== undefined && cookie.maxAge <= 0) jar.delete(cookie.name);
+      else jar.set(cookie.name, cookie.value);
+    }
+    return response;
+  };
+
+  return async (start: URL, init?: RequestInit) => {
+    let url = start;
+    let response = await send(url, init);
+    let location = response.headers.get("location");
+    while (location !== null) {
+      url = new URL(location, url);
+      if (stopAt(url)) break;
+      // oxlint-disable-next-line no-await-in-loop -- redirects are followed in order
+      response = await send(url);
+      location = response.headers.get("location");
+    }
+    return { url, response };
+  };
+};
+
+const pageRenderer: PageRenderer = {
+  render: async (request) => {
+    const { pathname, search } = new URL(request.url);
+    const { nonce, signedIn, consent } = getContext().get("page");
+    return Response.json({
+      path: `${pathname}${search}`,
+      nonce,
+      principal: signedIn?.principal,
+      consent,
+    });
+  },
+};
+
+export const renderedPageSchema = z.object({
+  path: z.string(),
+  nonce: z.string(),
+  principal: z.optional(orgMemberSchema),
+  consent: z.optional(
+    z.object({
+      consentId: z.string(),
+      client: z.looseObject({ type: z.string() }),
+      principal: orgMemberSchema,
+      browser: z.object({ type: z.string(), principal: z.optional(orgMemberSchema) }),
+    }),
+  ),
+});
+
+const startedDeliveries = new AsyncDisposableStack();
+afterAll(async () => startedDeliveries.disposeAsync());
+
+export const startServer = async (
+  getDb: () => Database,
+  appConfig: typeof config = config,
+  upstream?: UpstreamIdentityProvider,
+  sendWebhook?: WebhookSender,
+): Promise<typeof fetch> => {
+  const stores = createPostgresStores(getDb());
+  const deliveries = createInProcessScheduler();
+  const services = createServices({
+    ...stores,
+    files: fileStore,
+    deliveryScheduler: deliveries.scheduler,
+    webhooks: createWebhookPorts(appConfig, sendWebhook),
+  });
+  startedDeliveries.use(deliveries.start(services.webhookDeliveries));
+  const app = createApp({
+    config: appConfig,
+    mode: await createSingleMode(appConfig.mode, stores.orgs),
+    store: stores.oauth,
+    members: stores.members,
+    providerCheckStore: stores.providerChecks,
+    sessions: stores.sessions,
+    ...services,
+    upstream: upstream ?? (await discoverUpstream(appConfig)),
+    fetchClientMetadata,
+    healthChecks: createHealthChecks(async () => pingDatabase(getDb())),
+    pageRenderer,
+  });
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin !== appConfig.publicUrl.origin) return fetch(request);
+    request.headers.set("host", url.host);
+    return app.fetch(request);
+  };
+};
+
+const createTransport = (
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  serverFetch: typeof fetch,
+) =>
+  new StreamableHTTPClientTransport(config.mcpUrl, {
+    authProvider: oauthClient.provider,
+    fetch: serverFetch,
+  });
+
+export const callTool = async (client: Client, name: string, args: Record<string, unknown>) =>
+  client.callTool({ name, arguments: args });
+
+export const firstText = (result: Awaited<ReturnType<typeof callTool>>) =>
+  z.array(z.object({ text: z.string() })).parse(result.content)[0]?.text;
+
+export const structured = async <T extends z.ZodType>(
+  schema: T,
+  client: Client,
+  name: string,
+  args: Record<string, unknown>,
+) => {
+  const result = await callTool(client, name, args);
+  if (result.isError === true) throw new Error(`${name} failed: ${JSON.stringify(result.content)}`);
+  return schema.parse(result.structuredContent);
+};
+
+export const connect = async (
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  serverFetch: typeof fetch,
+  options?: ClientOptions,
+  names: { name: string; title?: string } = { name: "integration-test" },
+) => {
+  const client = new Client({ ...names, version: "0.0.0" }, options);
+  await client.connect(createTransport(oauthClient, serverFetch));
+  return client;
+};
+
+export const callClientInfo = async (
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  serverFetch: typeof fetch,
+) => {
+  const client = await connect(oauthClient, serverFetch);
+  const text = firstText(await callTool(client, "get-client-info", {}));
+  await client.close();
+  return jsonCodec(clientInfoSchema).parse(text ?? "{}");
+};
+
+type Refresh = UpstreamIdentityProvider["refresh"];
+
+export const createUpstream = async (
+  appConfig: typeof config,
+  wrap: (refresh: Refresh) => Refresh = (refresh) => refresh,
+) => {
+  const dex = await discoverUpstream(appConfig);
+  const refresh = vi.fn<Refresh>(wrap(dex.refresh));
+  return { upstream: { ...dex, refresh } satisfies UpstreamIdentityProvider, refresh };
+};
+
+export const submitLogin = async (
+  browse: ReturnType<typeof createBrowser>,
+  signInUrl: URL,
+  login: string,
+) => {
+  const loginForm = await browse(signInUrl);
+  expect(loginForm.url.origin).not.toBe(config.publicUrl.origin);
+  return browse(loginForm.url, {
+    method: "POST",
+    body: new URLSearchParams({ login, password: "password" }),
+  });
+};
+
+export const requestAuthorization = async (
+  appFetch: typeof fetch,
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+) => {
+  await expect(connect(oauthClient, appFetch)).rejects.toThrow(UnauthorizedError);
+  const authorizationUrl = oauthClient.authorizationUrl();
+  if (!authorizationUrl) throw new Error("The client was not sent to sign in");
+  return authorizationUrl;
+};
+
+export const createClientBrowser = (appFetch: typeof fetch) =>
+  createBrowser(appFetch, (url) => url.href.startsWith(clientRedirectUrl));
+
+export const beginMcpSignIn = async (
+  appFetch: typeof fetch,
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  login: string,
+) => {
+  const authorizationUrl = await requestAuthorization(appFetch, oauthClient);
+  const browse = createClientBrowser(appFetch);
+  return { browse, landing: await submitLogin(browse, authorizationUrl, login) };
+};
+
+export const consentIn = async (response: Response) => {
+  const page = renderedPageSchema.parse(await response.json());
+  expect(page.path).toBe("/oauth/consent");
+  if (!page.consent) throw new Error("The page asks for no consent");
+  return page.consent;
+};
+
+export const answerConsent = async (
+  browse: ReturnType<typeof createBrowser>,
+  consentId: string,
+  decision: "approve" | "deny" = "approve",
+) =>
+  browse(new URL("/oauth/consent", config.publicUrl), {
+    method: "POST",
+    headers: { "sec-fetch-site": "same-origin" },
+    body: new URLSearchParams({ consent_id: consentId, decision }),
+  });
+
+export const approveConsent = async (
+  appFetch: typeof fetch,
+  browse: ReturnType<typeof createBrowser>,
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  consentId: string,
+) => {
+  const callback = await answerConsent(browse, consentId);
+  expect(callback.url.href.startsWith(clientRedirectUrl)).toBe(true);
+  await createTransport(oauthClient, appFetch).finishAuth(callback.url.searchParams);
+};
+
+export const signInToMcp = async (
+  appFetch: typeof fetch,
+  oauthClient: ReturnType<typeof createTestOAuthClient>,
+  login: string,
+  beforeConsenting: () => Promise<void> = async () => undefined,
+) => {
+  const { browse, landing } = await beginMcpSignIn(appFetch, oauthClient, login);
+  const consent = await consentIn(landing.response);
+  expect(consent.principal.email).toBe(login);
+  await beforeConsenting();
+  await approveConsent(appFetch, browse, oauthClient, consent.consentId);
+
+  return {
+    consent,
+    policy: landing.response.headers.get("content-security-policy"),
+  };
+};
+
+const signedInMemberSchema = orgMemberSchema.extend({
+  id: uuidFromTypeIdSchema("usr"),
+  orgId: uuidFromTypeIdSchema("org"),
+});
+
+export const signInToApp = async (appFetch: typeof fetch, login: string) => {
+  // The app's own server doesn't answer for content hosts.
+  const browse = createBrowser(appFetch, (url) => url.host.endsWith(config.contentUrl.host));
+  await submitLogin(browse, new URL("/auth/login", config.publicUrl), login);
+  const me = await browse(new URL("/api/me", config.publicUrl));
+  return { browse, principal: signedInMemberSchema.parse(await me.response.json()) };
+};
+
+export const publishPage = async (dioramas: DioramaService, content: string) => {
+  const result = await dioramas.create({
+    files: [{ path: "index.html", content: utf8.encode(content) }],
+  });
+  if (result.outcome !== "published") throw new Error(`Publishing failed: ${result.outcome}`);
+  return result.diorama;
+};
+
+export const directivesOf = (policy: string | null) =>
+  new Map(
+    (policy ?? "")
+      .split(";")
+      .map((directive) => directive.trim().split(/\s+/))
+      .filter(([name]) => name !== undefined && name !== "")
+      .map(([name = "", ...values]): [string, string[]] => [name, values]),
+  );
+
+export const fileHeaders = async (body: string | Uint8Array<ArrayBuffer>) => {
+  const content = typeof body === "string" ? utf8.encode(body) : body;
+  return {
+    "content-length": String(content.byteLength),
+    "content-digest": z.encode(sha256DigestCodec, await sha256Hex(content)),
+  };
+};
+
+export const putFile = async (
+  appFetch: typeof fetch,
+  draft: z.infer<typeof startDraftOutputSchema>,
+  path: string,
+  body: Uint8Array<ArrayBuffer> | string,
+) =>
+  appFetch(new URL(path, draft.upload_url), {
+    method: "PUT",
+    body,
+    headers: { authorization: draft.authorization, ...(await fileHeaders(body)) },
+  });
+
+export const requestRefresh = async (
+  serverFetch: typeof fetch,
+  clientId: string,
+  refreshToken: string,
+) =>
+  serverFetch(new URL("/oauth/token", config.publicUrl), {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      refresh_token: refreshToken,
+    }),
+  });
+
+export const letTimePass = async (db: Database, time: Temporal.DurationLike) => {
+  const seconds = Temporal.Duration.from(time).total("seconds");
+  const passed = (table: string, columns: string[]) =>
+    `update ${table} set ${columns
+      .map((column) => `${column} = ${column} - interval '${seconds} seconds'`)
+      .join(", ")};`;
+  await db.$client.query(
+    [
+      passed("accounts", [
+        "last_signed_in_at",
+        "access_ended_at",
+        "provider_confirmed_at",
+        "provider_inconclusive_at",
+        "provider_check_failed_at",
+        "provider_check_lease_expires_at",
+      ]),
+      passed("pending_consents", ["signed_in_at", "expires_at"]),
+      passed("browser_sessions", ["signed_in_at", "expires_at"]),
+      passed("grants", ["signed_in_at", "rotated_at", "created_at", "expires_at"]),
+      passed("access_tokens", ["expires_at"]),
+    ].join(""),
+  );
+};

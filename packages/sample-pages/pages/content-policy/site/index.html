@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content policy</title>
+    <meta
+      name="description"
+      content="Tries to load and send things the page's content policy should block, and things it should allow, to check what a page can reach."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        margin-bottom: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-secondary);
+      }
+      li[data-result="pass"] {
+        background: var(--color-background-success);
+        color: var(--color-text-success);
+      }
+      li[data-result="fail"] {
+        background: var(--color-background-danger);
+        color: var(--color-text-danger);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Content policy</h1>
+    <p>
+      Each check should pass. The blocked ones try an address that can't resolve, so nothing leaves
+      the page even if the policy fails.
+    </p>
+    <p id="summary" role="status">Running…</p>
+    <ul id="results"></ul>
+    <script type="module">
+      const outside = "https://content-policy-test.invalid/";
+
+      const waiters = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        for (const waiter of waiters) waiter(event.effectiveDirective);
+      });
+
+      const blockedBy = async (directive, attempt) => {
+        const seen = Promise.race([
+          new Promise((resolve) =>
+            waiters.push((seen) => seen.startsWith(directive) && resolve(true)),
+          ),
+          new Promise((resolve) => setTimeout(resolve, 3000, false)),
+        ]);
+        attempt();
+        if (!(await seen)) throw new Error(`no ${directive} violation`);
+        return `blocked by ${directive}`;
+      };
+
+      const inject = (tag, attributes) =>
+        document.body.appendChild(Object.assign(document.createElement(tag), attributes));
+
+      const checks = {
+        "a script from outside is blocked": () =>
+          blockedBy("script-src", () => inject("script", { src: `${outside}script.js` })),
+        "a stylesheet from outside is blocked": () =>
+          blockedBy("style-src", () =>
+            inject("link", { rel: "stylesheet", href: `${outside}style.css` }),
+          ),
+        "an image from outside is blocked": () =>
+          blockedBy("img-src", () => inject("img", { src: `${outside}image.png` })),
+        "fetch to outside is blocked": () =>
+          blockedBy("connect-src", () => fetch(`${outside}data`).catch(() => {})),
+        "a form can't send to outside": () =>
+          blockedBy("form-action", () => {
+            const target = inject("iframe", { name: "form-target", hidden: true });
+            const form = Object.assign(document.createElement("form"), {
+              action: outside,
+              method: "get",
+              target: target.name,
+            });
+            document.body.append(form);
+            form.requestSubmit();
+          }),
+        "own files can be fetched": async () => {
+          const response = await fetch("inner.html");
+          if (!response.ok) throw new Error(`status ${response.status}`);
+        },
+        "a frame of an own page loads": async () => {
+          const frame = inject("iframe", { src: "inner.html" });
+          await new Promise((resolve, reject) => {
+            frame.addEventListener("load", resolve);
+            frame.addEventListener("error", reject);
+          });
+        },
+      };
+
+      const list = document.getElementById("results");
+      const outcomes = [];
+      for (const [name, check] of Object.entries(checks)) {
+        const item = list.appendChild(document.createElement("li"));
+        item.dataset.check = name;
+        const [passed, detail] = await Promise.resolve()
+          .then(check)
+          .then(
+            (detail) => [true, detail],
+            (error) => [false, error.message],
+          );
+        item.dataset.result = passed ? "pass" : "fail";
+        item.textContent = `${passed ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`;
+        outcomes.push(passed);
+      }
+      const failed = outcomes.filter((passed) => !passed).length;
+      document.getElementById("summary").textContent =
+        failed === 0
+          ? `All ${outcomes.length} checks pass.`
+          : `${failed} of ${outcomes.length} checks fail.`;
+    </script>
+  </body>
+</html>

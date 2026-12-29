@@ -1,11 +1,154 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["node_modules/@nihalgonsalves/esconfig/.oxlintrc.json"],
+  "extends": [
+    "node_modules/@nihalgonsalves/esconfig/.oxlintrc.json",
+    "node_modules/@nihalgonsalves/esconfig/.oxlintrc.react.json"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
     "perf": "error"
   },
-  "plugins": ["typescript", "import", "unicorn"],
-  "options": { "typeAware": true, "typeCheck": true }
+  "ignorePatterns": ["apps/server/src/pages.gen.ts", "apps/server/styled-system"],
+  "plugins": ["typescript", "import", "unicorn", "node", "oxc"],
+  "jsPlugins": ["./lint/oxlint-plugin.ts"],
+  "options": {
+    "typeAware": true,
+    "typeCheck": true
+  },
+  "rules": {
+    "import/extensions": [
+      "error",
+      "ignorePackages",
+      {
+        "ts": "always"
+      }
+    ],
+    "no-console": "error",
+    "node/no-process-env": "error",
+    "react/unsupported-syntax": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "node:process",
+            "importNames": ["env"],
+            "message": "Read configuration from apps/server/src/config.ts."
+          },
+          {
+            "name": "process",
+            "importNames": ["env"],
+            "message": "Read configuration from apps/server/src/config.ts."
+          }
+        ]
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "JSON",
+        "property": "parse",
+        "message": "Read JSON with jsonCodec from @diorama-server/core/json-codec."
+      }
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css", "temporal-polyfill/global"]
+      }
+    ],
+    "oxc/no-barrel-file": [
+      "error",
+      {
+        "threshold": 0
+      }
+    ],
+    "diorama/no-mode-imports": "error",
+    "diorama/no-satisfies-in-stringify": "error",
+    "diorama/no-server-functions": "error",
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      {
+        "labelComponents": [],
+        "labelAttributes": [],
+        "controlComponents": ["Checkbox"],
+        "assert": "both",
+        "depth": 25
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/server/src/browser/**",
+        "apps/content/browser/**",
+        "packages/storage/src/migrate-command.ts",
+        "e2e/**"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/core/src/json-codec.ts",
+        "packages/protocol/**",
+        "apps/content/browser/**"
+      ],
+      "rules": {
+        "no-restricted-properties": "off",
+        "diorama/no-satisfies-in-stringify": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/waku.server.tsx",
+        "apps/server/src/rsc/node-build-enhancer.ts",
+        "apps/server/src/pages/**",
+        "apps/server/waku.config.ts",
+        "lint/oxlint-plugin.ts"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/config.ts",
+        "apps/server/waku.config.ts",
+        "apps/content/src/config.ts",
+        "packages/storage/src/migrate-command.ts",
+        "e2e/playwright.config.ts",
+        "e2e/src/stack.ts",
+        "e2e/src/stack-checkout.ts"
+      ],
+      "rules": {
+        "node/no-process-env": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/config.ts",
+        "apps/server/src/node-app.ts",
+        "apps/server/test/testing.ts"
+      ],
+      "rules": {
+        "diorama/no-mode-imports": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/valid-expect": [
+          "error",
+          {
+            "maxArgs": 2
+          }
+        ],
+        "react-hooks/rules-of-hooks": "off"
+      }
+    }
+  ]
 }

@@ -1,0 +1,97 @@
+import { viewerPath } from "@diorama-server/core/orgs/org-paths";
+import { getContext } from "hono/context-storage";
+import { getCookie } from "hono/cookie";
+import type { PageProps } from "waku/router";
+import { Link } from "waku/router/client";
+
+import { AppDioramaMenu } from "../../../browser/diorama-menu/app-diorama-menu.tsx";
+import { IndexList } from "../../../browser/index/index-list.tsx";
+import { withVisibleCharacters } from "../../../browser/visible-characters.ts";
+import { AppPage } from "../../../components/app-page.tsx";
+import { signedInPageContext } from "../../../http/page-context.ts";
+import { DioramaGrid, nextPageHref, type ThumbnailProps } from "../../../shared/diorama-grid.tsx";
+import { EmptyList } from "../../../shared/empty-list.tsx";
+import { listLayoutCookie, listLayoutSchema } from "../../../shared/list-layout.ts";
+import { listPath } from "../../../shared/list-search.ts";
+import { statusStyle } from "../../../shared/status.ts";
+import { ThumbnailImage } from "../../../shared/thumbnail-image.tsx";
+import { thumbnailPath } from "../../../shared/thumbnails.ts";
+
+const IndexThumbnail = ({ diorama, className }: ThumbnailProps) => (
+  <ThumbnailImage
+    src={thumbnailPath(diorama.id, diorama.current_version.id)}
+    className={className}
+  />
+);
+
+export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
+  const { principal, data, respondWith } = signedInPageContext();
+  const { orgSlug } = principal;
+  const [listed, orgName] = await Promise.all([
+    data.index(principal, query),
+    data.orgNameOf(principal).then(withVisibleCharacters),
+  ]);
+  if (listed.outcome === "invalid") {
+    respondWith(400);
+    return (
+      <AppPage title="Library" heading="Library" principal={principal}>
+        <p className={statusStyle}>Invalid search or page.</p>
+      </AppPage>
+    );
+  }
+  const { query: searched, scope, archived } = listed;
+  const search = { query: searched, scope, archived };
+  const layout = listLayoutSchema.parse(getCookie(getContext(), listLayoutCookie));
+
+  return (
+    <AppPage title="Library" heading="Library" principal={principal}>
+      <IndexList orgSlug={orgSlug} orgName={orgName} search={search} layout={layout}>
+        <DioramaGrid
+          dioramas={listed.dioramas}
+          pinned={listed.pinned}
+          empty={
+            <EmptyList
+              search={search}
+              orgName={orgName}
+              renderSearch={({ search: to, className, children }) => (
+                <Link to={listPath(orgSlug, to)} className={className}>
+                  {children}
+                </Link>
+              )}
+            />
+          }
+          nextCursor={listed.nextCursor}
+          now={Temporal.Now.instant()}
+          renderLink={({ to, className, children }) => (
+            <Link
+              to={"diorama" in to ? viewerPath(orgSlug, to.diorama.id) : nextPageHref(to.cursor)}
+              className={className}
+            >
+              {children}
+            </Link>
+          )}
+
+          renderMenu={(diorama) => (
+            <AppDioramaMenu
+              orgSlug={orgSlug}
+              id={diorama.id}
+              role={diorama.role}
+              owner={diorama.owner}
+              visibility={diorama.visibility}
+              sharedWithYou={diorama.shared_with_you ?? false}
+              versionId={diorama.current_version.id}
+              title={diorama.title}
+              description={diorama.description}
+              pinned={diorama.pinned ?? false}
+              archived={diorama.archived ?? false}
+              place="index"
+            />
+          )}
+          Thumbnail={IndexThumbnail}
+        />
+      </IndexList>
+    </AppPage>
+  );
+}
+
+export const getConfig = async () => ({ render: "dynamic" }) as const;

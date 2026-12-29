@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../storage-postgres"
+    },
+    {
+      "path": "../storage-s3"
+    },
+    {
+      "path": "../storage-sqlite"
+    }
+  ]
+}

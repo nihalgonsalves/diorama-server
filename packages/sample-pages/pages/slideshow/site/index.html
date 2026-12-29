@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A short history of tea</title>
+    <meta
+      name="description"
+      content="A two-slide deck that can fill the whole screen, with a link to each slide."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        max-width: 60rem;
+        margin: 0 auto;
+        padding: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      #deck {
+        --slide-percent: 1cqi;
+        container-type: inline-size;
+        background: var(--color-background-secondary);
+        border-radius: var(--border-radius-lg);
+      }
+      #deck:fullscreen {
+        --slide-percent: min(1vw, calc(1vh * 16 / 9));
+        display: grid;
+        align-items: center;
+        border-radius: 0;
+      }
+      .slide {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: calc(4 * var(--slide-percent));
+        aspect-ratio: 16 / 9;
+        width: calc(100 * var(--slide-percent));
+        margin: 0 auto;
+        padding: calc(6 * var(--slide-percent));
+        font-size: max(1rem, 2 * var(--slide-percent));
+        line-height: 1.5;
+      }
+      .slide[hidden] {
+        display: none;
+      }
+      h1,
+      h2 {
+        margin: 0;
+        font-size: max(1.75rem, 5.5 * var(--slide-percent));
+        font-weight: var(--font-weight-semibold);
+        line-height: 1.1;
+        text-wrap: balance;
+      }
+      .slide p {
+        max-width: 38em;
+        margin: 0;
+        color: var(--color-text-secondary);
+      }
+      ol {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+        gap: 1.5em;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding-top: 0.75em;
+        border-top: var(--border-width-thick) solid var(--color-border-info);
+      }
+      time {
+        display: block;
+        font-size: 1.4em;
+        font-weight: var(--font-weight-semibold);
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-top: var(--space-3);
+      }
+      #position {
+        margin-right: auto;
+        color: var(--color-text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      button {
+        font: inherit;
+        font-weight: var(--font-weight-medium);
+        padding: var(--space-2) var(--space-4);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-primary);
+        color: var(--color-text-primary);
+        cursor: pointer;
+      }
+      button:disabled {
+        color: var(--color-text-disabled);
+        cursor: default;
+      }
+      #present {
+        border-color: transparent;
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="deck">
+      <section class="slide" id="origins">
+        <h1>Tea began as a medicine</h1>
+        <p>
+          People in China drank it for their health long before they drank it for pleasure. The
+          habit then took about a thousand years to reach the rest of the world.
+        </p>
+      </section>
+      <section class="slide" id="spread" hidden>
+        <h2>How it spread</h2>
+        <ol>
+          <li><time datetime="0760">c. 760</time>Lu Yu writes The Classic of Tea in China.</li>
+          <li><time datetime="1191">1191</time>The monk Eisai brings tea seeds to Japan.</li>
+          <li><time datetime="1610">1610</time>Dutch ships carry tea to Europe.</li>
+          <li><time datetime="1773">1773</time>A tax on tea ends in the Boston Tea Party.</li>
+        </ol>
+      </section>
+    </main>
+    <nav aria-label="Slides">
+      <span id="position" aria-live="polite"></span>
+      <button type="button" id="previous">Previous</button>
+      <button type="button" id="next">Next</button>
+      <button type="button" id="present" hidden>Present</button>
+    </nav>
+    <script>
+      const deck = document.getElementById("deck");
+      const slides = [...deck.querySelectorAll(".slide")];
+      const previous = document.getElementById("previous");
+      const next = document.getElementById("next");
+      const present = document.getElementById("present");
+
+      const currentIndex = () =>
+        Math.max(
+          0,
+          slides.findIndex(({ id }) => `#${id}` === location.hash),
+        );
+      const show = () => {
+        const index = currentIndex();
+        for (const [i, slide] of slides.entries()) slide.hidden = i !== index;
+        document.getElementById("position").textContent = `${index + 1} of ${slides.length}`;
+        previous.disabled = index === 0;
+        next.disabled = index === slides.length - 1;
+      };
+      const move = (step) => {
+        const slide = slides[currentIndex() + step];
+        if (slide) location.replace(`#${slide.id}`);
+      };
+
+      addEventListener("hashchange", show);
+      previous.addEventListener("click", () => move(-1));
+      next.addEventListener("click", () => move(1));
+      addEventListener("keydown", ({ key }) => {
+        if (key === "ArrowRight" || key === "PageDown") move(1);
+        if (key === "ArrowLeft" || key === "PageUp") move(-1);
+      });
+      deck.addEventListener("click", () => {
+        if (document.fullscreenElement) move(1);
+      });
+
+      present.hidden = !document.fullscreenEnabled;
+      present.addEventListener("click", () => {
+        deck.requestFullscreen().catch(() => {
+          present.hidden = true;
+        });
+      });
+      show();
+    </script>
+  </body>
+</html>

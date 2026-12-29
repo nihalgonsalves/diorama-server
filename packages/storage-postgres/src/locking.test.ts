@@ -1,0 +1,186 @@
+import { orgUserOf } from "@diorama-server/core/auth/principal";
+import {
+  accessTo,
+  createTestOrg,
+  credentialIssuers,
+  issueCredentials,
+  personWith,
+  publishTestPage,
+  reserveLongAgo,
+  shareDiorama,
+  signInNow,
+  signInTestMember,
+} from "@diorama-server/core/testing";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+
+import { endAccess } from "./accounts.ts";
+import { sameMembership } from "./columns.ts";
+import type { Transaction } from "./database.ts";
+import { commentFeeds, dioramaAccess, dioramas, memberships, storedFiles } from "./schema.ts";
+import { usePostgresStorage } from "./test-storage.ts";
+import { useTestDatabase, waitForBlockedQuery } from "./testing.ts";
+
+const getDb = useTestDatabase();
+const storage = usePostgresStorage(getDb);
+
+const setUp = async (subject = "owner") => {
+  const owner = await signInTestMember(storage(), await createTestOrg(storage()), { subject });
+  return { owner, diorama: await publishTestPage(storage(), owner) };
+};
+
+const startWhileLocked = async <T>(
+  lock: (tx: Transaction) => Promise<unknown>,
+  start: () => Promise<T>,
+) => {
+  // Awaiting the query itself would deadlock: it waits for this transaction to end.
+  const { started } = await getDb().transaction(async (tx) => {
+    await lock(tx);
+    const blocked = start();
+    await waitForBlockedQuery(getDb());
+    return { started: blocked };
+  });
+  return started;
+};
+
+it.each(["entry", "membership"] as const)(
+  "a publish is refused even if its editor's %s is still being removed when it begins",
+  async (removed) => {
+    const { owner, diorama } = await setUp();
+    const bob = await signInTestMember(storage(), owner.orgId, { subject: "bob" });
+    await shareDiorama(storage(), owner, diorama.id, [personWith("editor", bob)]);
+
+    const publishing = startWhileLocked(
+      async (tx) => {
+        if (removed === "membership") {
+          await tx.delete(memberships).where(sameMembership(memberships, orgUserOf(bob)));
+          return;
+        }
+        await tx.update(dioramas).set({ accessVersion: 2 }).where(eq(dioramas.id, diorama.id));
+        await tx.delete(dioramaAccess).where(eq(dioramaAccess.dioramaId, diorama.id));
+      },
+      async () =>
+        storage().dioramas.publishVersion(accessTo(bob, "publish", diorama, ["editor"]), {
+          baseVersionId: diorama.currentVersion.id,
+          page: {},
+          dataRules: [],
+          files: [],
+          resolves: undefined,
+        }),
+    );
+    await expect(publishing).resolves.toStrictEqual({ outcome: "not-found" });
+  },
+);
+
+const signInWithIssuers = async (subject: string) => {
+  const { owner: member } = await setUp(subject);
+  const signIn = signInNow(member);
+  const session = crypto.randomUUID();
+  await issueCredentials(storage(), session, signIn);
+  const hash = crypto.randomUUID();
+  const issuers = credentialIssuers(storage(), hash, signIn, session);
+  const openAll = async () => Promise.all(issuers.map(async (issue) => issue()));
+  return { member, hash, openAll };
+};
+
+describe("a sign-in whose account's access is ending", () => {
+  it("opens nothing if the end came first", async () => {
+    const { member, openAll } = await signInWithIssuers("ended-first");
+    const { opening } = await getDb().transaction(async (tx) => {
+      await endAccess(tx, member, { ofSignInsUntil: "now" });
+      const started = openAll();
+      await waitForBlockedQuery(getDb(), 4);
+      return { opening: started };
+    });
+    const ended = "access-ended-since-sign-in";
+    await expect(opening).resolves.toStrictEqual([ended, ended, ended, { type: ended }]);
+  });
+
+  it("loses what it opened if the end came second", async () => {
+    const { member, hash, openAll } = await signInWithIssuers("ended-second");
+    const { opening, ending } = await getDb().transaction(async (tx) => {
+      // Holds up the inserts after they lock the account, when they check their membership.
+      await tx
+        .select()
+        .from(memberships)
+        .where(sameMembership(memberships, orgUserOf(member)))
+        .for("update");
+      const started = openAll();
+      await waitForBlockedQuery(getDb(), 4);
+      const end = storage().members.endAccessFromEarlierSignIns(member);
+      await waitForBlockedQuery(getDb(), 5);
+      return { opening: started, ending: end };
+    });
+    await expect(opening).resolves.toMatchObject([
+      "created",
+      "saved",
+      "saved",
+      { type: "created" },
+    ]);
+    await ending;
+
+    const { oauth, sessions } = storage();
+    await expect(sessions.getSession(hash)).resolves.toBeUndefined();
+    await expect(oauth.getAccessToken(hash)).resolves.toBeUndefined();
+    await expect(oauth.takePendingConsent(hash)).resolves.toBeUndefined();
+    await expect(oauth.takeAuthorizationCode(hash)).resolves.toBeUndefined();
+  });
+});
+
+it("the cleanup leaves a file that an upload is reserving again", async () => {
+  const { owner, diorama } = await setUp();
+  const { id } = diorama;
+  const { dioramas: store } = storage();
+  await store.tryReserveStorage(owner.orgId, id, [{ sha256: "reserving", size: 1 }]);
+  await reserveLongAgo(storage(), id);
+  const hour = Temporal.Duration.from({ hours: 1 });
+  await getDb().transaction(async (tx) => {
+    await tx
+      .update(storedFiles)
+      .set({ reservedAt: Temporal.Now.instant() })
+      .where(eq(storedFiles.sha256, "reserving"));
+    await expect(store.leaseUnusedFiles(hour, hour, 20)).resolves.toMatchObject({
+      lease: { files: [] },
+    });
+  });
+  await expect(store.leaseUnusedFiles(hour, hour, 20)).resolves.toMatchObject({ checked: 0 });
+});
+
+it("a comment never appears before one with an earlier position", async () => {
+  const { owner, diorama } = await setUp();
+  const { comments, commentEvents } = storage();
+  const create = async (body: string) =>
+    comments.create(
+      accessTo(owner, "comment", diorama),
+      {
+        versionId: diorama.currentVersion.id,
+        threadId: undefined,
+        agent: undefined,
+        viaApp: undefined,
+        body,
+        anchor: undefined,
+      },
+      { count: 10, since: Temporal.Now.instant().subtract({ minutes: 1 }) },
+    );
+  let position = 0;
+  const readNew = async () => {
+    const access = accessTo(owner, "read_comments", diorama);
+    const page = await commentEvents.readAfter(access, position, {
+      exceptByGrant: crypto.randomUUID(),
+      limit: 10,
+    });
+    ({ position } = page);
+    return page.events.map(({ seq }) => seq);
+  };
+
+  const { waiting } = await getDb().transaction(async (tx) => {
+    await tx.insert(commentFeeds).values({ dioramaId: diorama.id, seq: 1 });
+    const started = create("Waits for the position before it");
+    await waitForBlockedQuery(getDb());
+    await expect(readNew()).resolves.toStrictEqual([]);
+    return { waiting: started };
+  });
+  await expect(waiting).resolves.toMatchObject({ outcome: "created" });
+  await create("Next");
+  await expect(readNew()).resolves.toStrictEqual([2, 3]);
+});

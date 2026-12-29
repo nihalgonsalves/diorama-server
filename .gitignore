@@ -21,6 +21,25 @@ node_modules/
 # dotenv environment variables files
 .env
 .env.test
+dns.env
+
+# Personal secret providers (fnox.local.toml.tpl)
+fnox.local.toml
 
 # Output directory
 build
+dist
+
+# Local HTTPS certificates (mise run setup)
+dev/certs/
+
+# End-to-end stack state and Playwright output
+e2e/stacks/*/generated/
+e2e/test-results/
+e2e/playwright-report/
+
+# Panda CSS codegen
+apps/server/styled-system/
+
+# Claude
+.claude/worktrees/

@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "tests", "host", "*.ts"],
+  "references": [
+    {
+      "path": "../packages/protocol"
+    },
+    {
+      "path": "../apps/server/src/shared"
+    },
+    {
+      "path": "../packages/sample-pages"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "identities": [
+    {
+      "name": "diorama-server",
+      "credentials": [{ "accessKey": "diorama-dev", "secretKey": "diorama-dev-secret" }],
+      "actions": ["Read:diorama", "Write:diorama", "List:diorama"]
+    },
+    {
+      "name": "diorama-content",
+      "credentials": [
+        { "accessKey": "diorama-content-dev", "secretKey": "diorama-content-dev-secret" }
+      ],
+      "actions": ["Read:diorama"]
+    }
+  ]
+}

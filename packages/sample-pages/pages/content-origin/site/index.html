@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content origin check</title>
+    <meta
+      name="description"
+      content="Checks that a page runs on its own isolated origin and can't reach other dioramas, cookies or service workers."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        margin-bottom: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-secondary);
+      }
+      li[data-result="pass"] {
+        background: var(--color-background-success);
+        color: var(--color-text-success);
+      }
+      li[data-result="fail"] {
+        background: var(--color-background-danger);
+        color: var(--color-text-danger);
+      }
+      code {
+        font-family: var(--font-mono);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Content origin check</h1>
+    <p>
+      Open this page and read the summary. Every check should pass, framed in the app or opened on
+      its own host.
+    </p>
+    <p>Origin: <code id="origin"></code></p>
+    <p id="summary" role="status">Running…</p>
+    <ul id="results"></ul>
+    <script type="module">
+      document.getElementById("origin").textContent = location.origin;
+
+      const siblingOrigin = location.origin.replace(
+        /^https:\/\/[^.]+/,
+        "https://00000000000000000000000000-00000000000000000000000000",
+      );
+
+      const checks = {
+        "has a real origin": () => {
+          if (location.origin === "null") throw new Error("opaque origin");
+          return location.origin;
+        },
+        "cookies are hidden from script": () => {
+          if (document.cookie !== "") throw new Error("script sees cookies");
+          return "document.cookie is empty";
+        },
+        "localStorage works": () => {
+          localStorage.setItem("check", "ok");
+          if (localStorage.getItem("check") !== "ok") throw new Error("value not kept");
+        },
+        "own files can be fetched": async () => {
+          const response = await fetch("index.html");
+          if (!response.ok) throw new Error(`status ${response.status}`);
+        },
+        "another diorama's host can't be fetched": async () => {
+          const refused = await fetch(siblingOrigin).then(
+            (response) => !response.ok,
+            () => true,
+          );
+          if (!refused) throw new Error("the request succeeded");
+        },
+        "service workers are refused": async () => {
+          const refused = await navigator.serviceWorker.register("index.html").then(
+            () => false,
+            (error) => error.name,
+          );
+          if (refused === false) throw new Error("registered");
+          return refused;
+        },
+        "the parent frame's document is out of reach": () => {
+          if (parent === window) return "not framed, nothing to check";
+          try {
+            void parent.document;
+          } catch {
+            return "blocked";
+          }
+          throw new Error("the parent's document is readable");
+        },
+      };
+
+      const list = document.getElementById("results");
+      const outcomes = await Promise.all(
+        Object.entries(checks).map(async ([name, check]) => {
+          const item = list.appendChild(document.createElement("li"));
+          item.dataset.check = name;
+          const [passed, detail] = await Promise.resolve()
+            .then(check)
+            .then(
+              (detail) => [true, detail],
+              (error) => [false, error.message],
+            );
+          item.dataset.result = passed ? "pass" : "fail";
+          item.textContent = `${passed ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`;
+          return passed;
+        }),
+      );
+      const failed = outcomes.filter((passed) => !passed).length;
+      document.getElementById("summary").textContent =
+        failed === 0
+          ? `All ${outcomes.length} checks pass.`
+          : `${failed} of ${outcomes.length} checks fail.`;
+    </script>
+  </body>
+</html>

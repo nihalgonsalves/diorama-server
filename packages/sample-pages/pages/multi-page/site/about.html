@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>About</h1>
+    <p>Location: <code id="where"></code></p>
+    <p><a href="index.html">Home</a> <a href="docs/">Docs</a></p>
+    <p>
+      This page is taller than the view. Scroll down, follow a link, and check that the next page
+      starts at its top.
+    </p>
+    <div class="tall">Tall content.</div>
+    <p>Bottom of the about page. <a href="index.html">Home</a></p>
+    <script>
+      document.getElementById("where").textContent = location.pathname + location.search;
+    </script>
+  </body>
+</html>

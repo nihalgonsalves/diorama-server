@@ -1,0 +1,17 @@
+{
+  "name": "@diorama-server/core",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@diorama-server/protocol": "workspace:*",
+    "@logtape/logtape": "2.4.3",
+    "htmlparser2": "12.0.0",
+    "tar": "8.2.1",
+    "tldts": "7.6.10",
+    "zod": "^4.6.7"
+  }
+}
