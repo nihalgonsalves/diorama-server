@@ -10,7 +10,7 @@ import { SignedInBrowsers } from "../browser/account/signed-in-browsers.tsx";
 import { PersonLabel } from "../browser/sharing/person-label.tsx";
 import { HomeCrumbs } from "../browser/shell/home-crumbs.tsx";
 import { withVisibleCharacters } from "../browser/visible-characters.ts";
-import { AppPage } from "../components/app-page.tsx";
+import { OrgPage } from "../components/org-page.tsx";
 import { signedInPageContext } from "../http/page-context.ts";
 import { pillStyle } from "../shared/pill.ts";
 import { CardRow, CardRows, Section } from "../shared/section.tsx";
@@ -43,12 +43,10 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
   ]);
   const now = Temporal.Now.instant().toString();
   return (
-    <AppPage
+    <OrgPage
       title="Account"
-      heading="Account"
       breadcrumb={<HomeCrumbs appName={appName} orgSlug={principal.orgSlug} title="Account" />}
       width="narrow"
-      principal={principal}
     >
       <Section heading="Profile" note="From your single sign-on">
         <CardRows>
@@ -90,7 +88,7 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
           }
         />
       )}
-    </AppPage>
+    </OrgPage>
   );
 }
 
