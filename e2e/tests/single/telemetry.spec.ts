@@ -1,9 +1,11 @@
 import { alice, expect, test } from "../../src/fixtures.ts";
 import { publishFiles } from "../../src/mcp.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
-import { collectedTelemetry } from "../../src/stack.ts";
+import { collectedTelemetry, storage } from "../../src/stack.ts";
 
 const traceIdOf = (line: string) => /\b[0-9a-f]{32}\b/.exec(line)?.[0];
+
+test.skip(storage === "workers", "The Workers export no telemetry");
 
 test("the built servers export requests, tool calls and queries, without file names", async ({
   page,

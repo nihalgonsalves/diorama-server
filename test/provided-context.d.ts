@@ -10,6 +10,6 @@ declare module "vitest" {
     postgresUrl: string;
     postgresTemplateDatabase: string;
     s3Endpoint: string;
-    storage: "postgres" | "sqlite" | "d1";
+    storage: "postgres" | "sqlite" | "durable-object";
   }
 }

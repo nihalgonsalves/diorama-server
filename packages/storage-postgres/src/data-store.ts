@@ -1,7 +1,7 @@
 import { authorize, notFound } from "@diorama-server/core/auth/authorization";
 import { displayName } from "@diorama-server/core/auth/display-names";
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
-import { dataQuotas } from "@diorama-server/core/data/data-quotas";
+import { dataQuotas, queryLimits } from "@diorama-server/core/data/data-quotas";
 import { accessAllowsData } from "@diorama-server/core/data/data-rules";
 import type { DataStore } from "@diorama-server/core/data/data-store";
 import { decideWrite } from "@diorama-server/core/data/data-write-policy";
@@ -23,8 +23,6 @@ import { isPersonal } from "./storage-reservations.ts";
 
 const queryTimeout = Temporal.Duration.from({ seconds: 5 });
 const maxQueries = 5;
-const maxQueriesPerPerson = 2;
-const maxQueryBytes = 4 * 1024 * 1024;
 
 const displayNamesOf = async (db: Database, userIds: string[]) => {
   const found = await db
@@ -90,7 +88,7 @@ export const lockPageData = async (tx: Transaction, dioramaId: string) => {
 
 export const createPostgresDataStore = (db: Database): DataStore => {
   const allQueries = createConcurrencyQueue(maxQueries);
-  const queriesPerPerson = createConcurrencyQueue(maxQueriesPerPerson);
+  const queriesPerPerson = createConcurrencyQueue(queryLimits.perPerson);
   return {
     readerName: async ({ principal }) => {
       const names = await displayNamesOf(db, [principal.id]);
@@ -112,7 +110,7 @@ export const createPostgresDataStore = (db: Database): DataStore => {
       return { outcome: "read", seq: row?.seq ?? 0, document: document ?? null };
     },
 
-    query: async (access, query, { maxBytes = maxQueryBytes, signal } = {}) => {
+    query: async (access, query, { maxBytes = queryLimits.maxBytes, signal } = {}) => {
       if (!accessAllowsData(access, "read", query.collection)) return { outcome: "forbidden" };
       const { dioramaId, principal } = access;
       const runQuery = async () =>

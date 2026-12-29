@@ -8,6 +8,7 @@ export const dataLimits = {
   maxFilters: 8,
   maxOrderings: 3,
   maxInValues: 10,
+  maxFilterTextLength: 1500,
   maxQueryLimit: 500,
   maxNesting: 1000,
 };
@@ -131,7 +132,12 @@ export type WriteBatch = z.infer<typeof writeBatchSchema>;
 
 const storableStringSchema = z.string().check(z.refine(isStorableText, unstorableText));
 
-const scalarSchema = z.union([storableStringSchema, z.number(), z.boolean(), z.null()]);
+const scalarSchema = z.union([
+  storableStringSchema.check(z.maxLength(dataLimits.maxFilterTextLength)),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
 
 export type Scalar = z.infer<typeof scalarSchema>;
 

@@ -6,15 +6,23 @@ import { defineConfig } from "waku/config";
 // Read by `waku dev` alone: the built server reads its configuration in src/config.ts.
 const appUrl = URL.parse(process.env["APP_URL"] ?? "");
 
+const isForWorkers = process.env["DIORAMA_PLATFORM"] === "workers";
+
 export default defineConfig({
+  ...(isForWorkers && { distDir: "dist-workers" }),
   vite: {
+    ...(isForWorkers && {
+      resolve: {
+        alias: { "#platform-adapter": `${import.meta.dirname}/src/rsc/workers-adapter.ts` },
+      },
+    }),
     environments: {
       rsc: {
         build: {
           rolldownOptions: {
-            input: workerFiles,
+            ...(!isForWorkers && { input: workerFiles }),
             // Native, so it can't be bundled. Piscina works without it.
-            external: ["@napi-rs/nice"],
+            external: ["@napi-rs/nice", ...(isForWorkers ? [/^node:/] : [])],
           },
         },
       },

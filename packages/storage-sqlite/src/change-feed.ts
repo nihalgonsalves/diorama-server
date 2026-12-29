@@ -1,11 +1,7 @@
-import type {
-  ChangeFeed,
-  ChangeTopic,
-  DioramaChanges,
-} from "@diorama-server/core/changes/change-feed";
+import type { ChangeFeed } from "@diorama-server/core/changes/change-feed";
+import { changeSchemas } from "@diorama-server/core/changes/change-schemas";
 import { getLogger } from "@logtape/logtape";
 import { asc, gt, max } from "drizzle-orm";
-import * as z from "zod/mini";
 
 import type { Database } from "./database.ts";
 import { changes } from "./schema.ts";
@@ -14,13 +10,6 @@ const logger = getLogger(["diorama", "storage"]);
 
 const pollInterval = Temporal.Duration.from({ milliseconds: 100 });
 const retryDelay = Temporal.Duration.from({ seconds: 1 });
-
-const changeSchemas: { [Topic in ChangeTopic]: z.ZodMiniType<DioramaChanges[Topic]> } = {
-  data: z.object({ seq: z.int(), paths: z.nullable(z.array(z.string())) }),
-  comments: z.record(z.string(), z.never()),
-  versions: z.record(z.string(), z.never()),
-  access: z.record(z.string(), z.never()),
-};
 
 type Listener = { onChange: (change: unknown) => void; onOpen: () => void };
 

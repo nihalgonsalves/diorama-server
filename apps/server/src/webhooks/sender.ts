@@ -24,11 +24,11 @@ export const createWebhookSender =
       return await request(
         url,
         { method: "POST", headers, body, sentFor },
-        async ({ statusCode: status, body: answer }) => ({
+        async ({ status, text }) => ({
           outcome: "answered" as const,
           status,
           // The status alone decides a delivery, even if the answer is too long or cut off.
-          body: await answer.text().catch(() => undefined),
+          body: await text().catch(() => undefined),
         }),
       );
     } catch (error) {

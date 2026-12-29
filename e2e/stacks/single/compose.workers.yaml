@@ -1,0 +1,29 @@
+# Only what the Workers need around them. e2e/src/workers.ts runs them on the host.
+services:
+  postgres:
+    profiles: [postgres]
+  content-database-login:
+    profiles: [postgres]
+  migrate:
+    profiles: [postgres]
+  otel-collector:
+    profiles: [postgres]
+  server:
+    profiles: [postgres]
+  content:
+    profiles: [postgres]
+  caddy:
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    environment:
+      E2E_WORKERS_PORT: ${E2E_WORKERS_PORT}
+    depends_on:
+      dex:
+        condition: service_healthy
+    volumes: !override
+      - ./Caddyfile.workers:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+  s3:
+    profiles: [postgres]
+  s3-create-bucket:
+    profiles: [postgres]

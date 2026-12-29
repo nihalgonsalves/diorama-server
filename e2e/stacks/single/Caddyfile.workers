@@ -1,0 +1,22 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+	local_certs
+}
+
+localhost:{$E2E_APP_PORT} {
+	tls internal
+	respond /cdn-cgi/* 404
+	reverse_proxy host.docker.internal:{$E2E_WORKERS_PORT}
+}
+
+*.content.localhost:{$E2E_CONTENT_PORT} {
+	tls internal
+	respond /cdn-cgi/* 404
+	respond /from-proxy "400 Bad Request" 400
+	reverse_proxy host.docker.internal:{$E2E_WORKERS_PORT}
+}
+
+http://localhost:{$E2E_DEX_PORT} {
+	reverse_proxy dex:5556
+}

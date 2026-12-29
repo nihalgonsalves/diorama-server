@@ -11,6 +11,8 @@ const portsFrom = (first: number, dex: number) => ({
   dex,
 });
 
+export const localDatabaseId = "00000000-0000-0000-0000-000000000000";
+
 export const stackNames = ["single", "hosted"] as const;
 export type StackName = (typeof stackNames)[number];
 
@@ -41,5 +43,6 @@ export const composeEnvironment = (stack: StackName) => {
     E2E_APP_PORT: String(ports.app),
     E2E_CONTENT_PORT: String(ports.content),
     E2E_DEX_PORT: String(ports.dex),
+    E2E_WORKERS_PORT: String(ports.app + 6),
   };
 };

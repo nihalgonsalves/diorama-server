@@ -29,6 +29,9 @@ fnox.local.toml
 # Output directory
 build
 dist
+dist-workers
+apps/workers/.cloudflare/
+apps/workers/generated/
 
 # Local HTTPS certificates (mise run setup)
 dev/certs/

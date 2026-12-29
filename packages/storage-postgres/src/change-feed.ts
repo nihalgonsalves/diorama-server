@@ -3,6 +3,7 @@ import type {
   ChangeFeed,
   ChangeTopic,
 } from "@diorama-server/core/changes/change-feed";
+import { changeSchemas } from "@diorama-server/core/changes/change-schemas";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { getLogger } from "@logtape/logtape";
 import { sql } from "drizzle-orm";
@@ -19,13 +20,6 @@ const channel = "diorama_changes";
 const payloadLimitBytes = 8000;
 
 const reconnectDelay = Temporal.Duration.from({ seconds: 1 });
-
-const changeSchemas: { [Topic in ChangeTopic]: z.ZodMiniType<DioramaChanges[Topic]> } = {
-  data: z.object({ seq: z.int(), paths: z.nullable(z.array(z.string())) }),
-  comments: z.record(z.string(), z.never()),
-  versions: z.record(z.string(), z.never()),
-  access: z.record(z.string(), z.never()),
-};
 
 const shortened: {
   [Topic in ChangeTopic]: (change: DioramaChanges[Topic]) => DioramaChanges[Topic];

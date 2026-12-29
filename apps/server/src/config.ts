@@ -23,8 +23,6 @@ const daysSchema = z.coerce
 
 const sharedEnvSchema = z.object({
   APP_NAME: z.string().trim().min(1).max(64).default("Diorama"),
-  PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
-  DATABASE_URL: databaseLocationSchema,
   SERVER_SECRET: secretListSchema("SERVER_SECRET"),
   /** Exactly the reverse proxies in front of the server: too many lets clients choose their rate-limit address. */
   TRUSTED_PROXY_HOPS: z.coerce
@@ -56,14 +54,13 @@ const modeEnvSchema = z.discriminatedUnion("ORG_MODE", [singleModeEnvSchema, hos
 
 const envSchema = sharedEnvSchema.and(siteUrlsSchema).and(modeEnvSchema);
 
-export const parseConfig = (env: Record<string, string | undefined>) => {
+export const parseConfig = (env: Record<string, unknown>) => {
   const parsed = envSchema.parse(env);
   const publicUrl = parsed.APP_URL;
 
   return {
     appName: parsed.APP_NAME,
     nodeEnv: parsed.NODE_ENV,
-    port: parsed.PORT,
     publicUrl,
     issuer: publicUrl.origin,
     mcpUrl: new URL("/mcp", publicUrl),
@@ -71,7 +68,6 @@ export const parseConfig = (env: Record<string, string | undefined>) => {
     contentUrl: parsed.CONTENT_URL,
     embedUrl: embedUrlFor(parsed.CONTENT_URL, parsed.EMBED_URL),
     mode: parsed.mode,
-    database: parsed.DATABASE_URL,
     telemetry: telemetrySettingsFrom(parsed),
     serverSecrets: parsed.SERVER_SECRET,
     trustedProxyHops: parsed.TRUSTED_PROXY_HOPS,
@@ -87,7 +83,15 @@ export type Config = Omit<ReturnType<typeof parseConfig>, "mode">;
 
 export type ModeConfig = ReturnType<typeof parseConfig>["mode"];
 
+const nodeEnvSchema = z
+  .object({
+    PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
+    DATABASE_URL: databaseLocationSchema,
+  })
+  .transform(({ PORT, DATABASE_URL }) => ({ port: PORT, database: DATABASE_URL }));
+
 export const loadConfig = () => ({
   ...parseConfig(process.env),
+  ...nodeEnvSchema.parse(process.env),
   s3: s3EnvSchema.parse(process.env),
 });

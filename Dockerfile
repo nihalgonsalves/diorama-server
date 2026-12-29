@@ -10,6 +10,7 @@ COPY patches/ patches/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/core/package.json packages/core/
 COPY packages/storage/package.json packages/storage/
+COPY packages/storage-cloudflare/package.json packages/storage-cloudflare/
 COPY packages/storage-postgres/package.json packages/storage-postgres/
 COPY packages/storage-s3/package.json packages/storage-s3/
 COPY packages/storage-sqlite/package.json packages/storage-sqlite/

@@ -23,7 +23,6 @@
   "devDependencies": {
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/sdk-trace": "3.2.0",
-    "drizzle-kit": "1.0.0-rc.6",
-    "miniflare": "5.20261217.1"
+    "drizzle-kit": "1.0.0-rc.6"
   }
 }

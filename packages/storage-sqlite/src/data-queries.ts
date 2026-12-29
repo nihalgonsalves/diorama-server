@@ -7,8 +7,8 @@ import {
 } from "@diorama-server/protocol/data";
 import { and, asc, desc, eq, gt, gte, isNotNull, lt, lte, ne, type SQL, sql } from "drizzle-orm";
 
-import type { Queries } from "./database.ts";
-import { eachOf, isAmong, literal } from "./expressions.ts";
+import type { Database, Queries } from "./database.ts";
+import { eachOf, isAmong, literal, sumOrZero } from "./expressions.ts";
 import { pageData, pageDocuments } from "./schema.ts";
 
 export const maxQueries = 5;
@@ -103,6 +103,24 @@ const sortKeysOf = (name: string) => {
     sql`case ${type} when 'null' then 1 when 'false' then 2 when 'true' then 2 when 'integer' then 3 when 'real' then 3 when 'text' then 4 when 'array' then 5 else 6 end`,
     sql`case when ${type} = 'text' then ${valueOf(name)} when ${type} not in ('array', 'object') then ${asNumber(valueOf(name))} end`,
   ];
+};
+
+export const countSearchedElements = async (
+  db: Database,
+  dioramaId: string,
+  { collection, where = [] }: Query,
+) => {
+  const counts = where.flatMap(({ op, field }) =>
+    op === "array-contains" && !isTimeField(field)
+      ? [sql`coalesce(json_array_length(${pageDocuments.data}, ${pathTo(field)}), 0)`]
+      : [],
+  );
+  if (counts.length === 0) return 0;
+  const [row] = await db
+    .select({ elements: sumOrZero(sql`(${sql.join(counts, sql` + `)})`) })
+    .from(pageDocuments)
+    .where(and(eq(pageDocuments.dioramaId, dioramaId), eq(pageDocuments.collection, collection)));
+  return row?.elements ?? 0;
 };
 
 /** One statement, so that the change number and the documents come from one snapshot. */

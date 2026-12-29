@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { logger } from "../logger.ts";
 import type { Mode } from "../modes/mode.ts";
+import { findIssuer, isIssuerConfigured } from "../oauth/providers.ts";
 import { type UpstreamIdentityProvider, upstreamRequestTimeout } from "../oauth/upstream.ts";
 
 import { createSealer } from "./sealer.ts";
@@ -50,9 +51,6 @@ export const createProviderChecks = ({
   serverSecrets: ServerSecrets;
 }) => {
   const refreshTokens = createRefreshTokenSealer(serverSecrets);
-
-  const providerOf = (account: ProviderAccount) =>
-    mode.providers.find(({ isIssuerOf }) => isIssuerOf(account));
 
   const ask = async (
     provider: UpstreamIdentityProvider,
@@ -98,8 +96,8 @@ export const createProviderChecks = ({
     account: ProviderAccount,
     { confirmedWithin }: { confirmedWithin: Temporal.Duration },
   ) => {
-    const provider = providerOf(account);
-    if (!provider) {
+    const issuer = await findIssuer(mode.providers, account);
+    if (issuer.type === "not-configured") {
       logger.warn("Access ended for an account whose provider isn't configured", {
         issuer: account.issuer,
         subject: account.subject,
@@ -108,16 +106,21 @@ export const createProviderChecks = ({
       return "access-ended";
     }
     const timing = { confirmedWithin, retryFailedAfter, outageLimit };
-    const claim = await store.claimCheck(account, timing, lease);
-    if (claim.type === "claimed") {
-      await store.finishCheckUnlessSuperseded(claim.check, await ask(provider, claim.check));
+    if (issuer.type === "found") {
+      const claim = await store.claimCheck(account, timing, lease);
+      if (claim.type === "claimed") {
+        const result = await ask(issuer.provider, claim.check);
+        await store.finishCheckUnlessSuperseded(claim.check, result);
+      }
     }
     return standingFrom(await store.getFacts(account, timing));
   };
 
-  const isFromConfiguredProvider = (account: ProviderAccount) => providerOf(account) !== undefined;
-
-  return { check, isFromConfiguredProvider };
+  return {
+    check,
+    isFromConfiguredProvider: async (account: ProviderAccount) =>
+      isIssuerConfigured(mode.providers, account),
+  };
 };
 
 export type ProviderChecks = ReturnType<typeof createProviderChecks>;

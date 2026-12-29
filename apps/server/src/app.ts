@@ -59,6 +59,10 @@ import { createViewRouter } from "./view-router.ts";
 
 const assetsRoute = "/assets/*";
 
+type RateLimitBinding = {
+  limit: (options: { key: string }) => Promise<{ success: boolean }>;
+};
+
 export const createApp = ({
   config,
   mode,
@@ -77,6 +81,7 @@ export const createApp = ({
   dataFor,
   contentAccess,
   pageRenderer,
+  oauthRateLimit,
 }: Services & {
   config: Config;
   mode: Mode;
@@ -88,6 +93,7 @@ export const createApp = ({
   pageRenderer: PageRenderer;
   fetchClientMetadata: JsonFetcher;
   healthChecks: HealthChecks;
+  oauthRateLimit?: RateLimitBinding;
 }) => {
   const metadataOptions = {
     oauthMetadata: authorizationServerMetadata(config),
@@ -193,13 +199,22 @@ export const createApp = ({
   );
 
   if (config.oauthRateLimitPerMinute > 0) {
-    // In memory and per instance: defence in depth. Limits at the edge are preferable in production.
-    const limiter = rateLimiter<BlankEnv, string, BlankInput>({
-      windowMs: Temporal.Duration.from({ minutes: 1 }).total("milliseconds"),
-      limit: config.oauthRateLimitPerMinute,
-      standardHeaders: "draft-7",
-      keyGenerator: requesterKey,
-    });
+    // Defence in depth. Limits at the edge are preferable in production.
+    const limiter = oauthRateLimit
+      ? rateLimiter<BlankEnv, string, BlankInput>({
+          binding: oauthRateLimit,
+          keyGenerator: requesterKey,
+          message: (c) => {
+            c.header("retry-after", "60");
+            return "Too many requests, please try again later.";
+          },
+        })
+      : rateLimiter<BlankEnv, string, BlankInput>({
+          windowMs: Temporal.Duration.from({ minutes: 1 }).total("milliseconds"),
+          limit: config.oauthRateLimitPerMinute,
+          standardHeaders: "draft-7",
+          keyGenerator: requesterKey,
+        });
     app.use("/oauth/*", limiter);
     app.use("/auth/*", limiter);
   }

@@ -170,7 +170,8 @@ export const createCommentEventService = ({
         if (saved.outcome === "too-many") {
           return { outcome: "too-many" as const, max: maxSubscriptionsPerUser };
         }
-        await deliveries.scheduleDelivery(id);
+        // The subscription is saved, and the sweep delivers to it if this fails.
+        await deliveries.scheduleDelivery(id).catch(() => undefined);
         return {
           ...saved,
           outcome: "subscribed" as const,

@@ -1,6 +1,8 @@
 **/node_modules
 **/build
 **/dist
+**/dist-workers
+**/generated
 **/styled-system
 **/*.tsbuildinfo
 .git

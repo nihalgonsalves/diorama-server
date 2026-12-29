@@ -41,10 +41,7 @@ export const orgIdOf = async (db: Database, userId: string, org: OrgToJoin) => {
 };
 
 const insertPersonalOrg = (db: Database, id: string) =>
-  db.insert(orgs).values({
-    id,
-    ...newPersonalOrg(),
-  });
+  db.insert(orgs).values({ id, ...newPersonalOrg() });
 
 export const createSqliteMemberStore = (db: Database): MemberStore => ({
   storeTimeNow: async () => readNow(db),
