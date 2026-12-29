@@ -1,0 +1,12 @@
+{
+  "js/ts.tsdk.path": "node_modules/typescript/lib",
+  "js/ts.experimental.useTsgo": true,
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.oxc": "explicit"
+  },
+  "yaml.schemas": {
+    "node_modules/lefthook/schema.json": ["lefthook.yml", "lefthook-local.yml"]
+  }
+}

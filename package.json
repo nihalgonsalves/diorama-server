@@ -1,0 +1,30 @@
+{
+  "name": "node-typescript-oxlint-template",
+  "version": "0.0.1",
+  "private": true,
+  "description": "",
+  "license": "",
+  "author": "",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "build": "tsc --noEmit",
+    "test": "exit 0",
+    "lint": "pnpm run \"/^lint:.*$/\"",
+    "lint:oxlint": "oxlint",
+    "lint:knip": "knip",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "@nihalgonsalves/esconfig": "^0.19.2",
+    "@types/node": "^26.6.12",
+    "knip": "^6.59.0",
+    "lefthook": "^2.3.3",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

@@ -1,0 +1,26 @@
+{
+  "name": "Node.js",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:26",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": { "moby": false }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["oxc.oxc-vscode"]
+    }
+  },
+  "mounts": [
+    {
+      "source": "${devcontainerId}-node_modules",
+      "target": "${containerWorkspaceFolder}/node_modules",
+      "type": "volume"
+    },
+    {
+      "source": "devcontainer-pnpm-store",
+      "target": "/pnpm-store",
+      "type": "volume"
+    }
+  ],
+  "onCreateCommand": "sudo chown node:node node_modules /pnpm-store && pnpm config set store-dir /pnpm-store --location=global && pnpm install",
+  "remoteUser": "node"
+}

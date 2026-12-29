@@ -1,0 +1,26 @@
+# Logs
+logs
+*.log
+
+# Diagnostic reports (https://nodejs.org/api/report.html)
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Test coverage
+coverage
+*.lcov
+
+# Dependencies
+node_modules/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Output of 'pnpm pack'
+*.tgz
+
+# dotenv environment variables files
+.env
+.env.test
+
+# Output directory
+build
