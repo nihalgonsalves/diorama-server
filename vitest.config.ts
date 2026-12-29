@@ -14,6 +14,7 @@ export default defineConfig({
           exclude: [
             ...configDefaults.exclude,
             "e2e/**",
+            ".agents/**",
             ".claude/**",
             "packages/storage-sqlite/**",
             "packages/storage-cloudflare/**",

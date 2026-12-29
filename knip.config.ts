@@ -6,6 +6,8 @@ export const config: KnipConfig = {
   includeEntryExports: true,
   // Installed with mise.
   ignoreBinaries: ["fnox"],
+  // Only provides an agent skill.
+  ignoreDependencies: ["@cloudflare/security-audit-skill"],
   workspaces: {
     "apps/server": {
       entry: [

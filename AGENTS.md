@@ -14,9 +14,20 @@
 
 ## Prose and comments
 
+In all Markdown files:
+
+- Call the project `diorama-server`. Use “a diorama” for an individual creation.
+- Document decisions that readers would struggle to reconstruct from the code. Link to primary
+  sources for background and omit details that merely repeat the implementation.
+- Put durable decisions in the relevant guide. Keep the README short, and update it for feature or
+  setup changes.
+
 Important: do not write verbose comments. They should only be used to explain truly confusing
 behaviour; anything better represented by more descriptive variable names, types, or function names
-(and similar) should be done that way instead.
+(and similar) should be done that way instead. Delete comments that say what a field, limit or
+schema option means; don't reword them.
+
+Use “org” or “organization” for the group that owns a diorama. Avoid “tenant” in code, UI and docs.
 
 ## Code style
 
@@ -26,8 +37,9 @@ behaviour; anything better represented by more descriptive variable names, types
   `@diorama-server/core/json-codec`. oxlint refuses `JSON.parse`, and `JSON.stringify` with
   `satisfies`. The exceptions are `packages/protocol` and the page runtime in
   `apps/content/browser`, which cannot import it.
+- Don't return `false` or `undefined` with a special meaning. Return a literal union, or a union
+  discriminated by `type` if it carries more data.
 - Do not record minor decisions which reference things in the agent chat with the user.
-- Do not add excessive README info copying what's in code. This quickly goes out of date
 - Use modern ESNext and Node 26 APIs over older or Node-only ones: `Temporal` instead of `Date`,
   `Uint8Array` (`toBase64`/`fromBase64`) with `TextEncoder`/`TextDecoder` instead of `Buffer`, Web
   Crypto (`crypto.getRandomValues`, `crypto.randomUUID`), `fetch`/`Request`/`Response`,
@@ -50,6 +62,14 @@ behaviour; anything better represented by more descriptive variable names, types
   for what Drizzle lacks. If you repeat a raw snippet, add a helper there.
 - Keep raw `` sql`…` `` for what neither can express, such as locks and JSON aggregates. `sql<T>` is
   an unchecked type assertion, so avoid it in the stores.
+
+## Security
+
+- Before you change an entry point, a trust boundary, or anything about sign-in, access or content
+  isolation, read [docs/security.md](docs/security.md). Keep its promises. Get owner approval before
+  you change that file or weaken a promise.
+- Security reviews start from that file: check each promise that the change can affect, and say
+  which ones you checked.
 
 ## Data fetching
 
@@ -75,11 +95,25 @@ Like `runtime.v1`, any further runtime additions (themes, etc) should use versio
 
 ## Tests
 
+- Use the separate e2e stacks for Playwright. After testing, run
+  `pnpm --filter @diorama-server/e2e stack:down`.
+- Run focused Chromium tests during development and one full e2e run at the end. After a small fix,
+  rerun only the affected tests. Include these limits when you brief subagents.
+- e2e tests check behaviour, not layout: no bounding box, overflow, height or position assertions.
+  Check visual changes by looking, and take a screenshot only when you can't judge them otherwise.
 - No mocks unless strictly necessary: DBs are tested against the real thing. Use interfaces and
   fakes for external dependencies,
 - Avoid unit tests that map directly to the implementation, except for complicated algorithms. You
   can temporarily write unit tests to verify an implementation, but don't commit them or add them to
   the pull request unless they are necessary.
+
+## Reviews
+
+- After you implement a change, review it with the
+  [`review-changes`](.agents/skills/review-changes/SKILL.md) skill.
+- Put shared skills in `.agents/skills`, with a symlink in `.claude/skills`. Add third-party ones as
+  dev dependencies pinned to a version or commit, and allow them under `permissions` in
+  `pnpm-workspace.yaml`.
 
 ## Recency
 

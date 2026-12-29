@@ -15,5 +15,12 @@ minimumReleaseAge: 1440 # 1 day
 minimumReleaseAgeExclude:
   - "@modelcontextprotocol/ext-apps@2.2.0"
   - waku@1.0.0-rc.8
+permissions:
+  "@cloudflare/security-audit-skill@git+https://github.com/cloudflare/security-audit-skill.git":
+    skills: true
+skills:
+  dirs:
+    - .agents/skills
+    - .claude/skills
 patchedDependencies:
   zod@4.6.7: patches/zod@4.6.7.patch

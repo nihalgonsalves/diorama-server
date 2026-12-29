@@ -45,4 +45,5 @@ e2e/playwright-report/
 apps/server/styled-system/
 
 # Claude
+.claude/*.local.json
 .claude/worktrees/
