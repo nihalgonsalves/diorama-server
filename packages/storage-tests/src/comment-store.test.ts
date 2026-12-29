@@ -1,11 +1,14 @@
 import type { Principal } from "@diorama-server/core/auth/principal";
 import { commentRateLimit } from "@diorama-server/core/comments/comment-service";
+import type { StoredComment } from "@diorama-server/core/comments/comment-store";
 import type { Diorama } from "@diorama-server/core/dioramas/diorama-store";
 import {
   accessTo,
   createTestOrg,
   createTestServices,
   nextMillisecond,
+  personWith,
+  shareDiorama,
   signInTestMember,
 } from "@diorama-server/core/testing";
 import type { Anchor } from "@diorama-server/protocol/anchors";
@@ -33,6 +36,9 @@ const created = (result: Awaited<ReturnType<ReturnType<typeof comments>["create"
   if (result.outcome !== "created") throw new Error(`Commenting failed: ${result.outcome}`);
   return result.id;
 };
+
+const bodyOf = (comment: StoredComment) =>
+  comment.type === "deleted" ? "(deleted)" : comment.body;
 
 const publish = async (owner: Principal, base?: Diorama): Promise<Diorama> => {
   const service = createTestServices(storage()).dioramasFor(owner);
@@ -118,7 +124,7 @@ describe("comments", () => {
     const watching = comments(alice).watch(diorama.id, {
       onComments: (listed) => {
         seen.push(
-          listed?.threads.map(({ body, resolvedAt }) => `${body}${resolvedAt ? " ✓" : ""}`),
+          listed?.threads.map((thread) => `${bodyOf(thread)}${thread.resolvedAt ? " ✓" : ""}`),
         );
       },
       onError: (error) => {
@@ -230,7 +236,7 @@ describe("comments", () => {
     ).resolves.toStrictEqual({ outcome: "not-found" });
   });
 
-  it("deleting a thread deletes its replies", async () => {
+  it("deleting a thread that nobody else replied to deletes its replies", async () => {
     const diorama = await publish(alice);
     const threadId = created(await comments(alice).create(diorama.id, { body: "Thread" }));
     created(await comments(alice).reply(threadId, "Reply"));
@@ -238,6 +244,66 @@ describe("comments", () => {
     await expect(comments(alice).delete(threadId)).resolves.toStrictEqual({ outcome: "deleted" });
     const rows = await storage().rows.find("comments", { dioramaId: diorama.id });
     expect(rows).toStrictEqual([]);
+  });
+
+  const threadWithReplyBy = async (replier: Principal) => {
+    const diorama = await publish(alice);
+    await shareDiorama(storage(), alice, diorama.id, [personWith("commenter", bob)]);
+    const threadId = created(
+      await comments(alice, "Claude").create(diorama.id, { body: "Thread", anchor }),
+    );
+    const replyId = created(await comments(replier).reply(threadId, "Reply"));
+    const list = async () =>
+      (await comments(alice).list(diorama.id, { unresolvedOnly: false }))?.threads;
+    return { diorama, threadId, replyId, list };
+  };
+
+  it("a deleted thread keeps its place, without its author or text, while someone else's reply is there", async () => {
+    const { diorama, threadId, replyId, list } = await threadWithReplyBy(bob);
+    const own = created(await comments(alice).reply(threadId, "Mine"));
+
+    await expect(comments(alice).delete(threadId)).resolves.toStrictEqual({ outcome: "deleted" });
+    await expect(list()).resolves.toMatchObject([
+      { id: threadId, type: "deleted", anchor: undefined, replies: [{ id: replyId }, { id: own }] },
+    ]);
+    await expect(storage().rows.find("comments", { id: threadId })).resolves.toMatchObject([
+      { authorId: null, body: null, agent: null, agentGrantId: null, anchor: null },
+    ]);
+    const { events } = await storage().commentEvents.readAfter(
+      accessTo(alice, "read_comments", diorama),
+      0,
+      { exceptByGrant: crypto.randomUUID(), limit: 10 },
+    );
+    expect(events.map(({ commentId }) => commentId)).toStrictEqual([replyId, own]);
+
+    await expect(comments(alice).delete(threadId)).resolves.toStrictEqual({ outcome: "not-found" });
+    await expect(comments(bob).resolve(threadId, true)).resolves.toMatchObject({
+      outcome: "forbidden",
+    });
+    await expect(comments(alice).resolve(threadId, true)).resolves.toStrictEqual({
+      outcome: "changed",
+    });
+    const later = created(await comments(bob).reply(threadId, "Later"));
+
+    await comments(bob).delete(replyId);
+    await comments(alice).delete(own);
+    await expect(list()).resolves.toMatchObject([{ id: threadId, replies: [{ id: later }] }]);
+    await comments(bob).delete(later);
+    await expect(list()).resolves.toStrictEqual([]);
+  });
+
+  it("a reply and the deletion of its thread at the same time never lose the reply", async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { threadId, replyId, list } = await threadWithReplyBy(alice);
+      const [replied, deleted] = await Promise.all([
+        comments(bob).reply(threadId, "At the same time"),
+        comments(alice).delete(threadId),
+      ]);
+      expect(deleted).toStrictEqual({ outcome: "deleted" });
+      expect(["created", "not-found"]).toContain(replied.outcome);
+      const kept = (await list())?.flatMap((thread) => thread.replies.map(({ id }) => id));
+      expect(kept).toStrictEqual(replied.outcome === "created" ? [replyId, replied.id] : []);
+    }
   });
 
   it("comments made at the same time are each read once, in one order", async () => {

@@ -3,6 +3,7 @@ import { locationOf } from "@diorama-server/core/content/file-store";
 import {
   accessTo,
   createTestOrg,
+  createTestServices,
   credentialIssuers,
   issueCredentials,
   personWith,
@@ -19,7 +20,15 @@ import { endAccess } from "./accounts.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { sameMembership } from "./columns.ts";
 import type { Transaction } from "./database.ts";
-import { commentFeeds, dioramaAccess, dioramas, memberships, orgs, storedFiles } from "./schema.ts";
+import {
+  commentFeeds,
+  comments,
+  dioramaAccess,
+  dioramas,
+  memberships,
+  orgs,
+  storedFiles,
+} from "./schema.ts";
 import { usePostgresStorage } from "./test-storage.ts";
 import { useTestDatabase, waitForBlockedQuery } from "./testing.ts";
 
@@ -175,9 +184,9 @@ it("uploads that wait for their personal org's lock leave connections for other 
 
 it("a comment never appears before one with an earlier position", async () => {
   const { owner, diorama } = await setUp();
-  const { comments, commentEvents } = storage();
+  const { commentEvents } = storage();
   const create = async (body: string) =>
-    comments.create(
+    storage().comments.create(
       accessTo(owner, "comment", diorama),
       {
         versionId: diorama.currentVersion.id,
@@ -210,4 +219,30 @@ it("a comment never appears before one with an earlier position", async () => {
   await expect(waiting).resolves.toMatchObject({ outcome: "created" });
   await create("Next");
   await expect(readNew()).resolves.toStrictEqual([2, 3]);
+});
+
+it("deleting a thread waits for a reply that is still being added, and keeps it", async () => {
+  const { owner, diorama } = await setUp();
+  const bob = await signInTestMember(storage(), owner.orgId, { subject: "bob" });
+  const ownerComments = createTestServices(storage()).commentsFor({ principal: owner });
+  const thread = await ownerComments.create(diorama.id, { body: "Thread" });
+  if (thread.outcome !== "created") throw new Error(`Commenting failed: ${thread.outcome}`);
+
+  const deleted = await startWhileLocked(
+    async (tx) =>
+      tx.insert(comments).values({
+        dioramaId: diorama.id,
+        versionId: diorama.currentVersion.id,
+        threadId: thread.id,
+        authorId: bob.id,
+        seq: 2,
+        body: "Reply",
+      }),
+    async () => ownerComments.delete(thread.id),
+  );
+
+  expect(deleted).toStrictEqual({ outcome: "deleted" });
+  await expect(ownerComments.list(diorama.id, { unresolvedOnly: false })).resolves.toMatchObject({
+    threads: [{ type: "deleted", replies: [{ body: "Reply" }] }],
+  });
 });

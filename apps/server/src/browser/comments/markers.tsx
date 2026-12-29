@@ -39,12 +39,26 @@ const styles = {
     color: "text-primary",
   }),
   target: css({ position: "absolute", anchorName: "--comments-target", pointerEvents: "none" }),
-  openMarkerAnchor: css({ anchorName: "--comments-open-marker" }),
+  /** Limits the height for tall targets, to keep the popover near the marker. */
+  openMarkerAnchor: css({
+    position: "absolute",
+    boxSizing: "content-box",
+    maxHeight: "[12rem]",
+    marginTop: "-6",
+    paddingTop: "6",
+    anchorName: "--comments-open-marker",
+    pointerEvents: "none",
+  }),
 };
 
 // Rects arrive only from the page, after hydration: the policy refuses style attributes in served
 // HTML.
 const placedAt = (rect: Rect): CSSProperties => ({ left: `${rect.x}px`, top: `${rect.y}px` });
+const covering = (rect: Rect): CSSProperties => ({
+  ...placedAt(rect),
+  width: `${rect.width}px`,
+  height: `${rect.height}px`,
+});
 
 export const commentsStageStyle = css({ position: "relative" });
 
@@ -57,6 +71,7 @@ export const CommentMarkers = () => {
   const numberOf = useCommentsValue(numberOfAtom);
   const positions = useCommentsValue(markerPositionsAtom);
   const openMarkerId = useCommentsValue(openMarkerIdAtom);
+  const openMarker = openMarkerId === undefined ? undefined : positions.get(openMarkerId);
   const toFocus = useCommentsValue(markerToFocusAtom);
   const focusMarker = (marker: HTMLButtonElement | null) => {
     if (!marker) return;
@@ -68,12 +83,14 @@ export const CommentMarkers = () => {
       <div
         className={styles.target}
         hidden={target === null}
-        style={
-          target === null
-            ? undefined
-            : { ...placedAt(target), width: `${target.width}px`, height: `${target.height}px` }
-        }
+        style={target === null ? undefined : covering(target)}
       />
+      {openMarker && (
+        <div
+          className={styles.openMarkerAnchor}
+          style={covering(openMarker.wholeRect ?? openMarker.rect)}
+        />
+      )}
       {markedThreads.map((thread) => {
         const number = numberOf(thread);
         const position = positions.get(thread.id);
@@ -84,11 +101,7 @@ export const CommentMarkers = () => {
             key={thread.id}
             ref={thread.id === toFocus && rect ? focusMarker : undefined}
             type="button"
-            className={cx(
-              styles.marker,
-              position?.approximate && styles.approximateMarker,
-              thread.id === openMarkerId && styles.openMarkerAnchor,
-            )}
+            className={cx(styles.marker, position?.approximate && styles.approximateMarker)}
             title={label}
             aria-label={`Comment ${number}: ${label}`}
             hidden={rect === undefined}

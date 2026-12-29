@@ -57,17 +57,18 @@ CREATE TABLE "comments" (
 	"diorama_id" uuid NOT NULL,
 	"version_id" uuid NOT NULL,
 	"thread_id" uuid,
-	"author_id" uuid NOT NULL,
+	"author_id" uuid,
 	"agent" text,
 	"agent_grant_id" uuid,
 	"via_app" text,
 	"seq" integer NOT NULL,
-	"body" text NOT NULL,
+	"body" text,
 	"anchor" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"resolved_at" timestamp with time zone,
 	"resolved_by" uuid,
-	CONSTRAINT "comments_diorama_id_seq_unique" UNIQUE("diorama_id","seq")
+	CONSTRAINT "comments_diorama_id_seq_unique" UNIQUE("diorama_id","seq"),
+	CONSTRAINT "comments_deleted" CHECK (("author_id" is null) = ("body" is null) and ("author_id" is not null or "thread_id" is null))
 );
 
 CREATE TABLE "content_bootstraps" (
@@ -428,7 +429,7 @@ ALTER TABLE "browser_sessions" ADD CONSTRAINT "browser_sessions_issuer_subject_a
 ALTER TABLE "comment_feeds" ADD CONSTRAINT "comment_feeds_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
 ALTER TABLE "comments" ADD CONSTRAINT "comments_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
 ALTER TABLE "comments" ADD CONSTRAINT "comments_thread_id_comments_id_fkey" FOREIGN KEY ("thread_id") REFERENCES "comments"("id") ON DELETE CASCADE;
-ALTER TABLE "comments" ADD CONSTRAINT "comments_author_id_users_id_fkey" FOREIGN KEY ("author_id") REFERENCES "users"("id") ON DELETE CASCADE;
+ALTER TABLE "comments" ADD CONSTRAINT "comments_author_id_users_id_fkey" FOREIGN KEY ("author_id") REFERENCES "users"("id");
 ALTER TABLE "comments" ADD CONSTRAINT "comments_resolved_by_users_id_fkey" FOREIGN KEY ("resolved_by") REFERENCES "users"("id") ON DELETE SET NULL;
 ALTER TABLE "comments" ADD CONSTRAINT "comments_diorama_id_version_id_fkey" FOREIGN KEY ("diorama_id","version_id") REFERENCES "diorama_versions"("diorama_id","id") ON DELETE CASCADE;
 ALTER TABLE "content_bootstraps" ADD CONSTRAINT "content_bootstraps_gEiaLsVhIlKD_fkey" FOREIGN KEY ("session_id_hash") REFERENCES "browser_sessions"("id_hash") ON DELETE CASCADE;

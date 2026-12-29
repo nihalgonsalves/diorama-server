@@ -398,6 +398,24 @@ describe("a shared diorama", () => {
     expect(threads).toStrictEqual([]);
   });
 
+  it("agents see that a thread's first comment was deleted, and nothing of its author", async () => {
+    const { id } = await publishAs(alice, [personWith("commenter", bob.principal)]);
+    const { comment_id: thread } = await commentAs(bob, id);
+    await structured(commentIdSchema, alice.client, "reply_to_comment", {
+      comment_id: thread,
+      body: "Hello",
+    });
+    await callTool(bob.client, "view_comments_remove", { comment_id: thread });
+
+    const { threads } = await structured(modelCommentListSchema, alice.client, "list_comments", {
+      diorama_id: id,
+    });
+    expect(threads).toMatchObject([
+      { id: thread, deleted: true, body: "", author: "an unknown person", mine: false },
+    ]);
+    expect(threads[0]?.replies).toHaveLength(1);
+  });
+
   it("every reader sees who published each version, and only those who may publish restore one", async () => {
     const { id: diorama_id, current_version: first } = await publishAs(alice, [
       personWith("editor", bob.principal),

@@ -12,12 +12,10 @@ const failed = "That didn't work. Try again.";
 /** Shown as it is, for failures after a write went through, which trying again would repeat. */
 class AfterWriteError extends Error {}
 
-/** `onWritten` runs once the write has gone through, before the list is reloaded. */
-export type ThreadWrite = { onWritten?: () => void } & (
-  | { kind: "reply"; threadId: TypeId<"cmt">; body: string }
+export type ThreadWrite =
+  | { kind: "reply"; threadId: TypeId<"cmt">; body: string; onSent: () => void }
   | { kind: "resolve"; threadId: TypeId<"cmt">; resolved: boolean }
-  | { kind: "delete"; commentId: TypeId<"cmt"> }
-);
+  | { kind: "delete"; commentId: TypeId<"cmt"> };
 
 const written = (write: ThreadWrite) => {
   if (write.kind === "reply") return "Your reply was sent";
@@ -65,7 +63,7 @@ export const createWrites = ({
       return api.comments.resolve.call({ comment_id: write.threadId, resolved: write.resolved });
     },
     onSuccess: async (_, write) => {
-      write.onWritten?.();
+      if (write.kind === "reply") write.onSent();
       await reloadAfter(written(write));
     },
   });
@@ -81,13 +79,27 @@ export const clearError = (writes: ComposerWrites | ThreadWrites) => {
   if (!writes.getCurrentResult().isPending) writes.reset();
 };
 
+type WriteObserver<Write> = {
+  subscribe: (changed: () => void) => () => void;
+  getCurrentResult: () => {
+    isPending: boolean;
+    error: Error | null;
+    variables: Write | undefined;
+  };
+};
+
 /** Without a subscriber, an observer's result goes stale: read it where it's always mounted. */
-export const useWriteState = (writes: ComposerWrites | ThreadWrites) => {
+export const useWriteState = <Write>(writes: WriteObserver<Write>) => {
   const subscribe = useCallback((changed: () => void) => writes.subscribe(changed), [writes]);
   const currentResult = () => writes.getCurrentResult();
-  const { isPending, error } = useSyncExternalStore(subscribe, currentResult, currentResult);
+  const { isPending, error, variables } = useSyncExternalStore(
+    subscribe,
+    currentResult,
+    currentResult,
+  );
   return {
     busy: isPending,
+    pendingWrite: isPending ? variables : undefined,
     error:
       error === null
         ? undefined

@@ -71,22 +71,23 @@ CREATE TABLE `comments` (
 	`diorama_id` text NOT NULL,
 	`version_id` text NOT NULL,
 	`thread_id` text,
-	`author_id` text NOT NULL,
+	`author_id` text,
 	`agent` text,
 	`agent_grant_id` text,
 	`via_app` text,
 	`seq` integer NOT NULL,
-	`body` text NOT NULL,
+	`body` text,
 	`anchor` text,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	`resolved_at` integer,
 	`resolved_by` text,
 	CONSTRAINT `fk_comments_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_comments_thread_id_comments_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `comments`(`id`) ON DELETE CASCADE,
-	CONSTRAINT `fk_comments_author_id_users_id_fk` FOREIGN KEY (`author_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_comments_author_id_users_id_fk` FOREIGN KEY (`author_id`) REFERENCES `users`(`id`),
 	CONSTRAINT `fk_comments_resolved_by_users_id_fk` FOREIGN KEY (`resolved_by`) REFERENCES `users`(`id`) ON DELETE SET NULL,
 	CONSTRAINT `fk_comments_diorama_id_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE,
-	CONSTRAINT `comments_diorama_id_seq_unique` UNIQUE(`diorama_id`,`seq`)
+	CONSTRAINT `comments_diorama_id_seq_unique` UNIQUE(`diorama_id`,`seq`),
+	CONSTRAINT "comments_deleted" CHECK(("author_id" is null) = ("body" is null) and ("author_id" is not null or "thread_id" is null))
 );
 
 CREATE TABLE `content_bootstraps` (

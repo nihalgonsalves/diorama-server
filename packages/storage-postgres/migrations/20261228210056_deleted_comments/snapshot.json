@@ -1,0 +1,93 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a0217322-2ea4-403d-9105-d726212c1942",
+  "prevIds": ["56a6a022-3466-4e10-a224-ef500f9d1a7e"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "comments", "author_id"],
+      "writes": ["s|colprop|public.comments.author_id.notNull"],
+      "reads": ["n|tbl|public.comments", "n|sch|public", "n|col|public.comments.author_id"],
+      "sqlHash": "2d6db9fc71f4d18e"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "comments", "body"],
+      "writes": ["s|colprop|public.comments.body.notNull"],
+      "reads": ["n|tbl|public.comments", "n|sch|public", "n|col|public.comments.body"],
+      "sqlHash": "6ad8e02cf5c72f31"
+    },
+    {
+      "statementType": "recreate_fk",
+      "statementTarget": ["table", "public", "comments"],
+      "writes": [
+        "s|fk|public.comments.comments_author_id_users_id_fkey",
+        "n|fk|public.comments.comments_author_id_users_id_fkey",
+        "e|fk|public.comments.comments_author_id_users_id_fkey",
+        "n|con|public.comments.comments_author_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.comments.author_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ],
+      "sqlHash": "6038a063b5465607"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "comments"],
+      "writes": [
+        "s|ck|public.comments.comments_deleted",
+        "n|ck|public.comments.comments_deleted",
+        "e|ck|public.comments.comments_deleted",
+        "n|con|public.comments.comments_deleted"
+      ],
+      "reads": [
+        "n|tbl|public.comments",
+        "n|sch|public",
+        "n|col|public.comments.author_id",
+        "n|col|public.comments.body",
+        "n|col|public.comments.thread_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "comments_deleted",
+        "value": "(\"author_id\" is null) = (\"body\" is null) and (\"author_id\" is not null or \"thread_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"comments\",\"author_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"comments\",\"body\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "fks\u0000[\"public\",\"comments\",\"comments_author_id_users_id_fkey\"]",
+      "set": {
+        "onDelete": "NO ACTION"
+      }
+    }
+  ]
+}

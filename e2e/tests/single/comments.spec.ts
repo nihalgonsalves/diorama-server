@@ -584,7 +584,7 @@ test("in a view, comments that can't be loaded say so, and load when tried again
   await expect(view.getByRole("button", { name: "Comments: 0 open" })).toBeVisible();
 });
 
-test("in a view framed without allow-modals, a failed comment keeps its text and a deletion confirms inline", async ({
+test("in a view framed without allow-modals, a failed comment keeps its text and a thread is deleted from its menu", async ({
   page,
   mcp,
 }) => {
@@ -630,14 +630,15 @@ test("in a view framed without allow-modals, a failed comment keeps its text and
   const thread = view.getByRole("dialog", { name: "Comment thread" });
   await expect(thread.getByRole("alert")).toBeHidden();
 
-  const confirmation = thread.getByRole("group", { name: "Delete this comment?" });
-  await thread.getByRole("button", { name: "Delete" }).click();
-  await confirmation.getByRole("button", { name: "Cancel" }).click();
-  await expect(confirmation).toBeHidden();
+  await thread.getByRole("button", { name: "Comment actions" }).click();
+  const deleteThread = view.getByRole("menuitem", { name: "Delete thread" });
+  await expect(deleteThread).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(deleteThread).toBeHidden();
   await expect(thread).toContainText("Which year?");
 
-  await thread.getByRole("button", { name: "Delete" }).click();
-  await confirmation.getByRole("button", { name: "Yes" }).click();
+  await thread.getByRole("button", { name: "Comment actions" }).click();
+  await deleteThread.click();
   await expect(marker).toBeHidden();
   const listed = await callTool(client, commentListSchema, "list_comments", {
     diorama_id: published.id,
@@ -655,6 +656,73 @@ test("in a view framed without allow-modals, a failed comment keeps its text and
     "Your comment was saved, but the comments couldn't be reloaded.",
   );
   await expect(composer.getByRole("textbox", { name: "Comment" })).toHaveValue("");
+});
+
+test("in a view, a button whose write is under way is busy, and keeps the focus", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const published = await publish(client, reportPage, "Report");
+  const { comment_id: threadId } = await callTool(client, commentIdSchema, "view_comments_add", {
+    diorama_id: published.id,
+    body: "Which year?",
+  });
+  await callTool(client, commentIdSchema, "reply_to_comment", {
+    comment_id: threadId,
+    body: "This one.",
+  });
+  let held = Promise.withResolvers<undefined>();
+  const { view } = await showInHost(page, client, {
+    toolName: "open_diorama",
+    args: { diorama_id: published.id },
+    rewriteToolCall: async (params) => {
+      if (/^view_comments_(add|resolve|remove)$/.test(params.name)) await held.promise;
+      return params;
+    },
+  });
+  await view.getByRole("button", { name: "Comments: 1 open" }).click();
+  await view.getByRole("button", { name: /Which year/ }).click();
+  const thread = view.getByRole("dialog", { name: "Comment thread" });
+  await expect(thread.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
+
+  const expectBusyUntilWritten = async (pressed: Locator, other: Locator) => {
+    await expect(pressed).toHaveAttribute("aria-busy", "true");
+    await expect(pressed).toBeFocused();
+    await expect(other).toBeDisabled();
+    await expect(other).toHaveAttribute("aria-busy", "false");
+    held.resolve(undefined);
+    await expect(other).toBeEnabled();
+    held = Promise.withResolvers<undefined>();
+  };
+
+  const reply = thread.getByRole("button", { name: "Reply" });
+  const resolve = thread.getByRole("button", { name: "Resolve" });
+  await thread.getByRole("textbox", { name: "Reply" }).fill("Thanks");
+  await reply.press("Enter");
+  await expectBusyUntilWritten(reply, resolve);
+  await expect(thread).toContainText("Thanks");
+
+  const replyActions = thread.getByRole("button", { name: "Comment actions" }).last();
+  await replyActions.press("Enter");
+  await view.getByRole("menuitem", { name: "Delete", exact: true }).press("Enter");
+  await expectBusyUntilWritten(replyActions, reply);
+  await expect(thread).not.toContainText("Thanks");
+
+  await resolve.press("Enter");
+  await expect(resolve).toHaveAttribute("aria-busy", "true");
+  held.resolve(undefined);
+  const reopen = thread.getByRole("button", { name: "Reopen" });
+  await expect(reopen).toBeEnabled();
+  await expect(reopen).toBeFocused();
+
+  held = Promise.withResolvers<undefined>();
+  await reopen.press("Enter");
+  await expect(reopen).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeHidden();
+  held.resolve(undefined);
+  await expect(view.getByRole("button", { name: "Comments: 1 open" })).toBeVisible();
 });
 
 test("the comments button opens and closes the list", async ({ page, mcp }) => {
@@ -787,6 +855,40 @@ test("in the shell, comments written elsewhere show up live, and go when deleted
 
   await callTool(client, z.object({}), "view_comments_remove", { comment_id: threadId });
   await expect(marker).toBeHidden();
+});
+
+test("deleting a comment that someone else replied to leaves a placeholder and their reply", async ({
+  page,
+  mcp,
+  share,
+}) => {
+  const [alicesClient, bobsClient] = await Promise.all([mcp(alice), mcp(bob)]);
+  const diorama = await publish(alicesClient, reportPage, "Report");
+  await share(diorama.id, { people: { [bob]: "commenter" } });
+  const { comment_id: threadId } = await callTool(
+    alicesClient,
+    commentIdSchema,
+    "view_comments_add",
+    { diorama_id: diorama.id, body: "Which year?" },
+  );
+  await callTool(bobsClient, commentIdSchema, "view_comments_add", {
+    diorama_id: diorama.id,
+    body: "This one.",
+    reply_to: threadId,
+  });
+  await openSignedIn(page, diorama.url, alice);
+  await page.getByRole("button", { name: "Comments: 1 open" }).click();
+  await page.getByRole("button", { name: /Which year/ }).click();
+  const thread = page.getByRole("dialog", { name: "Comment thread" });
+
+  await thread.getByRole("button", { name: "Comment actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+
+  await expect(thread.getByRole("listitem")).toHaveText([/^Deleted comment$/, /This one\.$/]);
+  await expect(thread.getByRole("button", { name: "Comment actions" })).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Comments: 1 open" }).click();
+  await expect(page.getByRole("button", { name: /Deleted comment/ })).toBeVisible();
 });
 
 test("in the shell, a thread resolved by an agent's publish closes live", async ({ page, mcp }) => {

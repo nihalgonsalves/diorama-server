@@ -58,6 +58,8 @@ const brandFill = {
 
 const button = defineRecipe({
   className: "button",
+  // Panda sees only literal variants, not the ones that components pass on.
+  staticCss: [{ size: ["*"], variant: ["*"] }],
   base: {
     display: "inline-flex",
     gap: "2",
@@ -181,7 +183,10 @@ export default defineConfig({
     },
   },
   theme: {
-    keyframes: { appear: { from: { opacity: "0" } } },
+    keyframes: {
+      appear: { from: { opacity: "0" } },
+      spin: { to: { rotate: "360deg" } },
+    },
     tokens,
     recipes: { button, buttonGroup },
   },

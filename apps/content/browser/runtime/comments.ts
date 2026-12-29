@@ -213,10 +213,12 @@ const toRect = (rect: DOMRect): Rect => ({
   height: rect.height,
 });
 
-const markerRect = (target: Target) =>
-  target instanceof Range
-    ? (target.getClientRects()[0] ?? target.getBoundingClientRect())
-    : target.getBoundingClientRect();
+const markerPlacement = (target: Target): { rect: Rect; wholeRect?: Rect } => {
+  const wholeRect = toRect(target.getBoundingClientRect());
+  if (!(target instanceof Range)) return { rect: wholeRect };
+  const [first, second] = target.getClientRects();
+  return first && second ? { rect: toRect(first), wholeRect } : { rect: wholeRect };
+};
 
 const kindOf = (target: Target): TargetKind => (target instanceof Range ? "text" : "element");
 
@@ -297,7 +299,7 @@ export const createCommentsRuntime = (post: (message: object) => void) => {
       target: first && mainRect ? toRect(mainRect) : null,
       markers: markers.map(({ id, targets: [target], approximate, found }) => ({
         id,
-        rect: target ? toRect(markerRect(target)) : null,
+        ...(target ? markerPlacement(target) : { rect: null }),
         approximate,
         ...(found === undefined ? {} : { found }),
       })),

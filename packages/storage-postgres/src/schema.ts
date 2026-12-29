@@ -685,16 +685,14 @@ export const comments = pgTable(
       .references(() => dioramas.id, { onDelete: "cascade" }),
     versionId: uuid().notNull(),
     threadId: uuid().references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
-    authorId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    authorId: uuid().references(() => users.id),
     agent: text(),
     /** No foreign key: comments outlive the grants that wrote them. */
     agentGrantId: uuid(),
     viaApp: text(),
     /** Follows commit order, which ids and times don't. */
     seq: integer().notNull(),
-    body: text().notNull(),
+    body: text(),
     anchor: jsonb(),
     createdAt: timestamptzDefaultNow(),
     resolvedAt: timestamptz(),
@@ -707,6 +705,10 @@ export const comments = pgTable(
     index().on(table.versionId),
     index().on(table.threadId),
     index().on(table.authorId, table.createdAt),
+    check(
+      "comments_deleted",
+      sql`(${table.authorId} is null) = (${table.body} is null) and (${table.authorId} is not null or ${table.threadId} is null)`,
+    ),
   ],
 );
 

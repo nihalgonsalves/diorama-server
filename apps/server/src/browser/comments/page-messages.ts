@@ -56,8 +56,8 @@ export const handlePageMessage = (
     case "diorama/comments/positions": {
       store.set(targetRectAtom, isOpen(elements.composer.current) ? message.params.target : null);
       const next = new Map(store.get(markerPositionsAtom));
-      for (const { id, rect, approximate, found } of message.params.markers) {
-        if (rect) next.set(id, { rect, approximate, found });
+      for (const { id, rect, wholeRect, approximate, found } of message.params.markers) {
+        if (rect) next.set(id, { rect, wholeRect, approximate, found });
         else next.delete(id);
       }
       store.set(markerPositionsAtom, next);

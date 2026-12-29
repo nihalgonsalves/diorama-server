@@ -1,8 +1,8 @@
 import { css, cx } from "#styled-system/css";
 import { hstack } from "#styled-system/patterns";
-import { button } from "#styled-system/recipes";
 
 import { ErrorMessage } from "../../shared/error-message.tsx";
+import { PendingButton } from "../pending-button.tsx";
 
 import { AtomCheckbox } from "./atom-checkbox.tsx";
 import { BodyField } from "./body-field.tsx";
@@ -49,17 +49,12 @@ export const CommentComposer = () => {
             className={styles.sendToModel}
           />
         )}
-        <button type="button" className={button()} disabled={busy} onClick={composer.cancel}>
+        <PendingButton disabled={busy} onClick={composer.cancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className={button({ variant: "primary" })}
-          disabled={busy}
-          onClick={composer.save}
-        >
+        </PendingButton>
+        <PendingButton variant="primary" pending={busy} onClick={composer.save}>
           Comment
-        </button>
+        </PendingButton>
       </div>
     </form>
   );
