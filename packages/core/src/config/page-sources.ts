@@ -46,5 +46,7 @@ const pageSourcesSchema = z.strictObject({
 export type PageSources = z.output<typeof pageSourcesSchema>;
 
 export const pageSourcesEnvSchema = z.object({
-  PAGE_SOURCES: jsonCodec(pageSourcesSchema).prefault("{}"),
+  PAGE_SOURCES: jsonCodec(pageSourcesSchema)
+    .prefault("{}")
+    .describe("JSON overrides for [external origins](deployment.md#page-isolation)."),
 });

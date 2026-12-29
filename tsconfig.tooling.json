@@ -1,4 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
+  "references": [
+    { "path": "./apps/server" },
+    { "path": "./apps/content" },
+    { "path": "./packages/core" },
+    { "path": "./packages/storage-s3" }
+  ],
   "include": ["test", "*.ts", "dev/*.ts", "lint/*.ts"]
 }

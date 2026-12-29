@@ -6,14 +6,15 @@ import { databaseLocationSchema } from "@diorama-server/storage/database-locatio
 import { telemetryEnvSchema, telemetrySettingsFrom } from "@diorama-server/telemetry/settings";
 import { z } from "zod";
 
-const envSchema = z.intersection(
-  z.object({
-    CONTENT_SECRET: secretListSchema("CONTENT_SECRET"),
-    ...pageSourcesEnvSchema.shape,
-    ...telemetryEnvSchema.shape,
-  }),
-  siteUrlsSchema,
-);
+export const contentEnvSchema = z.object({
+  CONTENT_SECRET: secretListSchema("CONTENT_SECRET").describe(
+    "Content cookie secrets, newest first.",
+  ),
+  ...pageSourcesEnvSchema.shape,
+  ...telemetryEnvSchema.shape,
+});
+
+const envSchema = z.intersection(contentEnvSchema, siteUrlsSchema);
 
 export const parseConfig = (env: Record<string, unknown>) => {
   const parsed = envSchema.parse(env);
@@ -30,9 +31,15 @@ export const parseConfig = (env: Record<string, unknown>) => {
 
 export type Config = ReturnType<typeof parseConfig>;
 
-const nodeEnvSchema = z
+export const nodeEnvSchema = z
   .object({
-    PORT: z.coerce.number().int().min(1).max(65_535).default(4003),
+    PORT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(65_535)
+      .default(4003)
+      .describe("HTTP port behind the reverse proxy."),
     DATABASE_URL: databaseLocationSchema,
   })
   .transform(({ PORT, DATABASE_URL }) => ({ port: PORT, database: DATABASE_URL }));

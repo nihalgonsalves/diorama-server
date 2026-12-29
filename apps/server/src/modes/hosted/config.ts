@@ -46,8 +46,10 @@ export const hostedModeEnvSchema = z
   .object({
     ORG_MODE: z.literal("hosted"),
     NODE_ENV: z.string().optional(),
-    EMAIL_FROM: z.email(),
-    HOSTED_PROVIDER_CONFIG: hostedProviders,
+    EMAIL_FROM: z.email().describe("Sender address for invitations and account notices."),
+    HOSTED_PROVIDER_CONFIG: hostedProviders.describe(
+      "JSON array of Google or GitHub clients in display order.",
+    ),
     ORG_EMAIL_DOMAINS: singleModeOnly,
     ORG_GROUP: singleModeOnly,
     ORG_TRUST_ALL_USERS: singleModeOnly,

@@ -54,10 +54,14 @@ export const sharesSiteWithApp = (appUrl: URL, contentUrl: URL) => {
 export const siteUrlsSchema = z.union([
   z
     .object({
-      NODE_ENV: z.literal("production"),
-      APP_URL: appUrlSchema(true),
-      CONTENT_URL: contentUrlSchema,
-      EMBED_URL: embedUrlSchema,
+      NODE_ENV: z
+        .literal("production")
+        .describe("Enables production checks. Outside the image, the default is `development`."),
+      APP_URL: appUrlSchema(true).describe("Public HTTPS origin of the app and MCP endpoint."),
+      CONTENT_URL: contentUrlSchema.describe("HTTPS origin under which pages get their own hosts."),
+      EMBED_URL: embedUrlSchema.describe(
+        "MCP Apps assets. Defaults to `https://embed.{content domain}`.",
+      ),
     })
     .refine((env) => !sharesSiteWithApp(env.APP_URL, env.CONTENT_URL), {
       error: "CONTENT_URL must be on a different registrable domain from APP_URL",

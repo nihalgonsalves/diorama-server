@@ -1,0 +1,35 @@
+import * as cloudflare from "@pulumi/cloudflare";
+import { Config } from "@pulumi/pulumi";
+
+const config = new Config();
+const accountId = config.require("accountId");
+const zoneId = config.require("contentZoneId");
+const name = config.get("namePrefix") ?? "diorama";
+
+const database = new cloudflare.D1Database(
+  name,
+  { accountId, name, primaryLocationHint: "weur" },
+  { protect: true },
+);
+const files = new cloudflare.R2Bucket(
+  name,
+  { accountId, name, location: "weur", jurisdiction: "default" },
+  { protect: true },
+);
+new cloudflare.Queue(`${name}-deliveries`, { accountId, queueName: `${name}-deliveries` });
+
+// A proxied record activates the wildcard route. There is no origin server.
+new cloudflare.DnsRecord(`${name}-pages`, {
+  zoneId,
+  name: "*",
+  type: "AAAA",
+  content: "100::",
+  ttl: 1,
+  proxied: true,
+});
+for (const settingId of ["email_obfuscation", "rocket_loader", "speed_brain"]) {
+  new cloudflare.ZoneSetting(`${name}-${settingId}`, { zoneId, settingId, value: "off" });
+}
+
+export const databaseId = database.id;
+export const bucket = files.name;

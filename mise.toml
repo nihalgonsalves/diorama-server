@@ -7,8 +7,11 @@ fnox = "1"
 mkcert = "1"
 
 [tasks.setup]
-description = "Trust a local CA and issue the HTTPS certificate for the app and content hosts"
+description = "Install dependencies and Playwright browsers, generate files and configure local HTTPS"
 run = [
+  "pnpm install",
+  "pnpm codegen",
+  "pnpm --filter @diorama-server/e2e exec playwright install",
   '[ -f .env ] || printf "SERVER_SECRET=%s\nCONTENT_SECRET=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env',
   "mkcert -install",
   "mkdir -p dev/certs",
