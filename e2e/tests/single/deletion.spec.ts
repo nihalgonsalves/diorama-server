@@ -54,7 +54,7 @@ test("a deleted diorama stops opening at once, shows its owner a way back, and w
   await expect(page.getByRole("heading", { name: "Doomed" })).toBeHidden();
 
   await page.goto(diorama.url);
-  await expect(page.getByText(`“${title}” is deleted`)).toBeVisible();
+  await expect(page.getByText(`“${title}” is deleted`)).toContainText("it’s deleted permanently");
   const restore = page.getByRole("button", { name: "Restore" });
   await expectToIgnoreFastClicks(restore);
   await restore.click();
@@ -97,6 +97,7 @@ test("the deleted page restores dioramas, or deletes them permanently, for their
   await expect(deletedRow(page, `Restored ${marker}`)).toBeHidden();
   await expect(page.getByText(`Restored “Restored ${marker}”.`)).toBeVisible();
 
+  await expect(page.getByRole("main")).toContainText("deleted permanently 30 days after");
   await deletedRow(page, `Purged ${marker}`)
     .getByRole("button", { name: /permanently/ })
     .click();

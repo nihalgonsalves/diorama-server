@@ -33,6 +33,7 @@ export const holdAccessUntilTransactionEnds = async (
     .where(
       and(
         ofAccount(accounts, signIn),
+        eq(accounts.userId, signIn.userId),
         or(isNull(accounts.accessEndedAt), lt(accounts.accessEndedAt, signIn.signedInAt)),
       ),
     )

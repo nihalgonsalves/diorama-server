@@ -12,6 +12,7 @@ import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits
 import {
   accessTo,
   createTestOrg,
+  createTestServices,
   nextMillisecond,
   personWith,
   publishTestPage,
@@ -511,6 +512,32 @@ it("clears one person's private area, and tells subscribers", async ({ onTestFin
   const [after] = await storage().rows.find("pageData", { dioramaId });
   expect(after?.["documents"]).toBe(2);
   expect(after?.["bytes"]).toBe(Number(before?.["bytes"]) - Number(areas[0]?.bytes));
+});
+
+it("erases one person's private area in a deleted diorama that they can't open", async () => {
+  const { store, dioramaId, owner, bob, add } = await setup([
+    { path: "tasks", write: "commenter" },
+  ]);
+  await add(privatePath(owner, "mine"));
+  await store.write(bob, set(privatePath(bob, "one")));
+  await store.write(bob, set("tasks/bobs"));
+  const sharing = createTestServices(storage()).sharingFor(bob.principal);
+  await sharing.leave(dioramaId);
+  const ownDioramas = createTestServices(storage()).dioramasFor(owner.principal);
+  await ownDioramas.delete(dioramaId);
+
+  await store.erasePrivateAreaForAccountDeletion(dioramaId, bob.principal.id);
+  await store.erasePrivateAreaForAccountDeletion(dioramaId, bob.principal.id);
+
+  await ownDioramas.restore(dioramaId);
+  const manage = accessTo(owner.principal, "manage_page_data", owner.diorama);
+  await expect(store.listPrivateAreas(manage)).resolves.toMatchObject([
+    { userId: owner.principal.id, documents: 1 },
+  ]);
+  await expect(store.get(owner, "tasks/bobs")).resolves.toMatchObject({ document: { version: 3 } });
+  await expect(storage().rows.find("pageData", { dioramaId })).resolves.toMatchObject([
+    { documents: 2 },
+  ]);
 });
 
 it("counts exactly what is left when a private area is cleared during writes", async () => {

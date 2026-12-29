@@ -46,7 +46,12 @@ export const ShellPage = async (props: {
             start={<HomeCrumbs appName={appName} orgSlug={principal.orgSlug} title={found.title} />}
             end={account}
           />
-          <DeletedNotice id={found.dioramaId} title={found.title} />
+          <DeletedNotice
+            id={found.dioramaId}
+            title={found.title}
+            purgeDueAt={found.purgeDueAt}
+            now={Temporal.Now.instant().toString()}
+          />
         </>
       ) : found.outcome === "found" ? (
         <Shell

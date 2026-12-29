@@ -15,6 +15,9 @@ export type UserIdentity = z.infer<typeof userIdentitySchema>;
 
 export type ProviderAccount = Pick<UserIdentity, "issuer" | "subject">;
 
+export const isSameAccount = (one: ProviderAccount, other: ProviderAccount) =>
+  one.issuer === other.issuer && one.subject === other.subject;
+
 export type Principal = { id: string; orgId: string };
 
 export const orgMemberSchema = userIdentitySchema

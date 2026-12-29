@@ -31,6 +31,7 @@ import { z } from "zod";
 import { createMode } from "../src/app-dependencies.ts";
 import { createApp } from "../src/app.ts";
 import { parseConfig } from "../src/config.ts";
+import { createAccountDeletedSender } from "../src/email/account-deleted-email.ts";
 import { createInvitationSender } from "../src/email/invitation-email.ts";
 import type { PageRenderer } from "../src/http/pages.ts";
 import { createIdentityProviders } from "../src/oauth/providers.ts";
@@ -298,6 +299,8 @@ export const startServer = async (
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    accountDeletions: stores.accountDeletions,
+    sendAccountDeleted: sendEmail && createAccountDeletedSender({ config: appConfig, sendEmail }),
     invitations: stores.invitations,
     ...services,
     fetchClientMetadata,

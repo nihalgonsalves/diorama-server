@@ -90,6 +90,11 @@ export const objectOperations = {
     z.object({ principal: principalSchema, userId: z.string() }),
     z.discriminatedUnion("outcome", [z.object({ outcome: z.literal("cleared") }), notFoundSchema]),
   ),
+  erasePrivateArea: operation(
+    "erase-private-area",
+    z.object({ userId: z.string() }),
+    z.object({ outcome: z.literal("cleared") }),
+  ),
   changed: operation("changed", z.object({ topics: z.array(changeTopicSchema) }), z.null()),
   purge: operation("purge", z.null(), z.null()),
 };

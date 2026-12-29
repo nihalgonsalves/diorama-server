@@ -40,4 +40,8 @@ export const createObjectDataStore = (db: Database, objects: DioramaObjects): Da
 
   clearPrivateArea: async ({ dioramaId, principal }, userId) =>
     objects.clearPrivateArea(dioramaId, { principal, userId }),
+
+  erasePrivateAreaForAccountDeletion: async (dioramaId, userId) => {
+    await objects.erasePrivateArea(dioramaId, { userId });
+  },
 });

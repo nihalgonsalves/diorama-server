@@ -33,4 +33,5 @@ export type DataStore = {
     access: DioramaAccess<"manage_page_data">,
     userId: string,
   ) => Promise<{ outcome: "cleared" } | Refusal>;
+  erasePrivateAreaForAccountDeletion: (dioramaId: string, userId: string) => Promise<void>;
 };

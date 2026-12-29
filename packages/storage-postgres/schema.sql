@@ -5,6 +5,12 @@ CREATE TABLE "access_tokens" (
 	"expires_at" timestamp with time zone NOT NULL
 );
 
+CREATE TABLE "account_deletions" (
+	"user_id" uuid PRIMARY KEY,
+	"requested_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"last_run_at" timestamp with time zone
+);
+
 CREATE TABLE "accounts" (
 	"issuer" text,
 	"subject" text,
@@ -290,6 +296,10 @@ CREATE TABLE "orgs" (
 	CONSTRAINT "orgs_kind" CHECK ("kind" in ('team', 'personal'))
 );
 
+CREATE TABLE "orgs_to_delete" (
+	"org_id" uuid PRIMARY KEY
+);
+
 CREATE TABLE "page_data" (
 	"diorama_id" uuid PRIMARY KEY,
 	"seq" integer DEFAULT 0 NOT NULL,
@@ -381,16 +391,21 @@ CREATE INDEX "comments_diorama_id_created_at_index" ON "comments" ("diorama_id",
 CREATE INDEX "comments_version_id_index" ON "comments" ("version_id");
 CREATE INDEX "comments_thread_id_index" ON "comments" ("thread_id");
 CREATE INDEX "comments_author_id_created_at_index" ON "comments" ("author_id","created_at");
+CREATE INDEX "comments_resolved_by_index" ON "comments" ("resolved_by");
 CREATE INDEX "content_bootstraps_expires_at_index" ON "content_bootstraps" ("expires_at");
 CREATE INDEX "content_bootstraps_session_id_hash_index" ON "content_bootstraps" ("session_id_hash");
 CREATE INDEX "content_bootstraps_version_id_index" ON "content_bootstraps" ("version_id");
 CREATE INDEX "content_bootstraps_grant_id_index" ON "content_bootstraps" ("grant_id");
 CREATE INDEX "diorama_access_user_id_org_id_diorama_id_index" ON "diorama_access" ("user_id","org_id","diorama_id");
+CREATE INDEX "diorama_access_granted_by_index" ON "diorama_access" ("granted_by");
 CREATE INDEX "diorama_access_everyone_index" ON "diorama_access" ("org_id","diorama_id") WHERE "subject" = 'everyone';
+CREATE INDEX "diorama_contributors_user_id_index" ON "diorama_contributors" ("user_id");
 CREATE INDEX "diorama_files_to_delete_requested_at_index" ON "diorama_files_to_delete" ("requested_at");
 CREATE INDEX "diorama_pins_user_id_pinned_at_index" ON "diorama_pins" ("user_id","pinned_at");
 CREATE INDEX "diorama_pins_diorama_id_index" ON "diorama_pins" ("diorama_id");
+CREATE INDEX "diorama_versions_created_by_index" ON "diorama_versions" ("created_by");
 CREATE INDEX "dioramas_org_id_index" ON "dioramas" ("org_id");
+CREATE INDEX "dioramas_owner_id_index" ON "dioramas" ("owner_id");
 CREATE INDEX "dioramas_org_listed_index" ON "dioramas" ("org_id","updated_at","id") WHERE "archived_at" is null and "deleted_at" is null;
 CREATE INDEX "dioramas_listed_index" ON "dioramas" ("owner_id","updated_at","id") WHERE "archived_at" is null and "deleted_at" is null;
 CREATE INDEX "dioramas_archived_index" ON "dioramas" ("owner_id","updated_at","id") WHERE "archived_at" is not null and "deleted_at" is null;
@@ -411,6 +426,8 @@ CREATE INDEX "grants_user_id_created_at_index" ON "grants" ("user_id","created_a
 CREATE INDEX "grants_issuer_subject_index" ON "grants" ("issuer","subject");
 CREATE INDEX "grants_expires_at_index" ON "grants" ("expires_at");
 CREATE INDEX "guest_access_user_id_diorama_id_index" ON "guest_access" ("user_id","diorama_id");
+CREATE INDEX "guest_access_granted_by_index" ON "guest_access" ("granted_by");
+CREATE INDEX "invitations_invited_by_index" ON "invitations" ("invited_by");
 CREATE INDEX "invitations_expires_at_index" ON "invitations" ("expires_at");
 CREATE INDEX "memberships_org_id_index" ON "memberships" ("org_id");
 CREATE INDEX "page_documents_diorama_id_collection_path_index" ON "page_documents" ("diorama_id","collection","path");
@@ -421,6 +438,7 @@ CREATE INDEX "stored_files_org_id_index" ON "stored_files" ("org_id");
 CREATE INDEX "stored_files_reserved_at_index" ON "stored_files" ("reserved_at") WHERE ("reserved_at" is not null);
 CREATE INDEX "users_lower_email_index" ON "users" (lower("email"));
 ALTER TABLE "access_tokens" ADD CONSTRAINT "access_tokens_grant_id_grants_id_fkey" FOREIGN KEY ("grant_id") REFERENCES "grants"("id") ON DELETE CASCADE;
+ALTER TABLE "account_deletions" ADD CONSTRAINT "account_deletions_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "accounts" ADD CONSTRAINT "accounts_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_AKqMRE9rCDAY_fkey" FOREIGN KEY ("user_id","org_id") REFERENCES "memberships"("user_id","org_id") ON DELETE CASCADE;
 ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_issuer_subject_accounts_issuer_subject_fkey" FOREIGN KEY ("issuer","subject") REFERENCES "accounts"("issuer","subject") ON DELETE CASCADE;
@@ -470,6 +488,7 @@ ALTER TABLE "membership_groups" ADD CONSTRAINT "membership_groups_F068DaKRJLI9_f
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_user_id_users_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE;
 ALTER TABLE "memberships" ADD CONSTRAINT "memberships_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id");
 ALTER TABLE "org_publishes" ADD CONSTRAINT "org_publishes_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE CASCADE;
+ALTER TABLE "orgs_to_delete" ADD CONSTRAINT "orgs_to_delete_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE CASCADE;
 ALTER TABLE "page_data" ADD CONSTRAINT "page_data_diorama_id_dioramas_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "dioramas"("id") ON DELETE CASCADE;
 ALTER TABLE "page_data_writes" ADD CONSTRAINT "page_data_writes_diorama_id_page_data_diorama_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "page_data"("diorama_id") ON DELETE CASCADE;
 ALTER TABLE "page_documents" ADD CONSTRAINT "page_documents_diorama_id_page_data_diorama_id_fkey" FOREIGN KEY ("diorama_id") REFERENCES "page_data"("diorama_id") ON DELETE CASCADE;

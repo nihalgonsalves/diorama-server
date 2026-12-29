@@ -17,6 +17,7 @@ import {
   loggableUpstreamError,
   type UpstreamLoginChecks,
   type UpstreamLoginOptions,
+  type UpstreamUser,
 } from "../oauth/upstream.ts";
 
 import { cookiePolicy } from "./cookies.ts";
@@ -31,11 +32,21 @@ const callbackQuerySchema = z.object({
   error: z.string().optional(),
 });
 
+type Identified = {
+  outcome: "identified";
+  user: UpstreamUser;
+  identifiedAt: Temporal.Instant;
+  refreshToken: string | undefined;
+};
+
+type NotIdentified = { outcome: "refused"; upstreamError: string } | { outcome: "failed" };
+
+export type UpstreamConfirmationResult = Identified | NotIdentified;
+
 export type UpstreamSignInResult =
   | ({ outcome: "signed-in" } & RecordedSignIn)
   | Extract<AdmissionDecision, { outcome: "not-admitted" }>
-  | { outcome: "refused"; upstreamError: string }
-  | { outcome: "failed" };
+  | NotIdentified;
 
 export type ProviderChoice = {
   id: string;
@@ -45,7 +56,7 @@ export type ProviderChoice = {
 };
 
 export type SignInBeginning =
-  | { type: "redirect"; response: Response }
+  | { type: "redirect"; url: string }
   | { type: "request-too-long" }
   | { type: "provider-unavailable" }
   | { type: "choice-needed" };
@@ -54,7 +65,9 @@ type ContinuationHandlers = {
   [Kind in SignInContinuation["kind"]]: (
     c: Context,
     continuation: Extract<SignInContinuation, { kind: Kind }>,
-    result: UpstreamSignInResult,
+    result: Kind extends "confirm-account-deletion"
+      ? UpstreamConfirmationResult
+      : UpstreamSignInResult,
   ) => Promise<Response>;
 };
 
@@ -119,7 +132,7 @@ export const createUpstreamLogin = ({
         return { type: "request-too-long" };
       case "sealed":
         setCookie(c, cookieName, sealing.sealed, cookieOptions);
-        return { type: "redirect", response: c.redirect(login.url.href, 303) };
+        return { type: "redirect", url: login.url.href };
       default:
         return sealing satisfies never;
     }
@@ -144,13 +157,14 @@ export const createUpstreamLogin = ({
     return issuer.type === "found" ? issuer.provider.name : undefined;
   };
 
-  const finish = async (
+  const identify = async (
     provider: IdentityProvider,
     callbackUrl: URL,
     checks: UpstreamLoginChecks & { state: string },
     upstreamError: string | undefined,
   ): Promise<
-    UpstreamSignInResult | { outcome: "option-refused"; optionsWithoutIt: UpstreamLoginOptions }
+    | UpstreamConfirmationResult
+    | { outcome: "option-refused"; optionsWithoutIt: UpstreamLoginOptions }
   > => {
     const options: UpstreamLoginOptions = {
       offlineAccess: checks.offlineAccess === "requested" ? "if-supported" : "never",
@@ -166,7 +180,7 @@ export const createUpstreamLogin = ({
         ? { outcome: "option-refused", optionsWithoutIt: { ...options, account: "any" } }
         : { outcome: "refused", upstreamError };
     }
-    const signedInAt = await members.storeTimeNow();
+    const identifiedAt = await members.storeTimeNow();
     const finishLogin = async () => {
       const upstream = await provider.connect();
       return { ...(await upstream.finishLogin(callbackUrl, checks)), upstream };
@@ -185,6 +199,14 @@ export const createUpstreamLogin = ({
       });
       return { outcome: "failed" };
     }
+    return { outcome: "identified", user, identifiedAt, refreshToken };
+  };
+
+  const recordSignIn = async ({
+    user,
+    identifiedAt,
+    refreshToken,
+  }: Identified): Promise<UpstreamSignInResult> => {
     const decision = await mode.decideAdmission(user, "sign-in");
     if (decision.outcome === "not-admitted") {
       try {
@@ -197,7 +219,7 @@ export const createUpstreamLogin = ({
     }
     const recorded = await members.recordSignIn({
       ...decision.member,
-      signedInAt,
+      signedInAt: identifiedAt,
       ...(refreshToken !== undefined && {
         sealedRefreshToken: await refreshTokens.seal(user.identity, refreshToken),
       }),
@@ -226,45 +248,49 @@ export const createUpstreamLogin = ({
 
           const callbackUrl = new URL(provider.callbackPath, config.publicUrl);
           callbackUrl.search = new URL(c.req.url).search;
-          const result = await finish(
+          const identification = await identify(
             provider,
             callbackUrl,
             { ...login.upstreamChecks, state: loginId },
             upstreamError,
           );
 
+          const { continuation } = login;
+          if (identification.outcome === "option-refused") {
+            const beginning = await beginAt(
+              provider,
+              c,
+              continuation,
+              identification.optionsWithoutIt,
+            );
+            switch (beginning.type) {
+              case "redirect":
+                return c.redirect(beginning.url, 303);
+              case "request-too-long":
+                return signInExpired(c);
+              case "provider-unavailable":
+                return providerUnavailable(c);
+              default:
+                return beginning satisfies never;
+            }
+          }
+          if (continuation.kind === "confirm-account-deletion") {
+            return handlers["confirm-account-deletion"](c, continuation, identification);
+          }
+
+          const result =
+            identification.outcome === "identified"
+              ? await recordSignIn(identification)
+              : identification;
           if (hasSeveralProviders && result.outcome === "signed-in") {
             setCookie(c, lastProviderCookie, provider.id, {
               ...cookies.options,
               maxAge: lastProviderTtl.total("seconds"),
             });
           }
-
-          const { continuation } = login;
-          switch (result.outcome) {
-            case "option-refused": {
-              const beginning = await beginAt(provider, c, continuation, result.optionsWithoutIt);
-              switch (beginning.type) {
-                case "redirect":
-                  return beginning.response;
-                case "request-too-long":
-                  return signInExpired(c);
-                case "provider-unavailable":
-                  return providerUnavailable(c);
-                default:
-                  return beginning satisfies never;
-              }
-            }
-            case "signed-in":
-            case "not-admitted":
-            case "refused":
-            case "failed":
-              return continuation.kind === "mcp"
-                ? handlers.mcp(c, continuation, result)
-                : handlers.browser(c, continuation, result);
-            default:
-              return result satisfies never;
-          }
+          return continuation.kind === "mcp"
+            ? handlers.mcp(c, continuation, result)
+            : handlers.browser(c, continuation, result);
         },
       );
     }

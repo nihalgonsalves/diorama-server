@@ -1,5 +1,6 @@
 import type { Stores } from "@diorama-server/core/stores";
 
+import { createSqliteAccountDeletionStore } from "./account-deletion-store.ts";
 import { createSqliteChangeFeed } from "./change-feed.ts";
 import { createSqliteCommentEventStore } from "./comment-event-store.ts";
 import { createSqliteCommentStore } from "./comment-store.ts";
@@ -21,6 +22,7 @@ export const createSqliteStores = (
   db: Database,
   { queries = { db } }: { queries?: Queries } = {},
 ): Stores => ({
+  accountDeletions: createSqliteAccountDeletionStore(db),
   dioramas: createSqliteDioramaStore(db),
   changes: createSqliteChangeFeed(db),
   commentEvents: createSqliteCommentEventStore(db),

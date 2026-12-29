@@ -4,12 +4,29 @@ import { toBase64Url, utf8 } from "../../crypto/encoding.ts";
 import { jsonCodec } from "../../json-codec.ts";
 import { listScopes } from "../diorama-store.ts";
 
-const cursorJson = jsonCodec(
+const instantSchema = z.codec(z.iso.datetime(), z.instanceof(Temporal.Instant), {
+  decode: (value) => Temporal.Instant.from(value),
+  encode: (instant) => instant.toString(),
+});
+
+const createCursor = <T extends z.core.$ZodType>(schema: T) => {
+  const json = jsonCodec(schema);
+  return {
+    encode: (cursor: z.output<T>) => toBase64Url(utf8.encode(z.encode(json, cursor))),
+    decode: (cursor: string) => {
+      try {
+        const decoded = utf8.decode(Uint8Array.fromBase64(cursor, { alphabet: "base64url" }));
+        return json.safeParse(decoded).data;
+      } catch {
+        return undefined;
+      }
+    },
+  };
+};
+
+export const listCursor = createCursor(
   z.object({
-    updatedAt: z.codec(z.iso.datetime(), z.instanceof(Temporal.Instant), {
-      decode: (value) => Temporal.Instant.from(value),
-      encode: (instant) => instant.toString(),
-    }),
+    updatedAt: instantSchema,
     id: z.uuid(),
     terms: z.array(z.string()),
     archived: z.boolean(),
@@ -17,14 +34,4 @@ const cursorJson = jsonCodec(
   }),
 );
 
-export const encodeCursor = (cursor: z.output<typeof cursorJson>) =>
-  toBase64Url(utf8.encode(cursorJson.encode(cursor)));
-
-export const decodeCursor = (cursor: string) => {
-  try {
-    const json = utf8.decode(Uint8Array.fromBase64(cursor, { alphabet: "base64url" }));
-    return cursorJson.safeParse(json).data;
-  } catch {
-    return undefined;
-  }
-};
+export const deletedCursor = createCursor(z.object({ deletedAt: instantSchema, id: z.uuid() }));

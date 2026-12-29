@@ -26,9 +26,11 @@ import type { AccessEntry } from "./sharing/sharing-store.ts";
 import type { Stores } from "./stores.ts";
 
 export type TestTable =
+  | "accountDeletions"
   | "accounts"
   | "comments"
   | "dioramaAccess"
+  | "dioramaContributors"
   | "dioramaFilesToDelete"
   | "dioramaPins"
   | "dioramaVersions"

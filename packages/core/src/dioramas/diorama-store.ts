@@ -170,9 +170,18 @@ export type DioramaStore = {
     principal: Principal,
   ) => Promise<(DioramaForMember & DeletedDiorama) | undefined>;
   /** The owner's deleted dioramas, most recently deleted first. */
-  listDeletedBy: (principal: Principal, limit: number) => Promise<DeletedDiorama[]>;
+  listDeletedBy: (
+    principal: Principal,
+    page: { limit: number; after?: Pick<DeletedDiorama, "id" | "deletedAt"> | undefined },
+  ) => Promise<DeletedDiorama[]>;
   restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | NotFound>;
   purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | NotFound>;
+  /** Oldest deletion first. */
+  listLongDeleted: (deletedFor: Temporal.Duration, limit: number) => Promise<DioramaLocation[]>;
+  purgeLongDeleted: (
+    location: DioramaLocation,
+    deletedFor: Temporal.Duration,
+  ) => Promise<{ outcome: "purged" } | NotFound>;
   /**
    * Atomic. Nobody can reserve a leased file until its lease ends or expires. `checked` also
    * counts files in use, and is below `limit` only when none are left.

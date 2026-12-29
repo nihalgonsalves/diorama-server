@@ -1,0 +1,471 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "aacfe160-f5ca-40a9-a737-f1dfc826e083",
+  "prevIds": ["a0217322-2ea4-403d-9105-d726212c1942"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "account_deletions"],
+      "writes": [
+        "s|tbl|public.account_deletions",
+        "n|tbl|public.account_deletions",
+        "e|tbl|public.account_deletions",
+        "n|rel|public.account_deletions",
+        "n|type|public.account_deletions",
+        "n|rel|public.account_deletions_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "orgs_to_delete"],
+      "writes": [
+        "s|tbl|public.orgs_to_delete",
+        "n|tbl|public.orgs_to_delete",
+        "e|tbl|public.orgs_to_delete",
+        "n|rel|public.orgs_to_delete",
+        "n|type|public.orgs_to_delete",
+        "n|rel|public.orgs_to_delete_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "comments", "comments_resolved_by_index"],
+      "writes": [
+        "s|idx|public.comments_resolved_by_index",
+        "n|idx|public.comments_resolved_by_index",
+        "e|idx|public.comments_resolved_by_index",
+        "n|rel|public.comments_resolved_by_index"
+      ],
+      "reads": ["n|tbl|public.comments", "n|sch|public", "n|col|public.comments.resolved_by"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "diorama_access", "diorama_access_granted_by_index"],
+      "writes": [
+        "s|idx|public.diorama_access_granted_by_index",
+        "n|idx|public.diorama_access_granted_by_index",
+        "e|idx|public.diorama_access_granted_by_index",
+        "n|rel|public.diorama_access_granted_by_index"
+      ],
+      "reads": [
+        "n|tbl|public.diorama_access",
+        "n|sch|public",
+        "n|col|public.diorama_access.granted_by"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "diorama_contributors",
+        "diorama_contributors_user_id_index"
+      ],
+      "writes": [
+        "s|idx|public.diorama_contributors_user_id_index",
+        "n|idx|public.diorama_contributors_user_id_index",
+        "e|idx|public.diorama_contributors_user_id_index",
+        "n|rel|public.diorama_contributors_user_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.diorama_contributors",
+        "n|sch|public",
+        "n|col|public.diorama_contributors.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "diorama_versions",
+        "diorama_versions_created_by_index"
+      ],
+      "writes": [
+        "s|idx|public.diorama_versions_created_by_index",
+        "n|idx|public.diorama_versions_created_by_index",
+        "e|idx|public.diorama_versions_created_by_index",
+        "n|rel|public.diorama_versions_created_by_index"
+      ],
+      "reads": [
+        "n|tbl|public.diorama_versions",
+        "n|sch|public",
+        "n|col|public.diorama_versions.created_by"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "dioramas", "dioramas_owner_id_index"],
+      "writes": [
+        "s|idx|public.dioramas_owner_id_index",
+        "n|idx|public.dioramas_owner_id_index",
+        "e|idx|public.dioramas_owner_id_index",
+        "n|rel|public.dioramas_owner_id_index"
+      ],
+      "reads": ["n|tbl|public.dioramas", "n|sch|public", "n|col|public.dioramas.owner_id"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "guest_access", "guest_access_granted_by_index"],
+      "writes": [
+        "s|idx|public.guest_access_granted_by_index",
+        "n|idx|public.guest_access_granted_by_index",
+        "e|idx|public.guest_access_granted_by_index",
+        "n|rel|public.guest_access_granted_by_index"
+      ],
+      "reads": ["n|tbl|public.guest_access", "n|sch|public", "n|col|public.guest_access.granted_by"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "invitations", "invitations_invited_by_index"],
+      "writes": [
+        "s|idx|public.invitations_invited_by_index",
+        "n|idx|public.invitations_invited_by_index",
+        "e|idx|public.invitations_invited_by_index",
+        "n|rel|public.invitations_invited_by_index"
+      ],
+      "reads": ["n|tbl|public.invitations", "n|sch|public", "n|col|public.invitations.invited_by"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "account_deletions"],
+      "writes": [
+        "s|fk|public.account_deletions.account_deletions_user_id_users_id_fkey",
+        "n|fk|public.account_deletions.account_deletions_user_id_users_id_fkey",
+        "e|fk|public.account_deletions.account_deletions_user_id_users_id_fkey",
+        "n|con|public.account_deletions.account_deletions_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.account_deletions",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.account_deletions.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "orgs_to_delete"],
+      "writes": [
+        "s|fk|public.orgs_to_delete.orgs_to_delete_org_id_orgs_id_fkey",
+        "n|fk|public.orgs_to_delete.orgs_to_delete_org_id_orgs_id_fkey",
+        "e|fk|public.orgs_to_delete.orgs_to_delete_org_id_orgs_id_fkey",
+        "n|con|public.orgs_to_delete.orgs_to_delete_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.orgs_to_delete",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.orgs_to_delete.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "account_deletions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "orgs_to_delete",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_deletions",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_deletions",
+        "name": "requested_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_deletions",
+        "name": "last_run_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs_to_delete",
+        "name": "org_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "comments",
+        "name": "comments_resolved_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "resolved_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "diorama_access",
+        "name": "diorama_access_granted_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "granted_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "diorama_contributors",
+        "name": "diorama_contributors_user_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "diorama_versions",
+        "name": "diorama_versions_created_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "created_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dioramas",
+        "name": "dioramas_owner_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "owner_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "guest_access",
+        "name": "guest_access_granted_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "granted_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "invitations",
+        "name": "invitations_invited_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "invited_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_deletions",
+        "name": "account_deletions_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs_to_delete",
+        "name": "orgs_to_delete_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_deletions",
+        "name": "account_deletions_pkey",
+        "columns": ["user_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs_to_delete",
+        "name": "orgs_to_delete_pkey",
+        "columns": ["org_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

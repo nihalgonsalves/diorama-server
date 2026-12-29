@@ -10,3 +10,6 @@ type Forms = { one: string; other: string };
 
 export const countOf = (count: number, { one, other }: Forms) =>
   `${numberFormat.format(count)} ${pluralRules.select(count) === "one" ? one : other}`;
+
+export const daysOf = (duration: Temporal.Duration) =>
+  countOf(duration.total("days"), { one: "day", other: "days" });

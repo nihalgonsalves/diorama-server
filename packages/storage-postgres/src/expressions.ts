@@ -29,3 +29,9 @@ export const valueFor = <Column extends PgColumn>(column: Column, value: GetColu
 
 export const sumOrZero = (value: PgColumn | SQL, filter?: SQL) =>
   sql`coalesce(sum(${value})${filter ? sql` filter (where ${filter})` : sql``}, 0)`.mapWith(Number);
+
+export const isPairBefore = <First extends PgColumn, Second extends PgColumn>(
+  [first, second]: readonly [First, Second],
+  [firstValue, secondValue]: readonly [GetColumnData<First, "raw">, GetColumnData<Second, "raw">],
+) =>
+  sql`(${first}, ${second}) < (${sql.param(firstValue, first)}::${castTypeOf(first)}, ${sql.param(secondValue, second)}::${castTypeOf(second)})`;

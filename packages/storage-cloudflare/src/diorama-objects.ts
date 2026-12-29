@@ -19,8 +19,16 @@ export const createDioramaObjects = (
 ) => {
   const objectOf = (dioramaId: string) =>
     dioramas.getByName(dioramaId, location && { locationHint: location });
-  const { get, query, write, listPrivateAreas, clearPrivateArea, changed, purge } =
-    objectOperations;
+  const {
+    get,
+    query,
+    write,
+    listPrivateAreas,
+    clearPrivateArea,
+    erasePrivateArea,
+    changed,
+    purge,
+  } = objectOperations;
   return {
     get: async (dioramaId: string, request: RequestTo<"get">) =>
       ask(objectOf(dioramaId), get, request),
@@ -32,6 +40,8 @@ export const createDioramaObjects = (
       ask(objectOf(dioramaId), listPrivateAreas, request),
     clearPrivateArea: async (dioramaId: string, request: RequestTo<"clearPrivateArea">) =>
       ask(objectOf(dioramaId), clearPrivateArea, request),
+    erasePrivateArea: async (dioramaId: string, request: RequestTo<"erasePrivateArea">) =>
+      ask(objectOf(dioramaId), erasePrivateArea, request),
     changed: async (dioramaId: string, topics: ChangeTopic[]) =>
       ask(objectOf(dioramaId), changed, { topics }),
     purge: async (dioramaId: string) => ask(objectOf(dioramaId), purge, null),

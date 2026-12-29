@@ -23,7 +23,10 @@ import { entriesChanged } from "./sharing-store.ts";
 
 const counterRow = (counter: EmailCounter) => ({
   counts: counter.kind,
-  subject: counter.kind === "sender" ? counter.userId : mailboxKey(counter.email),
+  subject:
+    counter.kind === "sender"
+      ? JSON.stringify([counter.account.issuer, counter.account.subject])
+      : mailboxKey(counter.email),
 });
 
 const hasToken = (tokenHash: string) => eq(invitations.tokenHash, tokenHash);

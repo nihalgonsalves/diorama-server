@@ -173,7 +173,7 @@ it("counts emails, even when their invitations are gone or never went out", asyn
 
   await storage().rows.update(
     "emailCounts",
-    { counts: "sender", subject: owner.id },
+    { counts: "sender", subject: JSON.stringify([owner.issuer, owner.subject]) },
     { count: invitationLimits.emailsFromOnePerson.count },
   );
   await expect(invite("viewer", uniqueEmail())).resolves.toMatchObject({ outcome: "sender-limit" });

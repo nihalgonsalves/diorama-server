@@ -2,6 +2,7 @@ import { randomUUIDv7 } from "node:crypto";
 
 import { notFound } from "@diorama-server/core/auth/authorization";
 import type { Principal } from "@diorama-server/core/auth/principal";
+import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { DataRules } from "@diorama-server/core/data/data-rules";
 import type {
   Diorama,
@@ -60,7 +61,7 @@ import {
 } from "./contributors.ts";
 import type { Database, Transaction } from "./database.ts";
 import { deleteDraft, lockDraftAt } from "./draft-store.ts";
-import { existsIn, now } from "./expressions.ts";
+import { existsIn, isPairBefore, now } from "./expressions.ts";
 import {
   dioramaAccess,
   dioramaFilesToDelete,
@@ -126,6 +127,7 @@ type VersionRow = Pick<
 
 const isLiveDiorama = isNull(dioramas.deletedAt);
 const isDeletedDiorama = isNotNull(dioramas.deletedAt);
+const wasDeletedFor = (duration: Temporal.Duration) => lte(dioramas.deletedAt, ago(duration));
 const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
 const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
 
@@ -336,6 +338,21 @@ const insertVersion = async (
   return inserted;
 };
 
+export const purgeIf = async (
+  db: Database,
+  { orgId, dioramaId }: DioramaLocation,
+  condition: SQL | undefined,
+) =>
+  db.transaction(async (tx) => {
+    const purged = await tx
+      .delete(dioramas)
+      .where(and(eq(dioramas.id, dioramaId), condition))
+      .returning({ id: dioramas.id });
+    if (purged.length === 0) return notFound;
+    await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
+    return { outcome: "purged" as const };
+  });
+
 export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
     const [row] = await selectDioramas(db, principal, eq(dioramas.id, id)).limit(1);
@@ -347,11 +364,15 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, limit) => {
+  listDeletedBy: async (principal, { limit, after }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
-      and(readableThrough(db, principal).ownership, isDeletedDiorama),
+      and(
+        readableThrough(db, principal).ownership,
+        isDeletedDiorama,
+        after && isPairBefore([dioramas.deletedAt, dioramas.id], [after.deletedAt, after.id]),
+      ),
     )
       .orderBy(desc(dioramas.deletedAt), desc(dioramas.id))
       .limit(limit);
@@ -376,8 +397,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       conditions[scope],
       and(
         archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
-        after &&
-          sql`(${dioramas.updatedAt}, ${dioramas.id}) < (${after.updatedAt.toString()}::timestamptz, ${after.id}::uuid)`,
+        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
         ...terms.map((term) => ilike(sql`${searchableText}`, containing(term))),
       ),
       limit,
@@ -579,15 +599,18 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   },
 
   purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
-    db.transaction(async (tx) => {
-      const purged = await tx
-        .delete(dioramas)
-        .where(deletedDiorama(dioramaId))
-        .returning({ id: dioramas.id });
-      if (purged.length === 0) return notFound;
-      await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
-      return { outcome: "purged" };
-    }),
+    purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
+
+  listLongDeleted: async (deletedFor, limit) =>
+    db
+      .select({ orgId: dioramas.orgId, dioramaId: dioramas.id })
+      .from(dioramas)
+      .where(wasDeletedFor(deletedFor))
+      .orderBy(dioramas.deletedAt)
+      .limit(limit),
+
+  purgeLongDeleted: async (location, deletedFor) =>
+    purgeIf(db, location, wasDeletedFor(deletedFor)),
 
   leaseUnusedFiles: async (reservedFor, leaseFor, limit) => {
     // One statement, so that a draft which publishes meanwhile is seen as a draft or as a version.

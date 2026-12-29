@@ -313,7 +313,7 @@ export const createAuthorizationServer = ({
     );
     switch (beginning.type) {
       case "redirect":
-        return beginning.response;
+        return c.redirect(beginning.url, 303);
       case "request-too-long":
         return redirectWithError(c, request, OAuthErrorCode.InvalidRequest);
       case "provider-unavailable":

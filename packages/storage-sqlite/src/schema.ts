@@ -120,6 +120,20 @@ export const accounts = table(
   ],
 );
 
+export const accountDeletions = table("account_deletions", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  requestedAt: instantDefaultNow(),
+  lastRunAt: instant(),
+});
+
+export const orgsToDelete = table("orgs_to_delete", {
+  orgId: uuid()
+    .primaryKey()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+});
+
 export const memberships = table(
   "memberships",
   {
@@ -283,6 +297,7 @@ export const dioramas = table(
   (row) => [
     unique().on(row.id, row.orgId),
     index("dioramas_org_id_index").on(row.orgId),
+    index("dioramas_owner_id_index").on(row.ownerId),
     index("dioramas_org_listed_index")
       .on(row.orgId, row.updatedAt, row.id)
       .where(sql`${row.archivedAt} is null and ${row.deletedAt} is null`),
@@ -331,6 +346,7 @@ export const dioramaAccess = table(
       row.orgId,
       row.dioramaId,
     ),
+    index("diorama_access_granted_by_index").on(row.grantedBy),
     index("diorama_access_everyone_index")
       .on(row.orgId, row.dioramaId)
       .where(sql`${row.subject} = 'everyone'`),
@@ -359,6 +375,7 @@ export const guestAccess = table(
   (row) => [
     primaryKey({ columns: [row.dioramaId, row.userId] }),
     index("guest_access_user_id_diorama_id_index").on(row.userId, row.dioramaId),
+    index("guest_access_granted_by_index").on(row.grantedBy),
     check("guest_access_role", sql`${row.role} in (${inList(guestRoleSchema.options)})`),
   ],
 );
@@ -382,6 +399,7 @@ export const invitations = table(
   },
   (row) => [
     uniqueIndex("invitations_diorama_id_folded_email_index").on(row.dioramaId, row.foldedEmail),
+    index("invitations_invited_by_index").on(row.invitedBy),
     index("invitations_expires_at_index").on(row.expiresAt),
     check("invitations_role", sql`${row.role} in (${inList(guestRoleSchema.options)})`),
   ],
@@ -444,7 +462,11 @@ export const dioramaVersions = table(
       .references(() => users.id),
     createdAt: instantDefaultNow(),
   },
-  (row) => [unique().on(row.dioramaId, row.number), unique().on(row.dioramaId, row.id)],
+  (row) => [
+    unique().on(row.dioramaId, row.number),
+    unique().on(row.dioramaId, row.id),
+    index("diorama_versions_created_by_index").on(row.createdBy),
+  ],
 );
 
 const versionReference = (dioramaId: AnySQLiteColumn, versionId: AnySQLiteColumn) =>
@@ -462,7 +484,10 @@ export const dioramaContributors = table(
     userId: uuid().references(() => users.id, { onDelete: "set null" }),
     kind: text({ enum: contributionKinds }).notNull(),
   },
-  (row) => [unique().on(row.dioramaId, row.userId, row.kind)],
+  (row) => [
+    unique().on(row.dioramaId, row.userId, row.kind),
+    index("diorama_contributors_user_id_index").on(row.userId),
+  ],
 );
 
 export const dioramaFilesToDelete = table(
@@ -670,6 +695,7 @@ export const comments = table(
     index("comments_version_id_index").on(row.versionId),
     index("comments_thread_id_index").on(row.threadId),
     index("comments_author_id_created_at_index").on(row.authorId, row.createdAt),
+    index("comments_resolved_by_index").on(row.resolvedBy),
     check(
       "comments_deleted",
       sql`(${row.authorId} is null) = (${row.body} is null) and (${row.authorId} is not null or ${row.threadId} is null)`,

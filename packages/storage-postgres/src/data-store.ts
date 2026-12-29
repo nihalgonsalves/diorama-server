@@ -16,7 +16,7 @@ import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits
 import { collectionOf } from "@diorama-server/protocol/data";
 import { and, count, eq, gt, gte, inArray, lt, lte, type SQL, sql } from "drizzle-orm";
 
-import { readDataRules, recheckAccess } from "./access.ts";
+import { holdDioramaUntilTransactionEnds, readDataRules, recheckAccess } from "./access.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { notifyChange } from "./change-feed.ts";
 import { ago, emailForOwnerOf } from "./columns.ts";
@@ -126,6 +126,24 @@ export const lockPageData = async (tx: Transaction, dioramaId: string) => {
   return state;
 };
 
+const deletePrivateDocuments = async (tx: Transaction, dioramaId: string, userId: string) => {
+  const state = await lockPageData(tx, dioramaId);
+  const area = arePathsIn(privatePathsOf(userId));
+  const cleared = await usageOf(tx, dioramaId, area);
+  if (cleared.documents === 0) return;
+  await tx.delete(pageDocuments).where(and(eq(pageDocuments.dioramaId, dioramaId), area));
+  const seq = state.seq + 1;
+  await tx
+    .update(pageData)
+    .set({
+      seq,
+      documents: state.documents - cleared.documents,
+      bytes: state.bytes - cleared.bytes,
+    })
+    .where(eq(pageData.dioramaId, dioramaId));
+  await notifyChange(tx, dioramaId, "data", { seq, paths: null });
+};
+
 const clearPrivateArea = async (
   db: Database,
   access: DioramaAccess<"manage_page_data">,
@@ -134,23 +152,18 @@ const clearPrivateArea = async (
   db.transaction(async (tx) => {
     const current = await recheckAccess(tx, access, "share");
     if (current.outcome !== "allowed") return current;
-    const { dioramaId } = current;
-    const state = await lockPageData(tx, dioramaId);
-    const area = arePathsIn(privatePathsOf(userId));
-    const cleared = await usageOf(tx, dioramaId, area);
-    if (cleared.documents === 0) return { outcome: "cleared" as const };
-    await tx.delete(pageDocuments).where(and(eq(pageDocuments.dioramaId, dioramaId), area));
-    const seq = state.seq + 1;
-    await tx
-      .update(pageData)
-      .set({
-        seq,
-        documents: state.documents - cleared.documents,
-        bytes: state.bytes - cleared.bytes,
-      })
-      .where(eq(pageData.dioramaId, dioramaId));
-    await notifyChange(tx, dioramaId, "data", { seq, paths: null });
+    await deletePrivateDocuments(tx, current.dioramaId, userId);
     return { outcome: "cleared" as const };
+  });
+
+const erasePrivateAreaForAccountDeletion = async (
+  db: Database,
+  dioramaId: string,
+  userId: string,
+) =>
+  db.transaction(async (tx) => {
+    const diorama = await holdDioramaUntilTransactionEnds(tx, dioramaId);
+    if (diorama === "held") await deletePrivateDocuments(tx, dioramaId, userId);
   });
 
 export const createPostgresDataStore = (db: Database): DataStore => {
@@ -322,5 +335,7 @@ export const createPostgresDataStore = (db: Database): DataStore => {
       listPrivateAreas(db, { dioramaId, orgId: diorama.orgId }),
 
     clearPrivateArea: async (access, userId) => clearPrivateArea(db, access, userId),
+    erasePrivateAreaForAccountDeletion: async (dioramaId, userId) =>
+      erasePrivateAreaForAccountDeletion(db, dioramaId, userId),
   };
 };

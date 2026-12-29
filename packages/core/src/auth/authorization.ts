@@ -30,7 +30,7 @@ export const roleOn = (
 /** Actions on deleted dioramas. Deleted dioramas allow no other actions. */
 const deletedActions: ReadonlySet<DioramaAction> = new Set(["restore", "purge"]);
 
-/** Proof that `authorize` allowed the action. Only `authorize` makes one, and stores need one to act on a diorama. */
+/** Proof that `authorize` allowed the action. Only `authorize` makes one. */
 class DioramaAccess<
   Action extends DioramaAction,
   Diorama extends AuthorizedDiorama = AuthorizedDiorama,

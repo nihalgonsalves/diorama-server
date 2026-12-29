@@ -13,6 +13,7 @@ import {
   restoreDioramaOutputSchema,
 } from "../../shared/diorama-tools.ts";
 import { listPath } from "../../shared/list-search.ts";
+import { daysOf } from "../../shared/locale.ts";
 import { libraryIcon } from "../app-icon.ts";
 import { appUrl } from "../app-url.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
@@ -89,8 +90,7 @@ export const registerLibraryTools = (
     "delete_diorama",
     {
       title: "Delete diorama",
-      description:
-        "Delete one of your dioramas: it stops opening for everyone, its links included, and leaves the user's lists. Until the user deletes it permanently, they can restore it with the button at restore_url, and you can with restore_diorama.",
+      description: `Delete one of your dioramas: it stops opening for everyone, its links included, and leaves the user's lists. For ${daysOf(config.deletedRetention)}, unless the user deletes it permanently sooner, they can restore it with the button at restore_url, and you can with restore_diorama. After that, it is deleted permanently.`,
       inputSchema: dioramaIdInputSchema,
       outputSchema: deleteDioramaOutputSchema,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },

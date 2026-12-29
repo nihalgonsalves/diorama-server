@@ -23,6 +23,7 @@ export const hasAccessSince = (signIn: SignIn) =>
     accounts,
     and(
       ofAccount(accounts, signIn),
+      eq(accounts.userId, signIn.userId),
       or(isNull(accounts.accessEndedAt), lt(accounts.accessEndedAt, signIn.signedInAt)),
     ),
   );

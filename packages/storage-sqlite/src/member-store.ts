@@ -1,6 +1,10 @@
 import { randomUUIDv7 } from "node:crypto";
 
-import type { MemberStore, OrgToJoin } from "@diorama-server/core/auth/member-store";
+import type {
+  MemberStore,
+  OrgToJoin,
+  RecordedSignIn,
+} from "@diorama-server/core/auth/member-store";
 import type { OrgUser } from "@diorama-server/core/auth/principal";
 import { newPersonalOrg } from "@diorama-server/core/orgs/new-personal-org";
 import { and, eq, lte, notExists, sql } from "drizzle-orm";
@@ -53,7 +57,7 @@ export const createSqliteMemberStore = (db: Database): MemberStore => ({
       ...emailColumns(identity.email, identity.emailVerified),
       name: identity.name ?? null,
     };
-    const joined = await retryWhileStale(async () => {
+    return retryWhileStale<RecordedSignIn>(async () => {
       const knownAccount = db
         .select({ userId: accounts.userId })
         .from(accounts)
@@ -101,28 +105,23 @@ export const createSqliteMemberStore = (db: Database): MemberStore => ({
           }),
         ...replaceGroups(db, { userId, orgId }, identity.groups),
       );
-      return recorded.type === "refused"
-        ? "stale"
-        : { account: known ? ("existing" as const) : ("new" as const), orgId };
-    });
+      if (recorded.type === "refused") return "stale";
 
-    const [row] = await db
-      .select({
-        member: orgMemberOf({
-          userId: memberships.userId,
-          orgId: memberships.orgId,
-          issuer: accounts.issuer,
-          subject: accounts.subject,
-        }),
-      })
-      .from(accounts)
-      .innerJoin(
-        memberships,
-        sameMembership(memberships, { userId: accounts.userId, orgId: joined.orgId }),
-      )
-      .where(ofAccount(accounts, identity));
-    if (!row?.member) throw new Error("Recording a sign-in created no member");
-    return { account: joined.account, principal: row.member.principal, signedInAt };
+      const [row] = await db
+        .select({
+          member: orgMemberOf({
+            userId: memberships.userId,
+            orgId: memberships.orgId,
+            issuer: accounts.issuer,
+            subject: accounts.subject,
+          }),
+        })
+        .from(accounts)
+        .innerJoin(memberships, sameMembership(memberships, { userId: accounts.userId, orgId }))
+        .where(ofAccount(accounts, identity));
+      if (!row?.member) return "stale";
+      return { account: known ? "existing" : "new", principal: row.member.principal, signedInAt };
+    });
   },
 
   endAccessFromEarlierSignIns: async (account) => {

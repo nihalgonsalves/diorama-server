@@ -66,4 +66,6 @@ export type CommentStore = {
     access: DioramaAccess<"comment">,
     id: string,
   ) => Promise<{ outcome: "deleted" } | Refusal>;
+  listIdsBy: (authorId: string, limit: number) => Promise<string[]>;
+  eraseForAccountDeletion: (authorId: string, id: string) => Promise<void>;
 };

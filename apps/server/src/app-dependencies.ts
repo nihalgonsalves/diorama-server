@@ -1,4 +1,6 @@
+import { deleteRequestedAccounts } from "@diorama-server/core/auth/delete-requested-accounts";
 import type { FileStore } from "@diorama-server/core/content/file-store";
+import { purgeAfterRetention } from "@diorama-server/core/dioramas/deleted-retention";
 import { deleteAbandonedFiles } from "@diorama-server/core/dioramas/file-deletions";
 import type { EmailSender } from "@diorama-server/core/email/email-sender";
 import type { DeliveryScheduler } from "@diorama-server/core/events/delivery-scheduler";
@@ -8,6 +10,7 @@ import type { Stores } from "@diorama-server/core/stores";
 import { runJobAndLogFailure } from "@diorama-server/telemetry/spans";
 
 import type { Config, ModeConfig } from "./config.ts";
+import { createAccountDeletedSender } from "./email/account-deleted-email.ts";
 import { createInvitationSender } from "./email/invitation-email.ts";
 import { createHostedMode } from "./modes/hosted/hosted-mode.ts";
 import type { Mode } from "./modes/mode.ts";
@@ -32,6 +35,10 @@ export const createMode = async (
   orgs: OrgStore,
   providers: IdentityProviders,
 ): Promise<Mode> => ({ ...(await admissionIn(config, orgs)), providers });
+
+const throwAny = (message: string) => (errors: unknown[]) => {
+  if (errors.length > 0) throw new AggregateError(errors, message);
+};
 
 export const createAppDependencies = async ({
   config,
@@ -64,9 +71,13 @@ export const createAppDependencies = async ({
       stores.drafts.deleteExpired(),
       stores.invitations.deleteExpired(),
       stores.eventSubscriptions.deleteExpired(),
-      deleteAbandonedFiles({ dioramas: stores.dioramas, files }).then((errors) => {
-        if (errors.length > 0) throw new AggregateError(errors, "Deleting files failed");
-      }),
+      purgeAfterRetention(stores.dioramas, config.deletedRetention).then(
+        throwAny("Purging dioramas failed"),
+      ),
+      deleteRequestedAccounts(stores).then(throwAny("Deleting accounts failed")),
+      deleteAbandonedFiles({ dioramas: stores.dioramas, files }).then(
+        throwAny("Deleting files failed"),
+      ),
     ]);
     const errors = deletions.flatMap((deletion): unknown[] =>
       deletion.status === "rejected" ? [deletion.reason] : [],
@@ -86,6 +97,8 @@ export const createAppDependencies = async ({
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    accountDeletions: stores.accountDeletions,
+    sendAccountDeleted: sendEmail && createAccountDeletedSender({ config, sendEmail }),
     invitations: stores.invitations,
     ...services,
     fetchClientMetadata: createSafeJsonFetcher({

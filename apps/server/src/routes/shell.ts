@@ -55,6 +55,7 @@ export const createShellData = ({
         outcome: "deleted",
         dioramaId: typeId("dio", dioramaId),
         title: displayTitle(deleted.currentVersion),
+        purgeDueAt: deleted.deletedAt.add(config.deletedRetention).toString(),
       } as const;
     }
     if (viewed.diorama.orgSlug !== slug) return { outcome: "not-found" } as const;

@@ -13,7 +13,7 @@ export const signInWithGoogle = async (page: Page, login: string, issuerUrl = e2
   await signInAtIdentityProvider(page, login, issuerUrl);
 };
 
-const chooseGitHubAccount = async (page: Page, login: string) =>
+export const chooseGitHubAccount = async (page: Page, login: string) =>
   page.context().addCookies([{ name: "login", value: login, url: githubUrl.href }]);
 
 export const signInWithGitHub = async (page: Page, login: string) => {

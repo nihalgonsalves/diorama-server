@@ -8,7 +8,6 @@ import { hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import type { DeletedSummary } from "../../shared/diorama-tools.ts";
-import { emptyListStyle } from "../../shared/empty-list.tsx";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
@@ -88,7 +87,6 @@ export const DeletedList = ({ dioramas, now }: { dioramas: DeletedSummary[]; now
       notify(`“${title}” couldn’t be restored.`, { type: "error" });
     },
   });
-  if (dioramas.length === 0) return <p className={emptyListStyle}>Nothing deleted.</p>;
   const shownAt = Temporal.Instant.from(now);
   return (
     <>

@@ -1,9 +1,11 @@
 import { typeId } from "@diorama-server/core/type-ids";
+import type { PageProps } from "waku/router";
 
 import { css, cx } from "#styled-system/css";
 import { hstack } from "#styled-system/patterns";
 
 import { ConnectedApps } from "../browser/account/connected-apps.tsx";
+import { DeleteAccount } from "../browser/account/delete-account.tsx";
 import { SignedInBrowsers } from "../browser/account/signed-in-browsers.tsx";
 import { PersonLabel } from "../browser/sharing/person-label.tsx";
 import { HomeCrumbs } from "../browser/shell/shell.tsx";
@@ -12,6 +14,7 @@ import { AppPage } from "../components/app-page.tsx";
 import { signedInPageContext } from "../http/page-context.ts";
 import { pillStyle } from "../shared/pill.ts";
 import { CardRow, CardRows, Section } from "../shared/section.tsx";
+import { confirmedAnotherAccount } from "../shared/shell.ts";
 
 const styles = {
   person: hstack({ gap: "3" }),
@@ -30,8 +33,9 @@ const styles = {
 
 const roleNames = { admin: "Admin", member: "Member" } as const;
 
-export default async function AccountPage() {
-  const { appName, principal, orgRole, sessionIdHash, data, mcpUrl } = signedInPageContext();
+export default async function AccountPage({ query }: PageProps<"/account">) {
+  const { appName, principal, orgRole, sessionIdHash, data, mcpUrl, accountDeletion } =
+    signedInPageContext();
   const { id, name, email, subject, groups } = principal;
   const [apps, browsers] = await Promise.all([
     data.connectedApps(principal),
@@ -79,6 +83,13 @@ export default async function AccountPage() {
       </Section>
       <ConnectedApps appName={appName} apps={apps} mcpUrl={mcpUrl.href} now={now} />
       <SignedInBrowsers appName={appName} browsers={browsers} now={now} />
+      {accountDeletion === "offered" && (
+        <DeleteAccount
+          hasConfirmedAnotherAccount={
+            new URLSearchParams(query).get("deletion") === confirmedAnotherAccount
+          }
+        />
+      )}
     </AppPage>
   );
 }

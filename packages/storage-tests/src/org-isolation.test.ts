@@ -59,7 +59,7 @@ const ownView = async (principal: Principal, { live }: Furnished) => {
   const { dioramas, comments, data } = actingAs(principal);
   const [listed, deleted, opened, thread, document] = await Promise.all([
     dioramas.list({ limit: 10 }),
-    dioramas.listDeleted(),
+    dioramas.listDeleted({ limit: 10 }),
     dioramas.view(live.id),
     comments.list(live.id, { unresolvedOnly: false }),
     data.get(live.id, write.path),
@@ -93,7 +93,9 @@ describe("orgs are isolated from each other", () => {
       await expect(dioramas.list({ limit: 10, query: "plan" })).resolves.toMatchObject({
         dioramas: [{ id: own.live.id }],
       });
-      await expect(dioramas.listDeleted()).resolves.toMatchObject([{ id: own.deleted.id }]);
+      await expect(dioramas.listDeleted({ limit: 10 })).resolves.toMatchObject({
+        dioramas: [{ id: own.deleted.id }],
+      });
     }
   });
 
@@ -112,8 +114,9 @@ describe("orgs are isolated from each other", () => {
     if (listed.outcome !== "listed") throw new Error("Listing failed");
     const shown = [...listed.dioramas, ...(listed.pinnedDioramas ?? [])];
     expect(shown.map(({ id }) => id)).not.toContain(live.id);
-    const trash = await dioramas.listDeleted();
-    expect(trash.map(({ id }) => id)).not.toContain(deleted.id);
+    const trash = await dioramas.listDeleted({ limit: 10 });
+    if (trash.outcome !== "listed") throw new Error("Listing failed");
+    expect(trash.dioramas.map(({ id }) => id)).not.toContain(deleted.id);
 
     await expect(dioramas.view(live.id)).resolves.toBeUndefined();
     await expect(dioramas.open(live.id)).resolves.toBeUndefined();

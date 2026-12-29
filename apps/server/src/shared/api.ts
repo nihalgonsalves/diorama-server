@@ -341,6 +341,12 @@ export const apiContract = {
       successStatus: 204,
     }),
   },
+  accountDeletion: {
+    confirmAtProvider: procedure
+      .errors({ SERVICE_UNAVAILABLE: {} })
+      .route({ method: "POST", path: "/account-deletion/confirm-at-provider" })
+      .output(z.object({ url: z.url() })),
+  },
   session: {
     me: procedure.route({ method: "GET", path: "/me" }).output(memberSummarySchema),
   },

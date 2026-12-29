@@ -14,6 +14,7 @@ export type Mode = {
   providers: IdentityProviders;
   signUp: SignUp;
   useExtendsAccess: boolean;
+  accountDeletion: "offered" | "not-offered";
   decideAdmission: (
     user: UpstreamUser,
     during: "sign-in" | "refresh",
