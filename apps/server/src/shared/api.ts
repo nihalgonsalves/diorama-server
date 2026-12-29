@@ -1,0 +1,295 @@
+import { roleSchema } from "@diorama-server/core/auth/roles";
+import { returnPathSchema } from "@diorama-server/protocol/shell";
+import { eventIterator, oc } from "@orpc/contract";
+import { z } from "zod";
+
+import {
+  commentIdInputSchema,
+  commentIdSchema,
+  commentListSchema,
+  newCommentSchema,
+  resolveCommentInputSchema,
+} from "./comments.ts";
+import {
+  dioramaDetailsSchema,
+  dioramaIdInputSchema,
+  dioramaSummarySchema,
+  dioramaUuidSchema,
+  bindingHashSchema,
+  duplicateDioramaInputSchema,
+  pinDioramaInputSchema,
+  setArchivedInputSchema,
+  versionEntrySchema,
+  versionHistorySchema,
+  versionUuidSchema,
+  versionNumberSchema,
+} from "./diorama-tools.ts";
+import { memberSummarySchema } from "./member.ts";
+import {
+  dioramaSharingSchema,
+  findPeopleInputSchema,
+  foundPeopleSchema,
+  notMembersDataSchema,
+  saveSharingInputSchema,
+} from "./sharing.ts";
+import { authorshipSchema } from "./untrusted.ts";
+
+export const apiPrefix = "/api";
+
+export const bootstrapResultSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }),
+  title: z.string(),
+});
+
+const procedure = oc.errors({ UNAUTHORIZED: {}, NOT_FOUND: {}, FORBIDDEN: {} });
+
+export const changedDioramaSchema = z.object({ diorama: dioramaSummarySchema });
+
+export const versionListSchema = z.object({
+  role: roleSchema.describe("Your role on the diorama."),
+  versions: z.array(versionEntrySchema).describe("The newest versions, newest first."),
+});
+
+export const viewContract = {
+  dioramas: {
+    versions: procedure
+      .route({
+        method: "GET",
+        path: "/dioramas/{diorama_id}/versions",
+        summary: "List versions",
+        description: "The diorama's newest versions, so the view can follow new ones.",
+      })
+      .input(dioramaIdInputSchema)
+      .output(versionListSchema),
+    pageAuthorship: procedure
+      .route({
+        method: "GET",
+        path: "/dioramas/{diorama_id}/page-authorship",
+        summary: "Get page authorship",
+        description:
+          "Everyone who contributed content or page data up to now, so could have chosen what the page says.",
+      })
+      .input(dioramaIdInputSchema)
+      .output(authorshipSchema),
+    remove: procedure
+      .route({
+        method: "DELETE",
+        path: "/dioramas/{diorama_id}",
+        successStatus: 204,
+        summary: "Delete diorama",
+        description: "The user deletes one of their dioramas.",
+      })
+      .input(dioramaIdInputSchema),
+    restore: procedure
+      .route({
+        method: "POST",
+        path: "/dioramas/{diorama_id}/restore",
+        successStatus: 204,
+        summary: "Restore diorama",
+        description: "The user restores one of their deleted dioramas.",
+      })
+      .input(dioramaIdInputSchema),
+    pin: procedure
+      .route({
+        method: "PUT",
+        path: "/dioramas/{diorama_id}/pinned",
+        successStatus: 204,
+        summary: "Pin diorama",
+        description: "The user pins or unpins a diorama.",
+      })
+      .input(pinDioramaInputSchema),
+    setArchived: procedure
+      .route({
+        method: "PUT",
+        path: "/dioramas/{diorama_id}/archived",
+        successStatus: 204,
+        summary: "Archive diorama",
+        description: "The user archives or unarchives one of their dioramas.",
+      })
+      .input(setArchivedInputSchema),
+    duplicate: procedure
+      .route({
+        method: "POST",
+        path: "/dioramas/{diorama_id}/duplicate",
+        successStatus: 201,
+        summary: "Duplicate diorama",
+        description: "The user copies a version into a new diorama.",
+      })
+      .errors({ BAD_REQUEST: {} })
+      .input(duplicateDioramaInputSchema)
+      .output(changedDioramaSchema),
+    updateDetails: procedure
+      .route({
+        method: "PATCH",
+        path: "/dioramas/{diorama_id}",
+        summary: "Update diorama details",
+        description: "Publish a new version whose index.html has this title and description.",
+      })
+      .errors({ BAD_REQUEST: {}, CONFLICT: {} })
+      .input(dioramaDetailsSchema.extend({ diorama_id: dioramaUuidSchema }))
+      .output(changedDioramaSchema),
+  },
+  comments: {
+    list: procedure
+      .route({
+        method: "GET",
+        path: "/dioramas/{diorama_id}/comments",
+        summary: "List comments",
+        description: "Every comment thread on a diorama.",
+      })
+      .input(dioramaIdInputSchema)
+      .output(commentListSchema),
+    add: procedure
+      .route({
+        method: "POST",
+        path: "/dioramas/{diorama_id}/comments",
+        successStatus: 201,
+        summary: "Add comment",
+        description: "The user adds a comment or a reply.",
+      })
+      .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
+      .input(newCommentSchema.extend({ diorama_id: dioramaUuidSchema }))
+      .output(commentIdSchema),
+    resolve: procedure
+      .route({
+        method: "PUT",
+        path: "/comments/{comment_id}/resolved",
+        successStatus: 204,
+        summary: "Resolve comment",
+        description: "The user resolves a thread or opens it again.",
+      })
+      .input(resolveCommentInputSchema.extend({ resolved: z.boolean() })),
+    remove: procedure
+      .route({
+        method: "DELETE",
+        path: "/comments/{comment_id}",
+        successStatus: 204,
+        summary: "Delete comment",
+        description: "The user deletes one of their own comments.",
+      })
+      .input(commentIdInputSchema),
+  },
+};
+
+export const viewToolName = (path: readonly string[]) =>
+  `view_${path.map((part) => part.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)).join("_")}`;
+
+export const apiContract = {
+  ...viewContract,
+  dioramas: {
+    ...viewContract.dioramas,
+    /** Not for views: no MCP tool deletes a diorama permanently. */
+    purge: procedure
+      .route({
+        method: "DELETE",
+        path: "/deleted-dioramas/{diorama_id}",
+        successStatus: 204,
+        summary: "Delete diorama permanently",
+        description: "The user deletes one of their deleted dioramas for good.",
+      })
+      .input(dioramaIdInputSchema),
+    /** Not for views: chats have no version history. */
+    history: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/versions/history" })
+      .input(
+        z.object({
+          diorama_id: dioramaUuidSchema,
+          before: z.coerce.number<number>().pipe(versionNumberSchema).optional(),
+        }),
+      )
+      .output(versionHistorySchema),
+    restoreVersion: procedure
+      .route({ method: "POST", path: "/dioramas/{diorama_id}/versions/{version_id}/restore" })
+      .errors({ BAD_REQUEST: {}, CONFLICT: {} })
+      .input(
+        z.object({
+          diorama_id: dioramaUuidSchema,
+          version_id: versionUuidSchema,
+          base_version_id: versionUuidSchema,
+        }),
+      )
+      .output(changedDioramaSchema),
+    /** The newest versions now and after each publish, failing once they can no longer be read. */
+    watchVersions: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/versions/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(dioramaIdInputSchema)
+      .output(eventIterator(versionListSchema)),
+  },
+  comments: {
+    ...viewContract.comments,
+    /** Every thread now and after each change, failing once they can no longer be read. */
+    watch: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/comments/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(dioramaIdInputSchema)
+      .output(eventIterator(commentListSchema)),
+  },
+  /** Not for views, whose procedures are MCP tools: no tool changes who can open a diorama. */
+  sharing: {
+    get: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/sharing" })
+      .input(dioramaIdInputSchema)
+      .output(dioramaSharingSchema),
+    save: procedure
+      .route({ method: "PUT", path: "/dioramas/{diorama_id}/sharing" })
+      .errors({
+        BAD_REQUEST: {},
+        CONFLICT: { data: dioramaSharingSchema },
+        NOT_MEMBERS: { status: 422, data: notMembersDataSchema },
+      })
+      .input(saveSharingInputSchema)
+      .output(dioramaSharingSchema),
+    leave: procedure
+      .route({
+        method: "DELETE",
+        path: "/dioramas/{diorama_id}/sharing/me",
+        successStatus: 204,
+      })
+      .input(dioramaIdInputSchema),
+    /** A POST, so that the emails stay out of URLs and logs. */
+    findPeople: procedure
+      .route({ method: "POST", path: "/dioramas/{diorama_id}/sharing/find-people" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(findPeopleInputSchema)
+      .output(foundPeopleSchema),
+  },
+  /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
+  connectedApps: {
+    disconnect: procedure
+      .route({ method: "POST", path: "/connected-apps/disconnect", successStatus: 204 })
+      .input(z.object({ client_id: z.string().min(1) })),
+    disconnectAll: procedure.route({
+      method: "POST",
+      path: "/connected-apps/disconnect-all",
+      successStatus: 204,
+    }),
+  },
+  /** Not for views either: only a person in their browser signs out others. */
+  signedInBrowsers: {
+    signOut: procedure
+      .route({ method: "POST", path: "/signed-in-browsers/sign-out", successStatus: 204 })
+      .input(z.object({ id: z.uuid() })),
+    signOutOthers: procedure.route({
+      method: "POST",
+      path: "/signed-in-browsers/sign-out-others",
+      successStatus: 204,
+    }),
+  },
+  session: {
+    me: procedure.route({ method: "GET", path: "/me" }).output(memberSummarySchema),
+  },
+  shell: {
+    bootstrap: procedure
+      .route({ method: "POST", path: "/dioramas/{diorama_id}/bootstrap" })
+      .input(
+        z.object({
+          diorama_id: dioramaUuidSchema,
+          binding_hash: bindingHashSchema,
+          version_id: versionUuidSchema,
+          path: z.optional(returnPathSchema),
+        }),
+      )
+      .output(bootstrapResultSchema),
+  },
+};

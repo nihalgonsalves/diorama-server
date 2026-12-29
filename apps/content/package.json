@@ -1,0 +1,31 @@
+{
+  "name": "@diorama-server/content",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.ts",
+    "build:watch": "node src/build.ts --watch",
+    "start": "node --enable-source-maps src/index.ts"
+  },
+  "dependencies": {
+    "@diorama-server/core": "workspace:*",
+    "@diorama-server/design-tokens": "workspace:*",
+    "@diorama-server/logging": "workspace:*",
+    "@diorama-server/protocol": "workspace:*",
+    "@diorama-server/storage": "workspace:*",
+    "@diorama-server/storage-s3": "workspace:*",
+    "@diorama-server/telemetry": "workspace:*",
+    "@hono/node-server": "^2.2.0",
+    "@logtape/logtape": "2.4.3",
+    "approx-string-match": "2.0.3",
+    "hono": "^5.0.6",
+    "jose": "6.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@diorama-server/storage-tests": "workspace:*",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

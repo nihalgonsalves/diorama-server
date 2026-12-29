@@ -1,0 +1,109 @@
+import { Fragment, type ReactNode } from "react";
+
+import { css, cx } from "#styled-system/css";
+import { flex } from "#styled-system/patterns";
+import { button } from "#styled-system/recipes";
+
+import { everyoneAt, type ListSearch, scopeName } from "./list-search.ts";
+
+export const emptyListStyle = css({
+  paddingBlock: "8",
+  paddingInline: "4",
+  borderWidth: "regular",
+  borderStyle: "dashed",
+  borderColor: "border-primary",
+  borderRadius: "lg",
+  color: "text-secondary",
+  textAlign: "center",
+});
+
+const styles = {
+  message: css({ margin: "0", overflowWrap: "anywhere" }),
+  actions: flex({ wrap: "wrap", justify: "center", gap: "2", marginTop: "4" }),
+  action: cx(button(), css({ whiteSpace: "normal", overflowWrap: "anywhere" })),
+};
+
+type RenderSearch = (props: {
+  search: ListSearch;
+  className: string;
+  children: ReactNode;
+}) => ReactNode;
+
+type Explanation = { message: string; waysOut: WayOut[] };
+type WayOut = { label: string; change: Partial<ListSearch> };
+
+const explain = (
+  { query, scope, archived }: ListSearch,
+  orgName: string | undefined,
+): Explanation => {
+  const name = scopeName(scope, orgName);
+  const showActive: WayOut = { label: "Show active ones", change: { archived: false } };
+  if (query !== undefined) {
+    const wider = scope === "direct" ? "everyone" : "direct";
+    return {
+      message: `No ${archived ? "archived " : ""}results for “${query}” in ${name}.`,
+      waysOut: [
+        archived
+          ? showActive
+          : { label: `Search ${scopeName(wider, orgName)}`, change: { scope: wider } },
+        { label: "Clear search", change: { query: undefined } },
+      ],
+    };
+  }
+  if (archived) return { message: `Nothing archived in ${name}.`, waysOut: [showActive] };
+  const seeEveryones: WayOut = {
+    label: `See what’s shared with ${everyoneAt(orgName)}`,
+    change: { scope: "everyone" },
+  };
+  switch (scope) {
+    case "direct":
+      return {
+        message: "Nothing here yet. Ask an agent to publish a diorama.",
+        waysOut: [seeEveryones],
+      };
+    case "owned":
+      return {
+        message: "You haven’t published anything yet. Ask an agent to publish a diorama.",
+        waysOut: [{ label: "See what’s shared with me", change: { scope: "shared" } }],
+      };
+    case "shared":
+      return {
+        message: "Nothing has been shared with you directly.",
+        waysOut: [seeEveryones],
+      };
+    case "everyone":
+    default:
+      return {
+        message: `Nothing else is shared with ${everyoneAt(orgName)}.`,
+        waysOut: [{ label: "Go to Home", change: { scope: "direct" } }],
+      };
+  }
+};
+
+export const EmptyList = ({
+  search,
+  orgName,
+  renderSearch,
+}: {
+  search: ListSearch;
+  orgName?: string | undefined;
+  renderSearch: RenderSearch;
+}) => {
+  const { message, waysOut } = explain(search, orgName);
+  return (
+    <div className={emptyListStyle}>
+      <p className={styles.message}>{message}</p>
+      <div className={styles.actions}>
+        {waysOut.map(({ label, change }) => (
+          <Fragment key={label}>
+            {renderSearch({
+              search: { ...search, ...change },
+              className: styles.action,
+              children: label,
+            })}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
+};

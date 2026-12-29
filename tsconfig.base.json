@@ -1,0 +1,12 @@
+{
+  "extends": "@nihalgonsalves/esconfig/tsconfig.shared.json",
+  "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "${configDir}/node_modules/.cache/tsc",
+    "allowImportingTsExtensions": true,
+    "lib": ["ESNext"],
+    "types": ["node"]
+  },
+  "files": ["test/provided-context.d.ts"]
+}

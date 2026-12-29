@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Docs</title>
+    <link rel="stylesheet" href="../style.css" />
+  </head>
+  <body>
+    <h1>Docs</h1>
+    <p>Location: <code id="where"></code></p>
+    <p>
+      <a href="../">Home (../)</a> <a href="../about.html">About</a>
+      <a href="?page=3">Same page, page 3</a>
+    </p>
+    <script>
+      document.getElementById("where").textContent = location.pathname + location.search;
+    </script>
+  </body>
+</html>

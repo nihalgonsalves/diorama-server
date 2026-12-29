@@ -1,0 +1,20 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+	local_certs
+}
+
+localhost:{$E2E_APP_PORT} {
+	tls internal
+	reverse_proxy localhost:4101
+}
+
+*.content.localhost:{$E2E_CONTENT_PORT} {
+	tls internal
+	respond /from-proxy "400 Bad Request" 400
+	reverse_proxy localhost:4103
+}
+
+http://localhost:{$E2E_DEX_PORT} {
+	reverse_proxy dex:5556
+}

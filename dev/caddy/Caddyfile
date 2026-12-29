@@ -1,0 +1,30 @@
+{
+	auto_https disable_redirects
+}
+
+localhost:4000 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	reverse_proxy localhost:4001
+}
+
+*.content.localhost:4002 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	reverse_proxy localhost:4003
+}
+
+localhost:5556 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	reverse_proxy dex:5556
+}
+
+# For the tunnel (compose.tunnel.yaml), which ends TLS: the app's host goes to the app, and every
+# other host (dioramas and the embed host) to the content server.
+:4080 {
+	@app host {$TUNNEL_APP_HOST:app.invalid}
+	handle @app {
+		reverse_proxy localhost:4001
+	}
+	handle {
+		reverse_proxy localhost:4003
+	}
+}

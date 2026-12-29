@@ -1,0 +1,181 @@
+import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
+import { createContentHosts } from "@diorama-server/core/content/content-hosts";
+import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-error";
+import type { Context, MiddlewareHandler } from "hono";
+
+import type { OptionalSessionEnv } from "../auth/session.ts";
+import type { Config } from "../config.ts";
+import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
+import type { DeletedData } from "../routes/deleted-page.ts";
+import type { IndexData } from "../routes/index-page.ts";
+import type { ShellData } from "../routes/shell.ts";
+import type { ClientName } from "../shared/connected-apps.ts";
+import { thumbnailPrefix } from "../shared/thumbnails.ts";
+
+export type ConsentBrowser =
+  | { type: "already-signed-in" }
+  | { type: "just-signed-in" }
+  | { type: "signed-in-as-another"; principal: OrgMember };
+
+export type ConsentProps = {
+  consentId: string;
+  client: ClientName;
+  returnsTo: { origin: string; isThisComputer: boolean };
+  principal: OrgMember;
+  browser: ConsentBrowser;
+};
+
+export const consentPath = "/oauth/consent";
+export const otherAccountPath = "/oauth/other-account";
+
+type SignedIn = OptionalSessionEnv["Variables"]["signedIn"];
+
+export type PageContext = {
+  nonce: string;
+  appName: string;
+  publicUrl: URL;
+  mcpUrl: URL;
+  signedIn: SignedIn;
+  data: {
+    index: IndexData;
+    shell: ShellData;
+    deleted: DeletedData;
+    connectedApps: ConnectedAppsData;
+    signedInBrowsers: SignedInBrowsersData;
+    orgNameOf: (principal: Principal) => Promise<string>;
+  };
+  consent: ConsentProps | undefined;
+  /** For document responses only: client navigations show the page as it is. */
+  respondWith: (status: 400) => void;
+};
+
+declare module "hono" {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- merged with Hono's own
+  interface ContextVariableMap {
+    page: PageContext;
+  }
+}
+
+export type PageRenderer = {
+  render: (request: Request) => Promise<Response | null>;
+  assets?: MiddlewareHandler | undefined;
+};
+
+/**
+ * One policy for every page, as navigating on the client keeps the first document's. Consent
+ * alone adds the client it redirects to: it is only ever loaded as a document.
+ */
+const pagePolicy = (
+  nonce: string,
+  { frameSrc, imgSrc }: { frameSrc: string; imgSrc: string },
+  formActions: readonly string[],
+) =>
+  [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${import.meta.env.DEV ? " 'unsafe-eval'" : ""}`,
+    // Vite adds stylesheets as inline elements in development.
+    `style-src 'self'${import.meta.env.DEV ? " 'unsafe-inline'" : ""}`,
+    `img-src ${imgSrc} data:`,
+    "connect-src 'self'",
+    // Firefox and WebKit check a framed page's blob: downloads here, as navigations of its frame.
+    `frame-src ${frameSrc} blob:`,
+    `form-action ${["'self'", ...formActions].join(" ")}`,
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+
+const isDocument = (response: Response) =>
+  response.headers.get("content-type")?.startsWith("text/html") === true;
+
+/** Waku logs a page's errors itself, unchanged. */
+const throwingLoggable =
+  <Args extends unknown[], Result>(read: (...args: Args) => Promise<Result>) =>
+  async (...args: Args): Promise<Result> => {
+    try {
+      return await read(...args);
+    } catch (error) {
+      throw withoutQueryValues(error);
+    }
+  };
+
+export const createPages = ({
+  config,
+  renderer,
+  data,
+}: {
+  config: Config;
+  renderer: PageRenderer;
+  data: PageContext["data"];
+}) => {
+  const sources = {
+    frameSrc: createContentHosts(config).anyDioramaOrigin,
+    imgSrc: new URL(thumbnailPrefix, config.publicUrl).href,
+  };
+  const loggableData: PageContext["data"] = {
+    index: throwingLoggable(data.index),
+    shell: throwingLoggable(data.shell),
+    deleted: throwingLoggable(data.deleted),
+    connectedApps: throwingLoggable(data.connectedApps),
+    signedInBrowsers: throwingLoggable(data.signedInBrowsers),
+    orgNameOf: throwingLoggable(data.orgNameOf),
+  };
+
+  const render = async (
+    c: Context,
+    request: Request,
+    {
+      signedIn,
+      consent,
+      formActions = [],
+    }: {
+      signedIn: SignedIn;
+      consent?: ConsentProps;
+      formActions?: readonly string[];
+    },
+  ) => {
+    const nonce = crypto.getRandomValues(new Uint8Array(18)).toBase64();
+    let documentStatus: 400 | undefined;
+    c.set("page", {
+      nonce,
+      appName: config.appName,
+      publicUrl: config.publicUrl,
+      mcpUrl: config.mcpUrl,
+      signedIn,
+      data: loggableData,
+      consent,
+      respondWith: (status) => {
+        documentStatus = status;
+      },
+    });
+
+    const rendered = await renderer.render(request);
+    if (!rendered) return c.notFound();
+
+    // Pages set their status as they render, which Waku finishes before it returns the document.
+    const status =
+      documentStatus !== undefined && rendered.status === 200 && isDocument(rendered)
+        ? documentStatus
+        : rendered.status;
+    const headers = new Headers(rendered.headers);
+    headers.set("cache-control", "no-store");
+    headers.set("content-security-policy", pagePolicy(nonce, sources, formActions));
+    // Through the context, for the cookies routes set before rendering.
+    return c.newResponse(rendered.body, new Response(null, { status, headers }));
+  };
+
+  return {
+    render: async (c: Context, signedIn: SignedIn) => render(c, c.req.raw, { signedIn }),
+    renderConsent: async (
+      c: Context,
+      consent: ConsentProps,
+      { formActions }: { formActions: readonly string[] },
+    ) =>
+      render(c, new Request(new URL(consentPath, c.req.url), { headers: c.req.raw.headers }), {
+        signedIn: undefined,
+        consent,
+        formActions,
+      }),
+  };
+};
+
+export type Pages = ReturnType<typeof createPages>;

@@ -1,0 +1,19 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "types": [],
+    "jsx": "react-jsx",
+    "rootDir": "../../../..",
+    "outDir": "../../node_modules/.cache/tsc-shared"
+  },
+  "include": [".", "../../../../package.json"],
+  "references": [
+    {
+      "path": "../../../../packages/core"
+    },
+    {
+      "path": "../../../../packages/protocol"
+    }
+  ]
+}

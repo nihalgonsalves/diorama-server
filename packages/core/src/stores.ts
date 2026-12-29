@@ -1,0 +1,31 @@
+import type { MemberStore } from "./auth/member-store.ts";
+import type { OAuthStore } from "./auth/oauth-store.ts";
+import type { ProviderCheckStore } from "./auth/provider-check-store.ts";
+import type { SessionStore } from "./auth/session-store.ts";
+import type { ChangeFeed } from "./changes/change-feed.ts";
+import type { CommentStore } from "./comments/comment-store.ts";
+import type { ContentStore } from "./content/content-store.ts";
+import type { DataStore } from "./data/data-store.ts";
+import type { DioramaStore } from "./dioramas/diorama-store.ts";
+import type { DraftStore } from "./dioramas/draft-store.ts";
+import type { CommentEventStore } from "./events/comment-event-store.ts";
+import type { EventSubscriptionStore } from "./events/subscription-store.ts";
+import type { OrgStore } from "./orgs/org-store.ts";
+import type { SharingStore } from "./sharing/sharing-store.ts";
+
+export type Stores = {
+  dioramas: DioramaStore;
+  changes: ChangeFeed;
+  commentEvents: CommentEventStore;
+  comments: CommentStore;
+  content: ContentStore;
+  data: DataStore;
+  eventSubscriptions: EventSubscriptionStore;
+  members: MemberStore;
+  oauth: OAuthStore;
+  orgs: OrgStore;
+  providerChecks: ProviderCheckStore;
+  sessions: SessionStore;
+  sharing: SharingStore;
+  drafts: DraftStore;
+};

@@ -1,0 +1,168 @@
+import type { ListScope } from "@diorama-server/core/dioramas/diorama-store";
+import type { TypeId } from "@diorama-server/core/type-ids";
+import type { z } from "zod";
+
+import type { listDioramasOutputSchema, VersionEntry } from "../../shared/diorama-tools.ts";
+import {
+  authored,
+  type Authorship,
+  type ModelText,
+  renderForModel,
+} from "../../shared/untrusted.ts";
+import { type PageState, subpageOf } from "../page-state.ts";
+import { isBehindLatest } from "../versions.ts";
+
+import { app, viewTeardown } from "./app.ts";
+import type { ShownDiorama } from "./state.ts";
+
+type Section = readonly ModelText[];
+
+// The page's own context and a summary of open comments share the view's one context slot.
+let pageContext: Section | undefined;
+let commentContext: Section | undefined;
+let versionContext: Section | undefined;
+let shownPageContext: Section | undefined;
+let sentContextUnfenced: string | undefined;
+let listContext: Section | undefined;
+let listShown = false;
+
+export const updateModelContext = async () => {
+  if (viewTeardown.signal.aborted || !app.getHostCapabilities()?.updateModelContext?.text) return;
+  const pageSections =
+    commentContext === undefined
+      ? [pageContext]
+      : [
+          pageContext && ["## Page context\n\n", ...pageContext],
+          ["## Comments\n\n", ...commentContext],
+        ];
+  const sections = listShown ? [listContext] : [versionContext, shownPageContext, ...pageSections];
+  const context = sections
+    .filter((section) => section !== undefined)
+    .flatMap((section) => ["\n\n", section].flat())
+    .slice(1);
+  const unfenced = JSON.stringify(context);
+  if (
+    (sentContextUnfenced === undefined && context.length === 0) ||
+    unfenced === sentContextUnfenced
+  )
+    return;
+  sentContextUnfenced = unfenced;
+  const text = context.length === 0 ? "No page context or open comments." : renderForModel(context);
+  await app.updateModelContext({ content: [{ type: "text", text }] });
+};
+
+export const updatePageContext = async (section: Section | undefined) => {
+  pageContext = section;
+  await updateModelContext();
+};
+
+/** Sent with the next page's summary, so leaving a page doesn't send a context of its own. */
+export const leavePage = () => {
+  pageContext = undefined;
+};
+
+export const updateShownPageContext = async (section: Section | undefined) => {
+  shownPageContext = section;
+  await updateModelContext();
+};
+
+export const updateCommentContext = async (section: Section | undefined) => {
+  commentContext = section;
+  await updateModelContext();
+};
+
+export const updateVersionContext = async (section: Section | undefined) => {
+  versionContext = section;
+  await updateModelContext();
+};
+
+export const updateListContext = async (section: Section | undefined) => {
+  listContext = section;
+  await updateModelContext();
+};
+
+export const showListContext = async (shown: boolean) => {
+  listShown = shown;
+  await updateModelContext();
+};
+
+export const forgetPageContext = async () => {
+  pageContext = undefined;
+  commentContext = undefined;
+  versionContext = undefined;
+  shownPageContext = undefined;
+  await updateModelContext();
+};
+
+export const titleForModel = ({
+  id,
+  title,
+  authorship,
+}: {
+  id: string;
+  title: string;
+  authorship: Authorship;
+}): Section => ["“", authored(title, authorship), `” (${id})`];
+
+export const versionSummary = ({
+  diorama,
+  version,
+  versions,
+  shownBy,
+}: {
+  diorama: { id: TypeId<"dio">; title: string; authorship: Authorship };
+  version: { id: TypeId<"ver">; number: number };
+  versions: readonly VersionEntry[];
+  shownBy: ShownDiorama["shownBy"];
+}): Section | undefined => {
+  const [latest] = versions;
+  const behind = isBehindLatest({ versions, shownId: version.id });
+  if (!behind && (shownBy === "opened" || shownBy === "published")) return undefined;
+  const shows = {
+    opened: "The view shows",
+    published: "The view shows",
+    moved: "The view moved on to a newer version, published since it opened:",
+    picked: "The person switched the view to",
+  }[shownBy];
+  return [
+    `${shows} version ${version.number} of `,
+    ...titleForModel(diorama),
+    behind && latest ? `, an older one: the latest is version ${latest.number}.` : ", the latest.",
+  ];
+};
+
+export const shownPageSummary = (page: PageState, authorship: Authorship): Section | undefined => {
+  const subpage = subpageOf(page);
+  if (!subpage) return undefined;
+  return subpage.path === undefined
+    ? ["The view left the entry page for a file that doesn't say which it is, such as a text file."]
+    : ["The view shows the page ", authored(subpage.path, authorship), ", not the entry page."];
+};
+
+const listedWhat: Record<ListScope, string> = {
+  direct: "dioramas, theirs and those shared with them",
+  owned: "dioramas that they own",
+  shared: "dioramas shared with them directly",
+  everyone: "dioramas shared with everyone in their organization",
+};
+
+export const listSummary = ({
+  query,
+  scope,
+  archived,
+  dioramas,
+  next_cursor,
+}: z.infer<typeof listDioramasOutputSchema>): Section => [
+  [
+    query === undefined
+      ? `The person listed the ${archived ? "archived " : ""}${listedWhat[scope]}, in the view.`
+      : `The person searched the ${archived ? "archived " : ""}${listedWhat[scope]}, in the view for "${query}".`,
+    dioramas.length === 0
+      ? "None are listed."
+      : `Listed, most recently updated first${next_cursor === undefined ? "" : ", with more to load"}:`,
+  ].join("\n"),
+  ...dioramas.flatMap(({ id, title, current_version: authorship }) => [
+    "\n- ",
+    ...titleForModel({ id, title, authorship }),
+  ]),
+];

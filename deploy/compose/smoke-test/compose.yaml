@@ -1,0 +1,51 @@
+# Changes to ../compose.yaml for smoke-test.sh. Paths are relative to ../compose.yaml.
+x-image: &image
+  image: diorama-server-smoke-test
+
+services:
+  traefik:
+    env_file: !reset []
+    environment:
+      CF_DNS_API_TOKEN: unused
+    # Without Let's Encrypt, Traefik serves its self-signed certificate.
+    extra_hosts:
+      - acme-v02.api.letsencrypt.org:127.0.0.1
+    ports: !override
+      - "127.0.0.1:4180:80"
+      - "127.0.0.1:4143:443"
+
+  migrate: *image
+
+  server:
+    <<: *image
+    environment:
+      OIDC_ALLOW_INSECURE_HTTP: "true"
+    depends_on:
+      dex:
+        condition: service_healthy
+
+  content: *image
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    configs:
+      - source: dex
+        target: /etc/dex/config.yaml
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:5558/healthz/ready"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+configs:
+  dex:
+    content: |
+      issuer: ${OIDC_ISSUER}
+      storage:
+        type: memory
+      web:
+        http: 0.0.0.0:5556
+      telemetry:
+        http: 0.0.0.0:5558
+      enablePasswordDB: true

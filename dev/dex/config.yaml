@@ -1,0 +1,61 @@
+issuer: https://localhost:5556/dex
+
+# sqlite3 and memory hang when a token is refreshed, until a release after v2.46.1 has dexidp/dex#4991.
+storage:
+  type: postgres
+  config:
+    host: dex-postgres
+    port: 5432
+    database: dex
+    user: dex
+    password: dex
+    ssl:
+      mode: disable
+
+web:
+  http: 0.0.0.0:5556
+
+telemetry:
+  http: 0.0.0.0:5558
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: diorama-dev
+    name: diorama (dev)
+    secret: diorama-dev-secret
+    redirectURIs:
+      - https://localhost:4000/auth/callback
+      # The image renders this with gomplate: a tunnel's callback (compose.tunnel.yaml), if any.
+      # {{- with getenv "TUNNEL_APP_HOST" }}
+      - https://{{ . }}/auth/callback
+      # {{- end }}
+
+enablePasswordDB: true
+
+staticPasswords:
+  - email: alice@example.com
+    username: alice
+    name: Alice
+    userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c3d01
+    groups: [staff, engineering, admins]
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+  - email: bob@example.com
+    username: bob
+    name: Bob
+    userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c3d02
+    groups: [staff, engineering]
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+  - email: carol@example.com
+    username: carol
+    name: Carol
+    userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c3d03
+    groups: [staff, design]
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+  - email: dave@contractor.example
+    username: dave
+    name: Dave
+    userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c3d04
+    groups: [contractors]
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"

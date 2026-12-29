@@ -1,0 +1,227 @@
+import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
+import type {
+  AccessSubject,
+  DioramaSharing,
+  SharingStore,
+  StoredAccessEntry,
+} from "@diorama-server/core/sharing/sharing-store";
+import { and, count, eq, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+
+import { isEntryOf, isEveryoneEntry, recheckAccess } from "./access.ts";
+import { recordChange } from "./changes.ts";
+import { countInWindow, sameMembership } from "./columns.ts";
+import { commitIf, type Database, retryWhileStale } from "./database.ts";
+import { eachOf, existsIn, foldCase, isAmong, now, selectRows } from "./expressions.ts";
+import { dioramaAccess, dioramas, memberships, orgs, personSearches, users } from "./schema.ts";
+
+const areEntriesOf = (subjects: AccessSubject[]) =>
+  or(
+    subjects.some(({ kind }) => kind === "everyone") ? isEveryoneEntry : undefined,
+    and(
+      eq(dioramaAccess.subject, "person"),
+      isAmong(
+        dioramaAccess.userId,
+        subjects.flatMap((subject) => (subject.kind === "person" ? [subject.userId] : [])),
+      ),
+    ),
+  );
+
+const personFromRow = (row: { userId: string; name: string | null; email: string | null }) => ({
+  userId: row.userId,
+  name: row.name ?? undefined,
+  email: row.email ?? undefined,
+});
+
+const owners = alias(users, "owners");
+
+const entriesChanged = (db: Database, dioramaId: string) =>
+  [
+    db
+      .update(dioramas)
+      .set({ accessVersion: sql`${dioramas.accessVersion} + 1` })
+      .where(eq(dioramas.id, dioramaId)),
+    recordChange(db, { dioramaId, topic: "access", change: {} }),
+  ] as const;
+
+const nameToSortBy = ({ subject }: StoredAccessEntry) =>
+  subject.kind === "everyone" ? undefined : foldCase(subject.name ?? subject.email ?? "");
+
+const byName = (one: StoredAccessEntry, other: StoredAccessEntry) => {
+  const [first, second] = [nameToSortBy(one), nameToSortBy(other)];
+  if (first === undefined || second === undefined)
+    return Number(first === undefined) - Number(second === undefined);
+  return first.localeCompare(second);
+};
+
+const readSharing = async (db: Database, dioramaId: string): Promise<DioramaSharing> => {
+  // One statement, so that the version belongs to the entries.
+  const rows = await db
+    .select({
+      version: dioramas.accessVersion,
+      orgName: orgs.name,
+      owner: { userId: owners.id, name: owners.name, email: owners.email },
+      subject: dioramaAccess.subject,
+      userId: dioramaAccess.userId,
+      role: dioramaAccess.role,
+      name: users.name,
+      email: users.email,
+      grantedBy: dioramaAccess.grantedBy,
+      grantedAt: dioramaAccess.grantedAt,
+    })
+    .from(dioramas)
+    .innerJoin(orgs, eq(orgs.id, dioramas.orgId))
+    .innerJoin(owners, eq(owners.id, dioramas.ownerId))
+    .leftJoin(dioramaAccess, eq(dioramaAccess.dioramaId, dioramas.id))
+    .leftJoin(users, eq(users.id, dioramaAccess.userId))
+    .where(eq(dioramas.id, dioramaId))
+    .orderBy(dioramaAccess.userId);
+  const [first] = rows;
+  if (!first) throw new Error("The diorama was purged");
+  return {
+    version: first.version,
+    orgName: first.orgName,
+    owner: personFromRow(first.owner),
+    // Not by when access was given, as changing a role would move the person.
+    entries: rows
+      .flatMap((row): StoredAccessEntry[] => {
+        const { subject, userId, role, grantedBy, grantedAt } = row;
+        if (subject === null || role === null || grantedAt === null) return [];
+        const granted = { role, grantedBy: grantedBy ?? undefined, grantedAt };
+        if (userId === null) return [{ ...granted, subject: { kind: "everyone" } }];
+        return [
+          {
+            ...granted,
+            subject: {
+              kind: "person",
+              ...personFromRow({ userId, name: row.name, email: row.email }),
+            },
+          },
+        ];
+      })
+      .toSorted(byName),
+  };
+};
+
+export const createSqliteSharingStore = (db: Database): SharingStore => ({
+  getSharing: async ({ dioramaId }) => readSharing(db, dioramaId),
+
+  saveSharing: async (access, { baseVersion, entries }) =>
+    retryWhileStale(async () => {
+      const { current, isUnchanged } = await recheckAccess(db, access);
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, diorama, principal } = current;
+
+      const people = peopleIn(entries);
+      const areMembers = and(
+        eq(memberships.orgId, diorama.orgId),
+        isAmong(memberships.userId, people),
+      );
+      const [stored, members] = await Promise.all([
+        readSharing(db, dioramaId),
+        db.select({ userId: memberships.userId }).from(memberships).where(areMembers),
+      ]);
+      const decision = decideSharing(
+        { baseVersion, entries },
+        {
+          version: stored.version,
+          entries: stored.entries.map(({ subject, role }) => ({ subject, role })),
+          memberIds: new Set(members.map(({ userId }) => userId)),
+        },
+      );
+      if (decision.outcome === "conflict") return { outcome: "conflict", current: stored };
+      if (decision.outcome === "unchanged") return { outcome: "saved", ...stored };
+      if (decision.outcome === "not-members") return decision;
+
+      const { changed, removed } = decision;
+      const replaced = [...removed, ...changed.map(({ subject }) => subject)];
+      const saved = await commitIf(
+        db,
+        and(
+          isUnchanged,
+          existsIn(
+            dioramas,
+            and(eq(dioramas.id, dioramaId), eq(dioramas.accessVersion, stored.version)),
+          ),
+          sql`(${db.select({ count: count() }).from(memberships).where(areMembers)}) = ${members.length}`,
+        ),
+        db
+          .delete(dioramaAccess)
+          .where(and(eq(dioramaAccess.dioramaId, dioramaId), areEntriesOf(replaced))),
+        db.insert(dioramaAccess).select(
+          selectRows(
+            dioramaAccess,
+            changed.map(({ subject, role }) => ({
+              subject: subject.kind,
+              userId: subject.kind === "person" ? subject.userId : null,
+              role,
+              dioramaId,
+              orgId: diorama.orgId,
+              grantedBy: principal.id,
+            })),
+            { grantedAt: now },
+          ),
+        ),
+        ...entriesChanged(db, dioramaId),
+      );
+      return saved.type === "refused"
+        ? "stale"
+        : { outcome: "saved", ...(await readSharing(db, dioramaId)) };
+    }),
+
+  findOrgMembersByEmail: async ({ principal }, emails, limit) => {
+    if (emails.length > limit.count) return { outcome: "rate-limited" };
+    const counted = await db
+      .insert(personSearches)
+      .values({ userId: principal.id, count: emails.length })
+      .onConflictDoUpdate({
+        target: personSearches.userId,
+        ...countInWindow(personSearches, limit, emails.length),
+      })
+      .returning({ userId: personSearches.userId });
+    if (counted.length === 0) return { outcome: "rate-limited" };
+    const searched = emails.map((email) => ({ email, folded: foldCase(email) }));
+    const found = await db
+      .select({
+        searchedEmail: sql`searched.value ->> 'email'`.mapWith(String),
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        emailVerified: users.emailVerified,
+        memberSince: memberships.createdAt,
+      })
+      .from(sql`${eachOf(searched)} as searched`)
+      .innerJoin(users, eq(users.foldedEmail, sql`searched.value ->> 'folded'`))
+      .innerJoin(
+        memberships,
+        sameMembership(memberships, { userId: users.id, orgId: principal.orgId }),
+      )
+      .orderBy(memberships.createdAt, users.id);
+    const peopleByEmail = Map.groupBy(found, ({ searchedEmail }) => searchedEmail);
+    return {
+      outcome: "found",
+      matches: emails.map((email) => ({
+        email,
+        people: (peopleByEmail.get(email) ?? []).map(({ memberSince, emailVerified, ...person }) =>
+          Object.assign(personFromRow(person), { memberSince, emailVerified }),
+        ),
+      })),
+    };
+  },
+
+  removeOwnEntry: async (access) =>
+    retryWhileStale(async () => {
+      const { current, isUnchanged } = await recheckAccess(db, access);
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, principal } = current;
+      const isOwnEntry = and(eq(dioramaAccess.dioramaId, dioramaId), isEntryOf(principal.id));
+      if ((await db.$count(dioramaAccess, isOwnEntry)) === 0) return { outcome: "no-entry" };
+      const removed = await commitIf(
+        db,
+        isUnchanged,
+        db.delete(dioramaAccess).where(isOwnEntry),
+        ...entriesChanged(db, dioramaId),
+      );
+      return removed.type === "refused" ? "stale" : { outcome: "removed" };
+    }),
+});

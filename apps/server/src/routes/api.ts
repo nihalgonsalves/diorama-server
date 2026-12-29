@@ -1,0 +1,312 @@
+import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
+import type { OrgMember } from "@diorama-server/core/auth/principal";
+import type { SessionStore } from "@diorama-server/core/auth/session-store";
+import type { Subscription } from "@diorama-server/core/changes/change-feed";
+import { latest } from "@diorama-server/core/changes/latest";
+import type { DioramaComments } from "@diorama-server/core/comments/comment-service";
+import { createConcurrencyLimiter } from "@diorama-server/core/concurrency";
+import type { ContentAccess } from "@diorama-server/core/content/content-access";
+import { bootstrapUrl, createContentHosts } from "@diorama-server/core/content/content-hosts";
+import type { Services } from "@diorama-server/core/services";
+import type {
+  AccessEntry,
+  DioramaSharing,
+  Person,
+} from "@diorama-server/core/sharing/sharing-store";
+import { typeId } from "@diorama-server/core/type-ids";
+import { annotateSpan } from "@diorama-server/telemetry/spans";
+import { OpenAPIHandler } from "@orpc/openapi/fetch";
+import { implement, onError, ORPCError } from "@orpc/server";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+
+import type { SessionEnv } from "../auth/session.ts";
+import type { Config } from "../config.ts";
+import { dioramaAttributes } from "../diorama-attributes.ts";
+import { logger } from "../logger.ts";
+import {
+  commentListFor,
+  memberSummary,
+  summariseWith,
+  type ViewedVersions,
+  versionHistoryFor,
+  versionListFor,
+} from "../mcp/summaries.ts";
+import { apiContract, apiPrefix } from "../shared/api.ts";
+import { refusalError, type ViewRouter } from "../view-router.ts";
+
+const historyPageSize = 20;
+
+const maxBodyBytes = 512 * 1024;
+
+const maxOpenStreamsPerPerson = 50;
+
+const sessionRecheck = Temporal.Duration.from({ minutes: 1 });
+
+const personSummary = ({ userId, name, email }: Person) => ({
+  user_id: typeId("usr", userId),
+  ...(name === undefined ? {} : { name }),
+  ...(email === undefined ? {} : { email }),
+});
+
+const sharingSummary = (sharing: DioramaSharing) => ({
+  version: sharing.version,
+  org_name: sharing.orgName,
+  owner: personSummary(sharing.owner),
+  entries: sharing.entries.map(({ subject, role }) => ({
+    subject:
+      subject.kind === "person"
+        ? { kind: subject.kind, ...personSummary(subject) }
+        : { kind: subject.kind },
+    role,
+  })),
+});
+
+const createApiRouter = ({
+  config,
+  contentAccess,
+  getSession,
+  dioramasFor,
+  commentsFor,
+  sharingFor,
+  oauthStore,
+  sessionStore,
+  viewRouter,
+}: {
+  config: Config;
+  contentAccess: ContentAccess;
+  getSession: SessionStore["getSession"];
+  dioramasFor: Services["dioramasFor"];
+  commentsFor: Services["commentsFor"];
+  sharingFor: Services["sharingFor"];
+  oauthStore: OAuthStore;
+  sessionStore: SessionStore;
+  viewRouter: ViewRouter;
+}) => {
+  const hosts = createContentHosts(config);
+  const openStreams = createConcurrencyLimiter(maxOpenStreamsPerPerson);
+  const api = implement(apiContract).$context<{ principal: OrgMember; sessionIdHash: string }>();
+
+  /**
+   * What `watch` sends, failing as not found once it sends nothing, and as unauthorized once the
+   * viewer's session ends.
+   */
+  const whileSignedIn = async function* whileSignedIn<T>(
+    {
+      context,
+      signal,
+      errors,
+    }: {
+      context: { principal: OrgMember; sessionIdHash: string };
+      signal?: AbortSignal | undefined;
+      errors: Record<"NOT_FOUND" | "UNAUTHORIZED" | "TOO_MANY_REQUESTS", () => Error>;
+    },
+    watch: (
+      onValue: (value: T | undefined) => void,
+      onError: (error: unknown) => void,
+    ) => Subscription,
+  ): AsyncGenerator<T> {
+    await using slot = await openStreams.acquire(context.principal.id);
+    if (slot.outcome === "at-capacity") throw errors.TOO_MANY_REQUESTS();
+    yield* latest<T>(({ send, fail }) => {
+      const checkSession = async () => {
+        if (!(await getSession(context.sessionIdHash))) fail(errors.UNAUTHORIZED());
+      };
+      const sessionCheck = setInterval(() => {
+        checkSession().catch(fail);
+      }, sessionRecheck.total("milliseconds"));
+      const stopping = new AsyncDisposableStack();
+      stopping.use(
+        watch((value) => {
+          if (value === undefined) fail(errors.NOT_FOUND());
+          else send(value);
+        }, fail),
+      );
+      stopping.defer(() => {
+        clearInterval(sessionCheck);
+      });
+      return stopping;
+    }, signal);
+  };
+
+  return api.router({
+    ...viewRouter,
+    dioramas: {
+      ...viewRouter.dioramas,
+      purge: api.dioramas.purge.handler(async ({ context, input, errors }) => {
+        const purged = await dioramasFor(context.principal).purge(input.diorama_id);
+        if (purged.outcome !== "purged") throw refusalError(errors, purged);
+        for (const error of purged.fileErrors) {
+          logger.error("Deleting a purged diorama's files failed: they stay queued", { error });
+        }
+      }),
+      history: api.dioramas.history.handler(async ({ context, input, errors }) => {
+        const listed = await dioramasFor(context.principal).versionHistory(input.diorama_id, {
+          before: input.before,
+          limit: historyPageSize,
+        });
+        if (listed.outcome !== "listed") throw refusalError(errors, listed);
+        return versionHistoryFor(context.principal, listed);
+      }),
+      restoreVersion: api.dioramas.restoreVersion.handler(async ({ context, input, errors }) => {
+        const restored = await dioramasFor(context.principal).restoreVersion({
+          dioramaId: input.diorama_id,
+          versionId: input.version_id,
+          baseVersionId: input.base_version_id,
+        });
+        if (restored.outcome === "conflict") throw errors.CONFLICT();
+        if (restored.outcome === "invalid") throw errors.BAD_REQUEST({ message: restored.message });
+        if (restored.outcome !== "published") throw refusalError(errors, restored);
+        return { diorama: summariseWith(config, context.principal)(restored.diorama) };
+      }),
+      watchVersions: api.dioramas.watchVersions.handler(async function* (options) {
+        const { context, input } = options;
+        const listings = whileSignedIn<ViewedVersions>(options, (onVersions, failed) =>
+          dioramasFor(context.principal).watchVersions(input.diorama_id, {
+            onVersions,
+            onError: failed,
+          }),
+        );
+        for await (const viewed of listings) yield versionListFor(context.principal, viewed);
+      }),
+    },
+    comments: {
+      ...viewRouter.comments,
+      watch: api.comments.watch.handler(async function* (options) {
+        const { context, input } = options;
+        const listings = whileSignedIn<DioramaComments>(options, (onComments, failed) =>
+          commentsFor({ principal: context.principal }).watch(input.diorama_id, {
+            onComments,
+            onError: failed,
+          }),
+        );
+        for await (const listed of listings) yield commentListFor(context.principal, listed);
+      }),
+    },
+    sharing: {
+      get: api.sharing.get.handler(async ({ context, input, errors }) => {
+        const read = await sharingFor(context.principal).get(input.diorama_id);
+        if (read.outcome !== "read") throw refusalError(errors, read);
+        return sharingSummary(read);
+      }),
+      save: api.sharing.save.handler(async ({ context, input, errors }) => {
+        const saved = await sharingFor(context.principal).save(input.diorama_id, {
+          baseVersion: input.base_version,
+          entries: input.entries.map(({ subject, role }): AccessEntry => ({
+            subject:
+              subject.kind === "person" ? { kind: subject.kind, userId: subject.user_id } : subject,
+            role,
+          })),
+        });
+        if (saved.outcome === "saved") return sharingSummary(saved);
+        if (saved.outcome === "conflict") {
+          throw errors.CONFLICT({ data: sharingSummary(saved.current) });
+        }
+        if (saved.outcome === "invalid") throw errors.BAD_REQUEST({ message: saved.message });
+        if (saved.outcome === "not-members") {
+          throw errors.NOT_MEMBERS({
+            data: { user_ids: saved.userIds.map((id) => typeId("usr", id)) },
+          });
+        }
+        throw refusalError(errors, saved);
+      }),
+      leave: api.sharing.leave.handler(async ({ context, input, errors }) => {
+        const left = await sharingFor(context.principal).leave(input.diorama_id);
+        if (left.outcome !== "removed" && left.outcome !== "no-entry") {
+          throw refusalError(errors, left);
+        }
+      }),
+      findPeople: api.sharing.findPeople.handler(async ({ context, input, errors }) => {
+        const found = await sharingFor(context.principal).findPeople(
+          input.diorama_id,
+          input.emails,
+        );
+        if (found.outcome === "rate-limited") throw errors.TOO_MANY_REQUESTS();
+        if (found.outcome !== "found") throw refusalError(errors, found);
+        return {
+          matches: found.matches.map(({ email, people }) => ({
+            email,
+            people: people.map((person) =>
+              Object.assign(personSummary(person), {
+                email_verified: person.emailVerified,
+                member_since: person.memberSince.toString(),
+              }),
+            ),
+          })),
+        };
+      }),
+    },
+    connectedApps: {
+      disconnect: api.connectedApps.disconnect.handler(async ({ context, input }) =>
+        oauthStore.disconnectClients(context.principal.id, { clientId: input.client_id }),
+      ),
+      disconnectAll: api.connectedApps.disconnectAll.handler(async ({ context }) =>
+        oauthStore.disconnectClients(context.principal.id, "all"),
+      ),
+    },
+    signedInBrowsers: {
+      signOut: api.signedInBrowsers.signOut.handler(async ({ context, input }) =>
+        sessionStore.endSessions(context.principal.id, { publicId: input.id }),
+      ),
+      signOutOthers: api.signedInBrowsers.signOutOthers.handler(async ({ context }) =>
+        sessionStore.endSessions(context.principal.id, { allExceptIdHash: context.sessionIdHash }),
+      ),
+    },
+    session: {
+      me: api.session.me.handler(({ context }) => memberSummary(context.principal)),
+    },
+    shell: {
+      bootstrap: api.shell.bootstrap.handler(async ({ context, input, errors }) => {
+        const begun = await contentAccess.beginViewing(context.principal, {
+          dioramaId: input.diorama_id,
+          versionId: input.version_id,
+          heldBy: { kind: "session", sessionIdHash: context.sessionIdHash },
+          frameAncestors: [config.publicUrl.origin],
+          bindingHash: input.binding_hash,
+        });
+        if (!begun) throw errors.NOT_FOUND();
+
+        const url = bootstrapUrl(hosts.versionOrigin(begun.version), begun.token, input.path);
+        return { url, title: begun.title };
+      }),
+    },
+  });
+};
+
+export const apiErrorResponse = (
+  code: "UNAUTHORIZED" | "NOT_FOUND" | "PAYLOAD_TOO_LARGE",
+): Response => {
+  const error = new ORPCError(code);
+  return Response.json(error.toJSON(), { status: error.status });
+};
+
+export const apiBodyLimit = bodyLimit({
+  maxSize: maxBodyBytes,
+  onError: () => apiErrorResponse("PAYLOAD_TOO_LARGE"),
+});
+
+export const createApiHandler = (dependencies: Parameters<typeof createApiRouter>[0]) => {
+  const handler = new OpenAPIHandler(createApiRouter(dependencies), {
+    clientInterceptors: [
+      async (call) => {
+        annotateSpan({ "rpc.method": call.path.join("."), ...dioramaAttributes(call.input) });
+        return call.next();
+      },
+    ],
+    interceptors: [
+      onError((error) => {
+        if (!(error instanceof ORPCError) || error.status >= 500) {
+          logger.error("API request failed", { error });
+        }
+      }),
+    ],
+  });
+
+  return async (c: Context<SessionEnv>): Promise<Response> => {
+    const { matched, response } = await handler.handle(c.req.raw, {
+      prefix: apiPrefix,
+      context: { principal: c.var.principal, sessionIdHash: c.var.sessionIdHash },
+    });
+    return matched ? response : apiErrorResponse("NOT_FOUND");
+  };
+};

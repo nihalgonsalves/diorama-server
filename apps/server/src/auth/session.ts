@@ -1,0 +1,227 @@
+import {
+  type OrgMember,
+  type OrgRole,
+  type SignedInMember,
+  signInOf,
+} from "@diorama-server/core/auth/principal";
+import { sameOriginPath } from "@diorama-server/core/auth/same-origin-path";
+import type { SessionStore } from "@diorama-server/core/auth/session-store";
+import { generateSecret, hashSecret } from "@diorama-server/core/crypto/secrets";
+import { returnPathSchema } from "@diorama-server/protocol/shell";
+import { zValidator } from "@hono/zod-validator";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { defineMiddleware } from "hono/handler";
+import { z } from "zod";
+
+import type { Config } from "../config.ts";
+
+import { accessLifetime } from "./access-lifetime.ts";
+import { browserLabel } from "./browser-label.ts";
+import { cookiePolicy } from "./cookies.ts";
+import type { SignInContinuation } from "./pending-login.ts";
+import type { ProviderChecks } from "./provider-checks.ts";
+import type { UpstreamLogin, UpstreamSignInResult } from "./upstream-login.ts";
+
+const providerCheckInterval = Temporal.Duration.from({ hours: 1 });
+
+const loginQuerySchema = z.object({
+  return_to: z.optional(returnPathSchema),
+});
+
+export const signedOutPath = "/signed-out";
+
+export type SessionEnv = { Variables: { principal: OrgMember; sessionIdHash: string } };
+
+export type OptionalSessionEnv = {
+  Variables: { signedIn?: { principal: OrgMember; orgRole: OrgRole; sessionIdHash: string } };
+};
+
+const signInFailed = (c: Context) => c.text("Signing in failed. Try again.", 502);
+
+export const createBrowserSessions = ({
+  config,
+  sessions,
+  providerChecks,
+  upstreamLogin,
+}: {
+  config: Config;
+  sessions: SessionStore;
+  providerChecks: ProviderChecks;
+  upstreamLogin: UpstreamLogin;
+}) => {
+  const cookies = cookiePolicy(config);
+  const cookieName = cookies.name("session");
+
+  const sessionIdHash = (c: Context) => {
+    const id = getCookie(c, cookieName);
+    return id === undefined ? undefined : hashSecret(id);
+  };
+
+  const getSession: SessionStore["getSession"] = async (idHash) => {
+    const session = await sessions.getSession(idHash);
+    if (!session) return undefined;
+    const checkFrom = session.providerConfirmedAt.add(providerCheckInterval);
+    const isCheckDue =
+      session.canAskProvider && Temporal.Instant.compare(Temporal.Now.instant(), checkFrom) >= 0;
+    if (!isCheckDue && providerChecks.isFromConfiguredProvider(session.principal)) return session;
+
+    const standing = await providerChecks.check(session.principal, {
+      confirmedWithin: providerCheckInterval,
+    });
+    switch (standing) {
+      case "confirmed":
+        return sessions.getSession(idHash);
+      case "unverifiable":
+      case "unavailable":
+        return session;
+      case "access-ended":
+      case "unavailable-too-long":
+        return undefined;
+      default:
+        return standing satisfies never;
+    }
+  };
+
+  const liveSession = async (c: Context) => {
+    const idHash = sessionIdHash(c);
+    const session = idHash === undefined ? undefined : await getSession(idHash);
+    if (idHash === undefined || !session) return undefined;
+
+    return {
+      idHash,
+      principal: session.principal,
+      orgRole: session.orgRole,
+      signedInAt: session.signedInAt,
+    };
+  };
+
+  const startSession = async (
+    c: Context,
+    member: SignedInMember,
+  ): Promise<{ type: "started"; idHash: string } | { type: "access-ended-since-sign-in" }> => {
+    const previousIdHash = sessionIdHash(c);
+    if (previousIdHash !== undefined) await sessions.deleteSession(previousIdHash);
+
+    const id = generateSecret();
+    const idHash = hashSecret(id);
+    const creation = await sessions.createSession(
+      idHash,
+      signInOf(member),
+      accessLifetime,
+      browserLabel(c.req.header("user-agent")),
+    );
+    switch (creation) {
+      case "access-ended-since-sign-in":
+        return { type: creation };
+      case "created":
+        setCookie(c, cookieName, id, {
+          ...cookies.options,
+          maxAge: accessLifetime.total("seconds"),
+        });
+        return { type: "started", idHash };
+      default:
+        return creation satisfies never;
+    }
+  };
+
+  const startSessionUnlessOneIsLive = async (
+    c: Context,
+    member: SignedInMember,
+  ): Promise<
+    | { type: "started"; idHash: string }
+    | { type: "already-live"; idHash: string; principal: OrgMember }
+    | { type: "access-ended-since-sign-in" }
+  > => {
+    const current = await liveSession(c);
+    return current
+      ? { type: "already-live", idHash: current.idHash, principal: current.principal }
+      : startSession(c, member);
+  };
+
+  const finishSignIn = async (
+    c: Context,
+    { returnTo }: Extract<SignInContinuation, { kind: "browser" }>,
+    result: UpstreamSignInResult,
+  ) => {
+    if (result.outcome === "refused") return c.text("Signing in was cancelled.", 400);
+    if (result.outcome === "not-admitted") {
+      if (!(await liveSession(c))) deleteCookie(c, cookieName, cookies.options);
+      return c.text(`This account can't sign in to ${result.orgName}.`, 403);
+    }
+    if (result.outcome === "failed") return signInFailed(c);
+
+    const start = await startSession(c, result);
+    switch (start.type) {
+      case "access-ended-since-sign-in":
+        return signInFailed(c);
+      case "started":
+        return c.redirect(returnTo, 303);
+      default:
+        return start satisfies never;
+    }
+  };
+
+  const requireSession = (refuse: (c: Context) => Response) =>
+    defineMiddleware<SessionEnv>(async (c, next) => {
+      const session = await liveSession(c);
+      if (!session) return refuse(c);
+      c.set("principal", session.principal);
+      c.set("sessionIdHash", session.idHash);
+      return next();
+    });
+
+  const loadSession = defineMiddleware<OptionalSessionEnv>(async (c, next) => {
+    const session = await liveSession(c);
+    if (session) {
+      c.set("signedIn", {
+        principal: session.principal,
+        orgRole: session.orgRole,
+        sessionIdHash: session.idHash,
+      });
+    }
+    return next();
+  });
+
+  const routes = new Hono();
+
+  routes.get(
+    "/auth/login",
+    zValidator("query", loginQuerySchema, (result, c) =>
+      result.success ? undefined : c.text("Invalid return_to.", 400),
+    ),
+    async (c) => {
+      const beginning = await upstreamLogin.begin(c, {
+        kind: "browser",
+        returnTo: sameOriginPath(c.req.valid("query").return_to, config.publicUrl),
+      });
+      switch (beginning.type) {
+        case "redirect":
+          return beginning.response;
+        case "request-too-long":
+          return c.text("Invalid return_to.", 400);
+        default:
+          return beginning satisfies never;
+      }
+    },
+  );
+
+  routes.post("/auth/logout", async (c) => {
+    const idHash = sessionIdHash(c);
+    if (idHash !== undefined) await sessions.deleteSession(idHash);
+    deleteCookie(c, cookieName, cookies.options);
+    return c.redirect(signedOutPath, 303);
+  });
+
+  return {
+    routes,
+    finishSignIn,
+    requireSession,
+    loadSession,
+    getSession,
+    liveSession,
+    startSessionUnlessOneIsLive,
+  };
+};
+
+export type BrowserSessions = ReturnType<typeof createBrowserSessions>;

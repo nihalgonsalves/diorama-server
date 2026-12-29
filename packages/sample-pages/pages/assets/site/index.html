@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Assets</title>
+    <meta
+      name="description"
+      content="Loads a stylesheet, scripts, images, audio and JSON by relative path, to check that a diorama's own files and binary files are served."
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js"></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        margin-bottom: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-secondary);
+      }
+      li[data-result="pass"] {
+        background: var(--color-background-success);
+        color: var(--color-text-success);
+      }
+      li[data-result="fail"] {
+        background: var(--color-background-danger);
+        color: var(--color-text-danger);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Assets</h1>
+    <p>
+      Each check should pass: the page's own files load by relative path, text and binary alike.
+    </p>
+    <p id="summary" role="status">Running…</p>
+    <ul id="results"></ul>
+    <script type="module">
+      const loadImage = (src) =>
+        new Promise((resolve, reject) => {
+          const image = new Image();
+          image.addEventListener("load", () => resolve(image));
+          image.addEventListener("error", () => reject(new Error(`${src} didn't load`)));
+          image.src = src;
+        });
+
+      const checks = {
+        "the stylesheet applies": () => {
+          if (
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--assets-stylesheet")
+              .trim() !== "loaded"
+          )
+            throw new Error("its rules are missing");
+        },
+        "the classic script ran": () => {
+          if (globalThis.assetsScriptRan !== true) throw new Error("it didn't run");
+        },
+        "the module imports": async () => {
+          const { loaded } = await import("./module.js");
+          if (!loaded) throw new Error("wrong export");
+        },
+        "the SVG loads": async () => {
+          await loadImage("dot.svg");
+        },
+        "the PNG loads at 16 by 16": async () => {
+          const image = await loadImage("pixel.png");
+          if (image.naturalWidth !== 16) throw new Error(`${image.naturalWidth} pixels wide`);
+        },
+        "the WAV arrives intact": async () => {
+          const bytes = new Uint8Array(
+            await fetch("beep.wav").then((response) => response.arrayBuffer()),
+          );
+          const magic = new TextDecoder().decode(bytes.slice(0, 4));
+          if (magic !== "RIFF") throw new Error(`starts with ${magic}`);
+          return `${bytes.byteLength} bytes`;
+        },
+        "the JSON parses": async () => {
+          const data = await fetch("data.json").then((response) => response.json());
+          if (data.assets !== "ok") throw new Error(JSON.stringify(data));
+        },
+        "a data: image loads": async () => {
+          await loadImage(
+            "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E",
+          );
+        },
+      };
+
+      const list = document.getElementById("results");
+      const outcomes = await Promise.all(
+        Object.entries(checks).map(async ([name, check]) => {
+          const item = list.appendChild(document.createElement("li"));
+          item.dataset.check = name;
+          const [passed, detail] = await Promise.resolve()
+            .then(check)
+            .then(
+              (detail) => [true, detail],
+              (error) => [false, error.message],
+            );
+          item.dataset.result = passed ? "pass" : "fail";
+          item.textContent = `${passed ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`;
+          return passed;
+        }),
+      );
+      const failed = outcomes.filter((passed) => !passed).length;
+      document.getElementById("summary").textContent =
+        failed === 0
+          ? `All ${outcomes.length} checks pass.`
+          : `${failed} of ${outcomes.length} checks fail.`;
+    </script>
+  </body>
+</html>

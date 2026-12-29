@@ -1,12 +1,15 @@
 name: build
-on: [push]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
-  lint:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,22 +20,93 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm build
-  build:
+      - run: pnpm check
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
-      - name: Build image
-        uses: docker/build-push-action@v7.4.0
+      - uses: pnpm/setup@v3.2.0
         with:
-          tags: nihalgonsalves/node-typescript-oxlint-template:latest
-          load: true
-      - name: Run image
-        run: docker run nihalgonsalves/node-typescript-oxlint-template
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm codegen
+      - run: pnpm test
+  codegen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3.2.0
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm codegen
+      - name: Fail if codegen changed any files
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+  compose-example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: deploy/compose/smoke-test/smoke-test.sh
+  e2e:
+    name: e2e (${{ matrix.storage }}, ${{ matrix.project }}, ${{ matrix.shard }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { storage: postgres, project: chromium, shard: 1/2 }
+          - { storage: postgres, project: chromium, shard: 2/2 }
+          - { storage: postgres, project: firefox, shard: 1/2 }
+          - { storage: postgres, project: firefox, shard: 2/2 }
+          - { storage: postgres, project: webkit, shard: 1/1 }
+          - { storage: sqlite, project: chromium, shard: 1/2 }
+          - { storage: sqlite, project: chromium, shard: 2/2 }
+    env:
+      E2E_STORAGE: ${{ matrix.storage }}
+      PROJECT: ${{ matrix.project }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3.2.0
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm --filter @diorama-server/e2e exec playwright install --with-deps "$PROJECT"
+      - run: pnpm test:e2e --project="$PROJECT" --shard="$SHARD"
+      - name: Check that the servers exit cleanly when they are stopped
+        run: |
+          mapfile -t containers < <(for service in server content; do
+            docker ps --quiet --filter "label=com.docker.compose.service=$service"
+          done)
+          test "${#containers[@]}" = 2
+          docker stop "${containers[@]}"
+          exit_codes=$(docker inspect --format '{{.State.ExitCode}}' "${containers[@]}")
+          echo "$exit_codes"
+          test "$(echo "$exit_codes" | sort --unique)" = 0
+      - name: Name the report
+        if: failure() || cancelled()
+        run: echo "REPORT=$E2E_STORAGE-$PROJECT-${SHARD%/*}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure() || cancelled()
+        with:
+          name: playwright-report-${{ env.REPORT }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

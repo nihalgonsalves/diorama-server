@@ -1,3 +1,18 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
 allowBuilds:
   lefthook: true
+  "@modelcontextprotocol/inspector": false
+  "@parcel/watcher": false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
+  workerd: false
 minimumReleaseAge: 1440 # 1 day
+minimumReleaseAgeExclude:
+  - "@modelcontextprotocol/ext-apps@2.2.0"
+  - waku@1.0.0-rc.8
+patchedDependencies:
+  zod@4.6.7: patches/zod@4.6.7.patch

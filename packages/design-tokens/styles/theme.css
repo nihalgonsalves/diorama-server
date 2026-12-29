@@ -1,0 +1,140 @@
+/*
+ * Design tokens, named after the MCP Apps style variables (`McpUiStyleVariableKey`) so that a
+ * host's values replace these defaults. The app's pages and every diorama page get them. The only
+ * literal colours and sizes live here and in tokens.css.
+ */
+:root {
+  --color-background-primary: light-dark(oklch(1 0 0), oklch(0.145 0.008 326));
+  --color-background-secondary: light-dark(oklch(0.96 0.003 325.6), oklch(0.212 0.019 322.12));
+  --color-background-tertiary: light-dark(oklch(0.922 0.005 325.62), oklch(0.263 0.024 320.12));
+  --color-background-inverse: light-dark(oklch(0.145 0.008 326), oklch(0.985 0 0));
+  --color-background-ghost: transparent;
+  --color-background-info: light-dark(oklch(0.95 0.03 250), oklch(0.3 0.06 250));
+  --color-background-danger: light-dark(oklch(0.95 0.04 27), oklch(0.3 0.08 25));
+  --color-background-success: light-dark(oklch(0.95 0.05 150), oklch(0.3 0.06 150));
+  --color-background-warning: light-dark(oklch(0.96 0.06 85), oklch(0.32 0.06 80));
+  --color-background-disabled: light-dark(oklch(0.96 0.003 325.6), oklch(0.263 0.024 320.12));
+
+  --color-text-primary: light-dark(oklch(0.145 0.008 326), oklch(0.985 0 0));
+  --color-text-secondary: light-dark(oklch(0.542 0.034 322.5), oklch(0.711 0.019 323.02));
+  --color-text-tertiary: light-dark(oklch(0.65 0.025 323), oklch(0.6 0.025 323));
+  --color-text-inverse: light-dark(oklch(0.985 0 0), oklch(0.145 0.008 326));
+  --color-text-ghost: light-dark(oklch(0.542 0.034 322.5 / 60%), oklch(0.711 0.019 323.02 / 60%));
+  --color-text-info: light-dark(oklch(0.5 0.15 250), oklch(0.75 0.12 250));
+  --color-text-danger: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --color-text-success: light-dark(oklch(0.5 0.13 150), oklch(0.75 0.14 150));
+  --color-text-warning: light-dark(oklch(0.55 0.12 70), oklch(0.8 0.13 80));
+  --color-text-disabled: light-dark(oklch(0.7 0.015 323), oklch(0.5 0.015 323));
+
+  --color-border-primary: light-dark(oklch(0.87 0.008 325.62), oklch(1 0 0 / 15%));
+  --color-border-secondary: light-dark(oklch(0.922 0.005 325.62), oklch(1 0 0 / 10%));
+  --color-border-tertiary: light-dark(oklch(0.96 0.003 325.6), oklch(1 0 0 / 6%));
+  --color-border-inverse: light-dark(oklch(0.985 0 0 / 30%), oklch(0.145 0.008 326 / 30%));
+  --color-border-ghost: transparent;
+  --color-border-info: light-dark(oklch(0.6 0.15 250), oklch(0.65 0.12 250));
+  --color-border-danger: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --color-border-success: light-dark(oklch(0.6 0.13 150), oklch(0.65 0.14 150));
+  --color-border-warning: light-dark(oklch(0.7 0.13 75), oklch(0.7 0.13 80));
+  --color-border-disabled: light-dark(oklch(0.922 0.005 325.62), oklch(1 0 0 / 6%));
+
+  --color-ring-primary: light-dark(oklch(0.711 0.019 323.02), oklch(0.542 0.034 322.5));
+  --color-ring-secondary: light-dark(oklch(0.87 0.008 325.62), oklch(0.435 0.029 321.78));
+  --color-ring-inverse: light-dark(oklch(0.985 0 0), oklch(0.145 0.008 326));
+  --color-ring-info: light-dark(oklch(0.6 0.15 250), oklch(0.65 0.12 250));
+  --color-ring-danger: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --color-ring-success: light-dark(oklch(0.6 0.13 150), oklch(0.65 0.14 150));
+  --color-ring-warning: light-dark(oklch(0.7 0.13 75), oklch(0.7 0.13 80));
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-text-xs-size: 0.75rem;
+  --font-text-sm-size: 0.875rem;
+  --font-text-md-size: 1rem;
+  --font-text-lg-size: 1.125rem;
+  --font-text-xs-line-height: 1rem;
+  --font-text-sm-line-height: 1.25rem;
+  --font-text-md-line-height: 1.5rem;
+  --font-text-lg-line-height: 1.75rem;
+  --font-heading-xs-size: 0.875rem;
+  --font-heading-sm-size: 1rem;
+  --font-heading-md-size: 1.25rem;
+  --font-heading-lg-size: 1.5rem;
+  --font-heading-xl-size: 1.875rem;
+  --font-heading-2xl-size: 2.25rem;
+  --font-heading-3xl-size: 3rem;
+  --font-heading-xs-line-height: 1.25rem;
+  --font-heading-sm-line-height: 1.5rem;
+  --font-heading-md-line-height: 1.75rem;
+  --font-heading-lg-line-height: 2rem;
+  --font-heading-xl-line-height: 2.25rem;
+  --font-heading-2xl-line-height: 2.5rem;
+  --font-heading-3xl-line-height: 1;
+
+  --border-radius-xs: 0.15rem;
+  --border-radius-sm: 0.3rem;
+  --border-radius-md: 0.45rem;
+  --border-radius-lg: 0.65rem;
+  --border-radius-xl: 0.9rem;
+  --border-radius-full: 9999px;
+  --border-width-regular: 1px;
+
+  --shadow-hairline: 0 0 0 1px light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%));
+  --shadow-sm: 0 1px 2px light-dark(oklch(0 0 0 / 8%), oklch(0 0 0 / 40%));
+  --shadow-md: 0 4px 16px light-dark(oklch(0 0 0 / 12%), oklch(0 0 0 / 45%));
+  --shadow-lg: 0 8px 32px light-dark(oklch(0 0 0 / 18%), oklch(0 0 0 / 55%));
+
+  /* Our own, beyond the MCP Apps set. */
+  --color-background-brand: light-dark(oklch(0.457 0.24 277.023), oklch(0.398 0.195 277.366));
+  --color-text-on-brand: oklch(0.962 0.018 272.314);
+  --border-width-thick: 2px;
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+}
+
+/* Text has at least 7:1 contrast on the neutral backgrounds, and borders 3:1. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-background-info: light-dark(oklch(0.97 0.02 250), oklch(0.25 0.05 250));
+    --color-background-danger: light-dark(oklch(0.97 0.02 27), oklch(0.25 0.06 25));
+    --color-background-success: light-dark(oklch(0.97 0.03 150), oklch(0.25 0.05 150));
+    --color-background-warning: light-dark(oklch(0.97 0.04 85), oklch(0.25 0.05 80));
+
+    --color-text-secondary: light-dark(oklch(0.35 0.034 322.5), oklch(0.88 0.015 323));
+    --color-text-tertiary: light-dark(oklch(0.4 0.03 323), oklch(0.82 0.02 323));
+    --color-text-ghost: light-dark(oklch(0.4 0.03 323), oklch(0.82 0.02 323));
+    --color-text-info: light-dark(oklch(0.4 0.14 250), oklch(0.85 0.08 250));
+    --color-text-danger: light-dark(oklch(0.42 0.17 27.325), oklch(0.83 0.1 22.216));
+    --color-text-success: light-dark(oklch(0.39 0.1 150), oklch(0.85 0.12 150));
+    --color-text-warning: light-dark(oklch(0.41 0.09 70), oklch(0.87 0.12 80));
+    --color-text-disabled: light-dark(oklch(0.54 0.015 323), oklch(0.68 0.015 323));
+
+    --color-border-primary: light-dark(oklch(0.45 0.03 323), oklch(0.75 0.02 323));
+    --color-border-secondary: light-dark(oklch(0.6 0.025 323), oklch(0.6 0.025 323));
+    --color-border-tertiary: light-dark(oklch(0.6 0.025 323), oklch(0.6 0.025 323));
+    --color-border-inverse: light-dark(oklch(0.75 0.02 323), oklch(0.45 0.03 323));
+    --color-border-info: light-dark(oklch(0.4 0.14 250), oklch(0.85 0.08 250));
+    --color-border-danger: light-dark(oklch(0.42 0.17 27.325), oklch(0.83 0.1 22.216));
+    --color-border-success: light-dark(oklch(0.39 0.1 150), oklch(0.85 0.12 150));
+    --color-border-warning: light-dark(oklch(0.41 0.09 70), oklch(0.87 0.12 80));
+    --color-border-disabled: light-dark(oklch(0.6 0.025 323), oklch(0.6 0.025 323));
+
+    --color-ring-primary: light-dark(oklch(0.145 0.008 326), oklch(0.985 0 0));
+    --color-ring-secondary: light-dark(oklch(0.45 0.03 323), oklch(0.75 0.02 323));
+    --color-ring-info: light-dark(oklch(0.4 0.14 250), oklch(0.85 0.08 250));
+    --color-ring-danger: light-dark(oklch(0.42 0.17 27.325), oklch(0.83 0.1 22.216));
+    --color-ring-success: light-dark(oklch(0.39 0.1 150), oklch(0.85 0.12 150));
+    --color-ring-warning: light-dark(oklch(0.41 0.09 70), oklch(0.87 0.12 80));
+
+    --color-background-brand: light-dark(oklch(0.4 0.22 277.023), oklch(0.82 0.1 277));
+    --color-text-on-brand: light-dark(oklch(1 0 0), oklch(0.145 0.008 326));
+  }
+}

@@ -1,0 +1,200 @@
+# The end-to-end tests run against this stack, which has the production image. Its ports are its own,
+# so it can run beside `pnpm dev`. e2e/src/stack.ts writes generated/ and then starts the stack.
+# It gives each worktree its own name and ports.
+name: ${E2E_NAME:-diorama-e2e}
+
+x-image: &image
+  build:
+    context: ../../..
+  image: ${E2E_NAME:-diorama-e2e}:latest
+
+x-site: &site
+  NODE_ENV: test
+  APP_URL: https://localhost:${E2E_APP_PORT:-4100}
+  CONTENT_URL: https://content.localhost:${E2E_CONTENT_PORT:-4102}
+  S3_ENDPOINT: http://s3:8333
+  S3_BUCKET: diorama
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *image
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  content-database-login:
+    image: postgres:19-alpine
+    environment:
+      PGPASSWORD: postgres
+    command:
+      - psql
+      - --host=postgres
+      - --username=postgres
+      - --set=ON_ERROR_STOP=1
+      - --command=DO $$$$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'diorama_content_e2e') THEN CREATE ROLE diorama_content_e2e LOGIN PASSWORD 'diorama_content_e2e'; END IF; END $$$$
+      - --command=GRANT diorama_content TO diorama_content_e2e
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The servers share this network namespace, so the issuer and public URLs resolve to Caddy both
+  # from the host and from inside the server containers.
+  caddy:
+    image: caddy:2.11.9
+    environment:
+      E2E_APP_PORT: ${E2E_APP_PORT:-4100}
+      E2E_CONTENT_PORT: ${E2E_CONTENT_PORT:-4102}
+      E2E_DEX_PORT: ${E2E_DEX_PORT:-5656}
+    ports:
+      - "${E2E_APP_PORT:-4100}:${E2E_APP_PORT:-4100}"
+      - "${E2E_CONTENT_PORT:-4102}:${E2E_CONTENT_PORT:-4102}"
+      - "${E2E_DEX_PORT:-5656}:${E2E_DEX_PORT:-5656}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+  server:
+    <<: *image
+    network_mode: service:caddy
+    environment:
+      <<: *site
+      PORT: 4101
+      APP_NAME: Page & Stage
+      ORG_NAME: Diorama E2E
+      ORG_SLUG: e2e
+      ORG_GROUP: staff
+      ORG_ADMIN_CLAIM: groups
+      ORG_ADMIN_VALUES: '["admins"]'
+      OIDC_ISSUER: http://localhost:${E2E_DEX_PORT:-5656}/dex
+      OIDC_CLIENT_ID: diorama-e2e
+      OIDC_CLIENT_SECRET: diorama-e2e-secret
+      OIDC_ALLOW_INSECURE_HTTP: "true"
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      SERVER_SECRET: diorama-e2e-server-secret-not-for-production
+      TRUSTED_PROXY_HOPS: 1
+      # Off: every test signs in from the same address.
+      OAUTH_RATE_LIMIT_PER_MINUTE: 0
+      EGRESS_PROXY: none
+      S3_ACCESS_KEY_ID: diorama-dev
+      S3_SECRET_ACCESS_KEY: diorama-dev-secret
+    depends_on:
+      caddy:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+      dex:
+        condition: service_healthy
+      s3-create-bucket:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/nodejs/bin/node",
+          "-e",
+          "fetch('http://localhost:4101/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  content:
+    <<: *image
+    command: ["content"]
+    network_mode: service:caddy
+    environment:
+      <<: *site
+      PORT: 4103
+      CONTENT_SECRET: diorama-e2e-content-secret-not-for-production
+      DATABASE_URL: postgres://diorama_content_e2e:diorama_content_e2e@postgres:5432/postgres
+      S3_ACCESS_KEY_ID: diorama-content-dev
+      S3_SECRET_ACCESS_KEY: diorama-content-dev-secret
+    depends_on:
+      caddy:
+        condition: service_started
+      content-database-login:
+        condition: service_completed_successfully
+      s3-create-bucket:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/nodejs/bin/node",
+          "-e",
+          "fetch('http://localhost:4103/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    volumes:
+      - ./generated/dex.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:5558/healthz/ready"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    command:
+      - server
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=128
+      - -s3
+      - -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - ../../../dev/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8333/healthz"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.167.0
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+
+  s3-create-bucket:
+    image: chrislusf/seaweedfs:4.56
+    entrypoint:
+      - sh
+      - -c
+      # The master can pass its healthcheck before it has elected a leader, and then refuses commands.
+      - |
+        for attempt in $$(seq 30); do
+          out=$$(echo 's3.bucket.create -name diorama' | weed shell -master=s3:9333 2>&1)
+          case "$$out" in
+            *"already exists"*) exit 0 ;;
+            *rror*) echo "$$out"; sleep 1 ;;
+            *) exit 0 ;;
+          esac
+        done
+        exit 1
+    depends_on:
+      s3:
+        condition: service_healthy
+
+volumes:
+  caddy:

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Theme tokens</title>
+    <meta
+      name="description"
+      content="Every theme colour as a swatch, whether each variable is defined, and which colour scheme the page is painted in."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      h2 {
+        font-size: var(--font-heading-sm-size);
+        text-transform: capitalize;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+        gap: var(--space-2);
+      }
+      .swatch {
+        padding: var(--space-2);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-md);
+        font: var(--font-text-xs-size)/var(--font-text-xs-line-height) var(--font-mono);
+      }
+      .swatch[data-result="fail"] {
+        outline: var(--border-width-thick) solid var(--color-border-danger);
+      }
+      .chip {
+        display: block;
+        height: var(--space-6);
+        margin-bottom: var(--space-1);
+        border-radius: var(--border-radius-sm);
+      }
+      .probe {
+        color: light-dark(rgb(0, 0, 1), rgb(0, 0, 2));
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Theme tokens</h1>
+    <p>
+      Switch the viewer's or the chat's theme: the colours should change with it. Every variable
+      should be defined in both.
+    </p>
+    <p id="summary" role="status">Checking…</p>
+    <p>
+      Painted in: <strong id="scheme"></strong>. <code>prefers-color-scheme</code> says:
+      <strong id="preferred"></strong>. In chats, the two may differ.
+    </p>
+    <div id="groups"></div>
+    <span class="probe" id="probe" hidden></span>
+    <script>
+      const roles = [
+        "primary",
+        "secondary",
+        "tertiary",
+        "inverse",
+        "ghost",
+        "info",
+        "danger",
+        "success",
+        "warning",
+        "disabled",
+      ];
+      const groups = {
+        background: roles.map((role) => `--color-background-${role}`),
+        text: roles.map((role) => `--color-text-${role}`),
+        border: roles.map((role) => `--color-border-${role}`),
+        ring: roles
+          .filter((role) => !["tertiary", "ghost", "disabled"].includes(role))
+          .map((role) => `--color-ring-${role}`),
+      };
+      const properties = {
+        background: "background-color",
+        text: "color",
+        border: "border-top-color",
+        ring: "background-color",
+      };
+
+      const missing = [];
+      const container = document.getElementById("groups");
+      for (const [group, names] of Object.entries(groups)) {
+        const heading = container.appendChild(document.createElement("h2"));
+        heading.textContent = group;
+        const grid = container.appendChild(document.createElement("div"));
+        grid.className = "swatches";
+        for (const name of names) {
+          const defined =
+            getComputedStyle(document.documentElement).getPropertyValue(name).trim() !== "";
+          if (!defined) missing.push(name);
+          const swatch = grid.appendChild(document.createElement("div"));
+          swatch.className = "swatch";
+          swatch.dataset.check = name;
+          swatch.dataset.result = defined ? "pass" : "fail";
+          const chip = swatch.appendChild(document.createElement("span"));
+          chip.className = "chip";
+          if (group === "border") chip.style.border = "var(--border-width-thick) solid transparent";
+          chip.style.setProperty(properties[group], `var(${name})`);
+          if (group === "text") chip.textContent = "Aa";
+          swatch.append(name.replace("--color-", ""));
+        }
+      }
+
+      const probe = document.getElementById("probe");
+      const dark = matchMedia("(prefers-color-scheme: dark)");
+      const showSchemes = () => {
+        probe.hidden = false;
+        document.getElementById("scheme").textContent =
+          getComputedStyle(probe).color === "rgb(0, 0, 2)" ? "dark" : "light";
+        probe.hidden = true;
+        document.getElementById("preferred").textContent = dark.matches ? "dark" : "light";
+      };
+      showSchemes();
+      dark.addEventListener("change", showSchemes);
+      new MutationObserver(showSchemes).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["style", "class"],
+      });
+
+      document.getElementById("summary").textContent =
+        missing.length === 0
+          ? "PASS All colour variables are defined."
+          : `FAIL Not defined: ${missing.join(", ")}`;
+    </script>
+  </body>
+</html>

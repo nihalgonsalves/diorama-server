@@ -1,0 +1,15 @@
+{
+  "name": "@diorama-server/logging",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@diorama-server/storage-postgres": "workspace:*",
+    "@hono/structured-logger": "1.0.0",
+    "@logtape/logtape": "2.4.3",
+    "hono": "^5.0.6"
+  }
+}

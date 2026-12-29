@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Full screen and pointer lock</title>
+    <meta
+      name="description"
+      content="Buttons that fill the whole screen with one element and lock the pointer, and whether each was allowed."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      button {
+        font: inherit;
+        font-weight: var(--font-weight-semibold);
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      #target {
+        display: grid;
+        place-items: center;
+        min-height: 8rem;
+        margin-block: var(--space-4);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-info);
+        color: var(--color-text-info);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Full screen and pointer lock</h1>
+    <p>
+      Both should be allowed in a browser. Chats can refuse them, as Claude does. Press Esc to leave
+      either.
+    </p>
+    <p>
+      <button type="button" id="fullscreen">Fill the screen</button>
+      <output id="fullscreen-result"></output>
+    </p>
+    <p>
+      <button type="button" id="lock">Lock the pointer</button>
+      <output id="lock-result"></output>
+    </p>
+    <div id="target">Only this box should fill the screen.</div>
+    <p>Full screen is <strong id="enabled"></strong> here, says the browser.</p>
+    <script>
+      const target = document.getElementById("target");
+      document.getElementById("enabled").textContent = document.fullscreenEnabled
+        ? "available"
+        : "not available";
+
+      const tryOnClick = (id, request) => {
+        const result = document.getElementById(`${id}-result`);
+        document.getElementById(id).addEventListener("click", async () => {
+          result.textContent = await request().then(
+            () => "Allowed",
+            (error) => `Refused: ${error.message}`,
+          );
+        });
+      };
+      tryOnClick("fullscreen", async () => target.requestFullscreen());
+      // Safari's requestPointerLock returns no promise.
+      tryOnClick(
+        "lock",
+        () =>
+          new Promise((resolve, reject) => {
+            document.addEventListener("pointerlockchange", resolve, { once: true });
+            document.addEventListener(
+              "pointerlockerror",
+              () => reject(new Error("pointer lock isn't allowed")),
+              { once: true },
+            );
+            target.requestPointerLock()?.catch(reject);
+          }),
+      );
+    </script>
+  </body>
+</html>

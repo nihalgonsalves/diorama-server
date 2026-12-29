@@ -1,0 +1,28 @@
+import { fileURLToPath } from "node:url";
+
+import { pandacss } from "@pandacss/vite";
+import react from "@vitejs/plugin-react";
+import { build } from "vite";
+import { viteSingleFile } from "vite-plugin-singlefile";
+
+/** Single file because hosts cache views. Runs before the server's build, which imports the result. */
+await build({
+  configFile: false,
+  root: fileURLToPath(new URL("../browser/view/", import.meta.url)),
+  base: "./",
+  plugins: [
+    pandacss({
+      transform: true,
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      configPath: "panda.view.config.ts",
+    }),
+    react({ compiler: true }),
+    viteSingleFile(),
+  ],
+  logLevel: "warn",
+  build: {
+    outDir: fileURLToPath(new URL("../../build/view", import.meta.url)),
+    emptyOutDir: true,
+    target: "es2024",
+  },
+});

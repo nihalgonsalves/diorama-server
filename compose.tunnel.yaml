@@ -1,0 +1,29 @@
+x-tunnel-urls: &tunnel-urls
+  APP_URL: https://${TUNNEL_APP_HOST:?set TUNNEL_APP_HOST to the app's public hostname}
+  CONTENT_URL: https://${TUNNEL_CONTENT_DOMAIN:?set TUNNEL_CONTENT_DOMAIN to the domain dioramas are served beneath}
+
+services:
+  caddy:
+    environment:
+      TUNNEL_APP_HOST: ${TUNNEL_APP_HOST}
+
+  cloudflared:
+    attach: false
+    image: cloudflare/cloudflared:2026.12.0
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN to the named tunnel's token}
+    network_mode: service:caddy
+    depends_on:
+      - caddy
+
+  server:
+    environment: *tunnel-urls
+
+  content:
+    environment: *tunnel-urls
+
+  # The Dex image renders its config with gomplate, which adds this redirect URI.
+  dex:
+    environment:
+      TUNNEL_APP_HOST: ${TUNNEL_APP_HOST}

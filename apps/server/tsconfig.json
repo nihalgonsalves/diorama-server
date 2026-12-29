@@ -1,0 +1,41 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "test", "*.ts"],
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/logging"
+    },
+    {
+      "path": "../../packages/protocol"
+    },
+    {
+      "path": "../../packages/storage"
+    },
+    {
+      "path": "../../packages/storage-postgres"
+    },
+    {
+      "path": "../../packages/storage-s3"
+    },
+    {
+      "path": "../../packages/storage-sqlite"
+    },
+    {
+      "path": "../../packages/telemetry"
+    },
+    {
+      "path": "./src/browser"
+    },
+    {
+      "path": "./src/shared"
+    }
+  ],
+  "exclude": ["src/browser", "src/waku.client.tsx", "src/shared"]
+}

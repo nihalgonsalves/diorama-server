@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Safe area check</title>
+    <meta
+      name="description"
+      content="A frame at the edge of the view and the safe-area insets the page sees, to find what a chat's header or input covers."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      .frame {
+        position: fixed;
+        inset: 0;
+        border: var(--border-width-thick) solid var(--color-border-danger);
+        pointer-events: none;
+      }
+      main {
+        padding: var(--space-4);
+        text-align: center;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: var(--space-1) var(--space-4);
+        font-family: var(--font-mono);
+      }
+      dt {
+        text-align: right;
+        color: var(--color-text-secondary);
+      }
+      dd {
+        margin: 0;
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="frame"></div>
+    <main>
+      <h1>Safe area check</h1>
+      <p>
+        Look at the red frame on all four sides. A side that is cut off is covered by the chat.
+        There is no automatic result.
+      </p>
+      <dl id="insets"></dl>
+    </main>
+    <div id="probe" hidden></div>
+    <script>
+      const probe = document.getElementById("probe");
+      probe.style.cssText =
+        "padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+      const show = () => {
+        const style = getComputedStyle(probe);
+        document.getElementById("insets").replaceChildren(
+          ...["top", "right", "bottom", "left"].flatMap((side) => {
+            const name = document.createElement("dt");
+            name.textContent = side;
+            const value = document.createElement("dd");
+            value.textContent = style.getPropertyValue(`padding-${side}`);
+            return [name, value];
+          }),
+        );
+      };
+      show();
+      addEventListener("resize", show);
+    </script>
+  </body>
+</html>

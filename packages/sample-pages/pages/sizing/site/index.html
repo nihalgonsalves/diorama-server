@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sizing</title>
+    <meta
+      name="description"
+      content="A page whose height grows and shrinks on demand, and a block wider than a phone, to test how views and the shell size their frames."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      button {
+        font: inherit;
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      #filler {
+        display: grid;
+        place-items: center;
+        background: var(--color-background-info);
+        border-radius: var(--border-radius-md);
+      }
+      #wide {
+        width: 900px;
+        padding: var(--space-3);
+        background: var(--color-background-warning);
+        border-radius: var(--border-radius-md);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sizing</h1>
+    <p>
+      The frame should follow the page's height as you press the buttons, with no inner scrollbar
+      and no gap below the page. Where the view caps the height, the page should scroll instead.
+    </p>
+    <p>
+      <button type="button" id="grow">Grow by 300px</button>
+      <button type="button" id="shrink">Shrink by 300px</button>
+    </p>
+    <p>Height: <output id="height"></output></p>
+    <div id="filler" style="height: 300px">Filler</div>
+
+    <h2>Wider than a phone</h2>
+    <p>
+      The block below is 900px wide. It should scroll sideways or be cut off by the frame, but the
+      chat itself should not scroll sideways.
+    </p>
+    <div id="wide">
+      900px wide: the quick brown fox jumps over the lazy dog, again and again and again.
+    </div>
+    <script>
+      const filler = document.getElementById("filler");
+      const height = document.getElementById("height");
+      const show = () => {
+        height.textContent = `${document.documentElement.scrollHeight}px`;
+      };
+      const resize = (delta) => {
+        filler.style.height = `${Math.max(0, filler.offsetHeight + delta)}px`;
+        show();
+      };
+      document.getElementById("grow").addEventListener("click", () => resize(300));
+      document.getElementById("shrink").addEventListener("click", () => resize(-300));
+      show();
+    </script>
+  </body>
+</html>

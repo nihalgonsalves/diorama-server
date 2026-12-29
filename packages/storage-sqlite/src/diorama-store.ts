@@ -1,0 +1,653 @@
+import { randomUUIDv7 } from "node:crypto";
+
+import { notFound } from "@diorama-server/core/auth/authorization";
+import { orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
+import type { DataRules } from "@diorama-server/core/data/data-rules";
+import type {
+  Diorama,
+  DioramaForMember,
+  DioramaStore,
+  DeletedDiorama,
+  DioramaVersion,
+  Contributor,
+  ListScope,
+  StoredFile,
+  VersionFile,
+} from "@diorama-server/core/dioramas/diorama-store";
+import type { PageMetadata } from "@diorama-server/core/dioramas/page-metadata";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { alias, QueryBuilder } from "drizzle-orm/sqlite-core";
+
+import {
+  areEntriesFor,
+  visibilityOf,
+  hasOwnEntry,
+  isEntryOf,
+  isEveryoneEntry,
+  isMember,
+  memberOf,
+  readDataRules,
+  recheckAccess,
+} from "./access.ts";
+import { recordChange } from "./changes.ts";
+import { ago, expiresIn, nameOfUser, versionOf } from "./columns.ts";
+import { resolveThreads } from "./comment-store.ts";
+import {
+  contentContributorsOf,
+  copyContentContributors,
+  listContributors,
+  recordContributor,
+} from "./contributors.ts";
+import { commitIf, type Database, retryWhileStale } from "./database.ts";
+import { checkDraft, deleteDraft, isDraftUnchanged } from "./draft-store.ts";
+import {
+  existsIn,
+  foldCase,
+  isSame,
+  isAmong,
+  isPairAmong,
+  now,
+  selectRows,
+} from "./expressions.ts";
+import {
+  dioramaAccess,
+  dioramaFilesToDelete,
+  dioramaPins,
+  dioramas,
+  dioramaVersions,
+  draftFiles,
+  drafts,
+  storedFiles,
+  users,
+  versionFiles,
+} from "./schema.ts";
+import { isNotBeingDeleted, reserveStorageIn } from "./storage-reservations.ts";
+
+const dioramaRowColumns = {
+  id: dioramas.id,
+  orgId: dioramas.orgId,
+  ownerId: dioramas.ownerId,
+  updatedAt: dioramas.updatedAt,
+  archivedAt: dioramas.archivedAt,
+  deletedAt: dioramas.deletedAt,
+};
+
+const versionRowColumns = {
+  id: dioramaVersions.id,
+  number: dioramaVersions.number,
+  createdAt: dioramaVersions.createdAt,
+  contentContributors: contentContributorsOf(dioramaVersions.dioramaId),
+  title: dioramaVersions.title,
+  description: dioramaVersions.description,
+  thumbnailPath: dioramaVersions.thumbnailPath,
+};
+
+export const fileColumns = {
+  path: versionFiles.path,
+  sha256: versionFiles.sha256,
+  size: versionFiles.size,
+  contentType: versionFiles.contentType,
+};
+
+const searchTextOf = ({ title, description }: PageMetadata) =>
+  foldCase(`${title ?? ""} ${description ?? ""}`);
+
+const contains = (term: string) => sql`instr(${dioramaVersions.searchText}, ${foldCase(term)}) > 0`;
+
+type DioramaRow = Pick<typeof dioramas.$inferSelect, keyof typeof dioramaRowColumns>;
+type VersionRow = Pick<
+  typeof dioramaVersions.$inferSelect,
+  Exclude<keyof typeof versionRowColumns, "contentContributors">
+> & { contentContributors: Contributor[] };
+
+const isLiveDiorama = isNull(dioramas.deletedAt);
+const isDeletedDiorama = isNotNull(dioramas.deletedAt);
+const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
+const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
+
+const owners = alias(users, "owners");
+
+const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | undefined) =>
+  db
+    .select({
+      diorama: dioramaRowColumns,
+      version: versionRowColumns,
+      pinnedAt: dioramaPins.pinnedAt,
+      member: memberOf(dioramas, principal.id),
+      ownerName: owners.name,
+      visibility: visibilityOf(dioramas.id),
+      hasOwnEntry: hasOwnEntry(dioramas.id, principal.id),
+    })
+    .from(dioramas)
+    .innerJoin(dioramaVersions, eq(dioramaVersions.id, dioramas.currentVersionId))
+    .innerJoin(owners, eq(owners.id, dioramas.ownerId))
+    .leftJoin(
+      dioramaPins,
+      and(eq(dioramaPins.dioramaId, dioramas.id), eq(dioramaPins.userId, principal.id)),
+    )
+    .where(where);
+
+const selectDioramas = (db: Database, principal: Principal, where: SQL | undefined) =>
+  selectAnyDioramas(db, principal, and(isLiveDiorama, where));
+
+const idsOfEntries = (db: Database, { orgId }: Principal, isMatch: SQL | undefined) =>
+  db
+    .select({ dioramaId: dioramaAccess.dioramaId })
+    .from(dioramaAccess)
+    .where(and(eq(dioramaAccess.orgId, orgId), isMatch));
+
+const inOrgOf = (principal: Principal) =>
+  and(eq(dioramas.orgId, principal.orgId), isMember(orgUserOf(principal)));
+
+/** `authorize`'s rules for reading, as conditions that an index can answer. */
+const readableThrough = (db: Database, principal: Principal) => {
+  const inOrg = inOrgOf(principal);
+  const ownEntries = idsOfEntries(db, principal, isEntryOf(principal.id));
+  const everyonesEntries = idsOfEntries(db, principal, isEveryoneEntry);
+  return {
+    ownership: and(inOrg, eq(dioramas.ownerId, principal.id)),
+    ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), ne(dioramas.ownerId, principal.id)),
+    onlyEveryonesEntry: and(
+      inOrg,
+      inArray(dioramas.id, everyonesEntries),
+      ne(dioramas.ownerId, principal.id),
+      notInArray(dioramas.id, ownEntries),
+    ),
+  };
+};
+
+const isReadable = (principal: Principal) =>
+  and(
+    inOrgOf(principal),
+    or(
+      eq(dioramas.ownerId, principal.id),
+      existsIn(dioramaAccess, areEntriesFor(dioramas.id, principal.id)),
+    ),
+  );
+
+/** Each condition is its own query, so that each can use its own index. */
+const newestIds = (
+  db: Database,
+  anyOf: [SQL | undefined, ...(SQL | undefined)[]],
+  where: SQL | undefined,
+  limit: number,
+) => {
+  const matching = (condition: SQL | undefined) =>
+    db
+      .select({ id: dioramas.id })
+      .from(dioramas)
+      .innerJoin(dioramaVersions, eq(dioramaVersions.id, dioramas.currentVersionId))
+      .where(and(isLiveDiorama, condition, where))
+      .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
+      .limit(limit);
+  return sql.join(
+    anyOf.map((condition) => sql`select id from (${matching(condition)})`),
+    sql` union all `,
+  );
+};
+
+const versionFromRow = (version: VersionRow): DioramaVersion => ({
+  id: version.id,
+  number: version.number,
+  createdAt: version.createdAt,
+  contentContributors: version.contentContributors,
+  title: version.title ?? undefined,
+  description: version.description ?? undefined,
+  thumbnailPath: version.thumbnailPath ?? undefined,
+});
+
+const dioramaFromRows = (
+  { archivedAt, deletedAt, ...diorama }: DioramaRow,
+  version: VersionRow,
+  pinnedAt?: Temporal.Instant | null,
+): Diorama => ({
+  ...diorama,
+  archived: archivedAt !== null,
+  deletedAt: deletedAt ?? undefined,
+  ...(pinnedAt === undefined ? {} : { pinned: pinnedAt !== null }),
+  currentVersion: versionFromRow(version),
+});
+
+type SelectedRow = Awaited<ReturnType<typeof selectAnyDioramas>>[number];
+
+const dioramaForMember = ({
+  diorama,
+  version,
+  pinnedAt,
+  ownerName,
+  ...forMember
+}: SelectedRow): DioramaForMember => ({
+  ...dioramaFromRows(diorama, version, pinnedAt),
+  ...forMember,
+  ownerName: ownerName ?? undefined,
+});
+
+const deletedFromRows = (rows: SelectedRow[]) =>
+  rows.flatMap((row): (DeletedDiorama & DioramaForMember)[] => {
+    const { deletedAt } = row.diorama;
+    return deletedAt === null ? [] : [{ ...dioramaForMember(row), deletedAt }];
+  });
+
+const pairsOf = (files: readonly StoredFile[]) =>
+  files.map(({ dioramaId, sha256 }) => [dioramaId, sha256] as const);
+
+const isStoredFileAmong = (files: readonly StoredFile[]) =>
+  isPairAmong([storedFiles.dioramaId, storedFiles.sha256], pairsOf(files));
+
+const inVersion = exists(
+  new QueryBuilder()
+    .select({ used: sql`1` })
+    .from(dioramaVersions)
+    .innerJoin(versionFiles, eq(versionFiles.versionId, dioramaVersions.id))
+    .where(
+      and(
+        eq(dioramaVersions.dioramaId, storedFiles.dioramaId),
+        eq(versionFiles.sha256, storedFiles.sha256),
+      ),
+    ),
+);
+
+const inDraft = exists(
+  new QueryBuilder()
+    .select({ used: sql`1` })
+    .from(drafts)
+    .innerJoin(draftFiles, eq(draftFiles.draftId, drafts.id))
+    .where(
+      and(eq(drafts.dioramaId, storedFiles.dioramaId), eq(draftFiles.sha256, storedFiles.sha256)),
+    ),
+);
+
+const selectFiles = (db: Database, dioramaId: string, versionId: string) =>
+  db
+    .select(fileColumns)
+    .from(dioramaVersions)
+    .innerJoin(versionFiles, eq(versionFiles.versionId, dioramaVersions.id))
+    .where(versionOf(dioramaId, versionId));
+
+const insertVersion = (
+  db: Database,
+  version: PageMetadata & {
+    id: string;
+    dioramaId: string;
+    number: number;
+    createdBy: string;
+    dataRules: DataRules;
+  },
+  files: VersionFile[],
+) =>
+  [
+    recordContributor(db, {
+      dioramaId: version.dioramaId,
+      userId: version.createdBy,
+      kind: "content",
+    }),
+    db.insert(dioramaVersions).values({ ...version, searchText: searchTextOf(version) }),
+    db.insert(versionFiles).select(
+      selectRows(
+        versionFiles,
+        files.map((file) => ({ versionId: version.id, ...file })),
+      ),
+    ),
+    db.select(versionRowColumns).from(dioramaVersions).where(eq(dioramaVersions.id, version.id)),
+  ] as const;
+
+export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
+  getDiorama: async (id, principal) => {
+    const [row] = await selectDioramas(db, principal, eq(dioramas.id, id)).limit(1);
+    return row && dioramaForMember(row);
+  },
+
+  getDeletedDiorama: async (id, principal) => {
+    const rows = await selectAnyDioramas(db, principal, deletedDiorama(id)).limit(1);
+    return deletedFromRows(rows)[0];
+  },
+
+  listDeletedBy: async (principal, limit) => {
+    const rows = await selectAnyDioramas(
+      db,
+      principal,
+      and(readableThrough(db, principal).ownership, isDeletedDiorama),
+    )
+      .orderBy(desc(dioramas.deletedAt), desc(dioramas.id))
+      .limit(limit);
+    return deletedFromRows(rows);
+  },
+
+  getDataRules: async (id, principal) => readDataRules(db, id, principal),
+
+  listContributors: async ({ dioramaId }) => listContributors(db, dioramaId),
+
+  listVisibleTo: async (principal, { limit, after, terms, archived, scope }) => {
+    const { ownership, ownEntry, onlyEveryonesEntry } = readableThrough(db, principal);
+    const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
+      direct: [ownership, ownEntry],
+      owned: [ownership],
+      shared: [ownEntry],
+      everyone: [onlyEveryonesEntry],
+    };
+    const page = newestIds(
+      db,
+      conditions[scope],
+      and(
+        archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
+        after &&
+          sql`(${dioramas.updatedAt}, ${dioramas.id}) < (${sql.param(after.updatedAt, dioramas.updatedAt)}, ${after.id})`,
+        ...terms.map(contains),
+      ),
+      limit,
+    );
+    const rows = await selectDioramas(db, principal, sql`${dioramas.id} in (${page})`)
+      .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
+      .limit(limit);
+    return rows.map(dioramaForMember);
+  },
+
+  listPinnedBy: async (principal, limit) => {
+    const rows = await selectDioramas(
+      db,
+      principal,
+      and(isReadable(principal), isNull(dioramas.archivedAt), isNotNull(dioramaPins.pinnedAt)),
+    )
+      .orderBy(desc(dioramaPins.pinnedAt), desc(dioramas.id))
+      .limit(limit);
+    return rows.map(dioramaForMember);
+  },
+
+  setPinned: async ({ dioramaId, principal: { id: userId } }, pinned) => {
+    await (pinned
+      ? db.insert(dioramaPins).values({ userId, dioramaId }).onConflictDoNothing()
+      : db
+          .delete(dioramaPins)
+          .where(and(eq(dioramaPins.userId, userId), eq(dioramaPins.dioramaId, dioramaId))));
+  },
+
+  setArchived: async ({ dioramaId }, archived) => {
+    await db
+      .update(dioramas)
+      .set({ archivedAt: archived ? now : null })
+      .where(
+        and(
+          liveDiorama(dioramaId),
+          archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
+        ),
+      );
+  },
+
+  getVersion: async ({ dioramaId }, versionId) => {
+    const [row] = await db
+      .select(versionRowColumns)
+      .from(dioramaVersions)
+      .where(versionOf(dioramaId, versionId))
+      .limit(1);
+    return row && versionFromRow(row);
+  },
+
+  listVersions: async ({ dioramaId }, { limit, before }) => {
+    const rows = await db
+      .select({
+        ...versionRowColumns,
+        contentContributors: contentContributorsOf(dioramaId),
+        publisherId: dioramaVersions.createdBy,
+        publisherName: nameOfUser(dioramaVersions.createdBy),
+      })
+      .from(dioramaVersions)
+      .where(
+        and(
+          eq(dioramaVersions.dioramaId, dioramaId),
+          before === undefined ? undefined : lt(dioramaVersions.number, before),
+        ),
+      )
+      .orderBy(desc(dioramaVersions.number))
+      .limit(limit);
+    return rows.map(({ publisherId, publisherName, ...version }) =>
+      Object.assign(versionFromRow(version), {
+        publisher: { id: publisherId, name: publisherName ?? undefined },
+      }),
+    );
+  },
+
+  listFiles: async ({ dioramaId }, versionId) => {
+    // Every version has at least an index.html, so no rows means no such version.
+    const files = await selectFiles(db, dioramaId, versionId).orderBy(versionFiles.path);
+    return files.length === 0 ? undefined : files;
+  },
+
+  storedHashes: async ({ dioramaId }, sha256s) => {
+    if (sha256s.length === 0) return new Set();
+    const rows = await db
+      .selectDistinct({ sha256: versionFiles.sha256 })
+      .from(versionFiles)
+      .innerJoin(dioramaVersions, eq(dioramaVersions.id, versionFiles.versionId))
+      .where(and(eq(dioramaVersions.dioramaId, dioramaId), isAmong(versionFiles.sha256, sha256s)));
+    return new Set(rows.map((row) => row.sha256));
+  },
+
+  tryReserveStorage: async (orgId, dioramaId, files) =>
+    reserveStorageIn(db, orgId, dioramaId, files),
+
+  createDiorama: async ({ id, orgId, ownerId, page, dataRules, files, copiedFrom, draft }) =>
+    retryWhileStale(async () => {
+      const [checked, source] = await Promise.all([
+        draft && checkDraft(db, draft),
+        copiedFrom && recheckAccess(db, copiedFrom),
+      ]);
+      if (checked && checked.outcome !== "unchanged") return checked;
+      if (source && source.current.outcome !== "allowed") return { outcome: "not-found" };
+      const versionId = randomUUIDv7();
+      const created = await commitIf(
+        db,
+        and(source?.isUnchanged, draft && isDraftUnchanged(draft)),
+        db
+          .insert(dioramas)
+          .values({ id, orgId, ownerId, currentVersionId: versionId })
+          .returning(dioramaRowColumns),
+        copyContentContributors(db, copiedFrom?.dioramaId, id),
+        ...insertVersion(
+          db,
+          { id: versionId, dioramaId: id, number: 1, createdBy: ownerId, dataRules, ...page },
+          files,
+        ),
+        ...(draft ? [deleteDraft(db, draft.id)] : []),
+      );
+      if (created.type === "refused") return "stale";
+      const [[diorama], , , , , [version]] = created.results;
+      if (!diorama || !version) throw new Error("Creating a diorama returned no row");
+      return { outcome: "created", diorama: dioramaFromRows(diorama, version) };
+    }),
+
+  publishVersion: async (access, { baseVersionId, page, dataRules, files, resolves, draft }) =>
+    retryWhileStale(async () => {
+      const { dioramaId, principal } = access;
+      const [{ current, isUnchanged }, checked, [before]] = await Promise.all([
+        recheckAccess(db, access),
+        draft && checkDraft(db, draft),
+        db
+          .select({
+            currentVersionId: dioramas.currentVersionId,
+            archivedAt: dioramas.archivedAt,
+            number: dioramaVersions.number,
+          })
+          .from(dioramas)
+          .innerJoin(dioramaVersions, eq(dioramaVersions.id, dioramas.currentVersionId))
+          .where(eq(dioramas.id, dioramaId)),
+      ]);
+      if (current.outcome !== "allowed") return current;
+      if (checked && checked.outcome !== "unchanged") return checked;
+      if (!before) return "stale";
+      if (before.currentVersionId !== baseVersionId) {
+        return { outcome: "conflict" as const, currentVersionId: before.currentVersionId };
+      }
+
+      const versionId = randomUUIDv7();
+      const isOwner = current.role === "owner";
+      const published = await commitIf(
+        db,
+        and(
+          isUnchanged,
+          existsIn(
+            dioramas,
+            and(
+              eq(dioramas.id, dioramaId),
+              eq(dioramas.currentVersionId, baseVersionId),
+              isSame(dioramas.archivedAt, before.archivedAt),
+            ),
+          ),
+          draft && isDraftUnchanged(draft),
+        ),
+        db
+          .update(dioramas)
+          .set({
+            currentVersionId: versionId,
+            updatedAt: now,
+            ...(isOwner ? { archivedAt: null } : {}),
+          })
+          .where(eq(dioramas.id, dioramaId))
+          .returning(dioramaRowColumns),
+        ...insertVersion(
+          db,
+          {
+            id: versionId,
+            dioramaId,
+            number: before.number + 1,
+            createdBy: principal.id,
+            dataRules,
+            ...page,
+          },
+          files,
+        ),
+        recordChange(db, { dioramaId, topic: "versions", change: {} }),
+        ...(resolves ? resolveThreads(db, resolves.access, resolves.threadIds) : []),
+        ...(draft ? [deleteDraft(db, draft.id)] : []),
+      );
+      if (published.type === "refused") return "stale";
+      const [[diorama], , , , [version]] = published.results;
+      if (!diorama || !version) throw new Error("Publishing returned no row");
+      return {
+        outcome: "published" as const,
+        diorama: dioramaFromRows(diorama, version),
+        unarchived: isOwner && before.archivedAt !== null,
+      };
+    }),
+
+  restoreDiorama: async ({ dioramaId }) => {
+    const restored = await db
+      .update(dioramas)
+      .set({ deletedAt: null })
+      .where(deletedDiorama(dioramaId))
+      .returning({ id: dioramas.id });
+    return restored.length === 0 ? notFound : { outcome: "restored" };
+  },
+
+  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) => {
+    const purged = await commitIf(
+      db,
+      existsIn(dioramas, deletedDiorama(dioramaId)),
+      db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
+      db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
+    );
+    return purged.type === "refused" ? notFound : { outcome: "purged" };
+  },
+
+  leaseUnusedFiles: async (reservedFor, leaseFor, limit) => {
+    const due = db.$with("due").as(
+      db
+        .select({
+          dioramaId: storedFiles.dioramaId,
+          sha256: storedFiles.sha256,
+          inVersion: sql`${inVersion}`.as("in_version"),
+          inDraft: sql`${inDraft}`.as("in_draft"),
+        })
+        .from(storedFiles)
+        .where(and(lte(storedFiles.reservedAt, ago(reservedFor)), isNotBeingDeleted))
+        .orderBy(storedFiles.reservedAt)
+        .limit(limit),
+    );
+    const id = crypto.randomUUID();
+    const ifUnused = (value: SQL) =>
+      sql`case when not ${due.inVersion} and not ${due.inDraft} then ${value} end`;
+    const checked = await db
+      .with(due)
+      .update(storedFiles)
+      .set({
+        reservedAt: sql`case when ${due.inVersion} then null when ${due.inDraft} then ${now} else ${storedFiles.reservedAt} end`,
+        deletionLeaseId: ifUnused(sql`${id}`),
+        deletionLeaseExpiresAt: ifUnused(expiresIn(leaseFor)),
+      })
+      .from(due)
+      .where(and(eq(storedFiles.dioramaId, due.dioramaId), eq(storedFiles.sha256, due.sha256)))
+      .returning({
+        orgId: storedFiles.orgId,
+        dioramaId: storedFiles.dioramaId,
+        sha256: storedFiles.sha256,
+        leaseId: storedFiles.deletionLeaseId,
+      });
+    return {
+      checked: checked.length,
+      lease: {
+        id,
+        files: checked.flatMap(({ leaseId, ...file }) => (leaseId === null ? [] : [file])),
+      },
+    };
+  },
+
+  endDeletionLease: async ({ id, files }, deleted) => {
+    const isLeased = (among: readonly StoredFile[]) =>
+      and(isStoredFileAmong(among), eq(storedFiles.deletionLeaseId, id));
+    await db.batch([
+      db.delete(storedFiles).where(isLeased(deleted)),
+      db.update(storedFiles).set({ reservedAt: now }).where(isLeased(files)),
+    ]);
+  },
+
+  takeFilesToDelete: async (queuedFor, limit) => {
+    const due = db
+      .select({ dioramaId: dioramaFilesToDelete.dioramaId })
+      .from(dioramaFilesToDelete)
+      .where(lte(dioramaFilesToDelete.requestedAt, ago(queuedFor)))
+      .orderBy(dioramaFilesToDelete.requestedAt)
+      .limit(limit);
+    return db
+      .update(dioramaFilesToDelete)
+      .set({ requestedAt: now })
+      .where(inArray(dioramaFilesToDelete.dioramaId, due))
+      .returning({
+        orgId: dioramaFilesToDelete.orgId,
+        dioramaId: dioramaFilesToDelete.dioramaId,
+      });
+  },
+
+  releaseStorage: async (dioramaId) => {
+    await db.delete(storedFiles).where(eq(storedFiles.dioramaId, dioramaId));
+  },
+
+  dequeueFileDeletion: async (dioramaId) => {
+    await db.delete(dioramaFilesToDelete).where(eq(dioramaFilesToDelete.dioramaId, dioramaId));
+  },
+
+  deleteDiorama: async ({ dioramaId }) => {
+    const deleted = await commitIf(
+      db,
+      existsIn(dioramas, liveDiorama(dioramaId)),
+      db.update(dioramas).set({ deletedAt: now }).where(eq(dioramas.id, dioramaId)),
+      // Watchers read again, and find it missing.
+      recordChange(db, { dioramaId, topic: "comments", change: {} }),
+      recordChange(db, { dioramaId, topic: "versions", change: {} }),
+    );
+    return deleted.type === "refused" ? notFound : { outcome: "deleted" };
+  },
+});

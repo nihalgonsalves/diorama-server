@@ -1,0 +1,25 @@
+@import "./theme.css";
+
+/* What only the app's own pages and the view set, beyond the theme. */
+:root {
+  color-scheme: light dark;
+
+  --color-overlay: light-dark(oklch(0.145 0.008 326 / 40%), oklch(0 0 0 / 65%));
+
+  /* Set from MCP Apps hosts' `safeAreaInsets` in views. */
+  --safe-area-top: 0px;
+  --safe-area-right: 0px;
+  --safe-area-bottom: 0px;
+  --safe-area-left: 0px;
+  /* Whichever is larger: the host's inset, or the browser's own where the view reaches the screen's edges. */
+  --safe-inset-top: max(var(--safe-area-top), env(safe-area-inset-top, 0px));
+  --safe-inset-right: max(var(--safe-area-right), env(safe-area-inset-right, 0px));
+  --safe-inset-bottom: max(var(--safe-area-bottom), env(safe-area-inset-bottom, 0px));
+  --safe-inset-left: max(var(--safe-area-left), env(safe-area-inset-left, 0px));
+}
+
+/* Inside a host that sends its own styles, our brand colour gives way to the host's. */
+:root[data-host-styles] {
+  --color-background-brand: var(--color-background-inverse);
+  --color-text-on-brand: var(--color-text-inverse);
+}

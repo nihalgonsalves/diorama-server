@@ -1,0 +1,26 @@
+{
+  "name": "@diorama-server/storage-postgres",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "codegen": "drizzle-kit export > schema.sql",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check && drizzle-kit generate --explain --output json | grep --quiet '\"status\":\"no_changes\"' || { echo 'src/schema.ts has changes without a migration: run pnpm --filter @diorama-server/storage-postgres db:generate' >&2; exit 1; }"
+  },
+  "dependencies": {
+    "@diorama-server/core": "workspace:*",
+    "@diorama-server/protocol": "workspace:*",
+    "@logtape/logtape": "2.4.3",
+    "drizzle-orm": "1.0.0-rc.6",
+    "pg": "8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "1.0.0-rc.6"
+  }
+}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Multi-page site</title>
+    <meta
+      name="description"
+      content="A three-page site for testing navigation, relative links, query strings and scroll position between a diorama's pages."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Home</h1>
+    <p>
+      Follow each link, then come back with the page's own links and with the browser's back button.
+      Every page shows where it is.
+    </p>
+    <p>Location: <code id="where"></code></p>
+    <nav>
+      <a href="about.html">About (tall page)</a>
+      <a href="docs/">Docs folder</a>
+      <a href="docs/?page=2">Docs, page 2</a>
+      <a href="notes.txt">Notes (plain text)</a>
+    </nav>
+    <p id="summary" role="status">Checking…</p>
+    <ul id="results"></ul>
+    <script type="module">
+      document.getElementById("where").textContent = location.pathname + location.search;
+
+      const expectations = [
+        ["about.html", "text/html", "<h1>About</h1>"],
+        ["docs/", "text/html", "<h1>Docs</h1>"],
+        ["notes.txt", "text/plain", "Notes for the multi-page site."],
+      ];
+      const list = document.getElementById("results");
+      const outcomes = await Promise.all(
+        expectations.map(async ([path, type, text]) => {
+          const item = list.appendChild(document.createElement("li"));
+          item.dataset.check = path;
+          const response = await fetch(path);
+          const passed =
+            response.ok &&
+            response.headers.get("content-type")?.startsWith(type) &&
+            (await response.text()).includes(text);
+          item.dataset.result = passed ? "pass" : "fail";
+          item.textContent = `${passed ? "PASS" : "FAIL"} ${path} loads as ${type}`;
+          return passed;
+        }),
+      );
+      document.getElementById("summary").textContent = outcomes.every(Boolean)
+        ? "All pages load."
+        : "Some pages don't load.";
+    </script>
+  </body>
+</html>

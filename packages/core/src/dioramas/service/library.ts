@@ -1,0 +1,137 @@
+import { authorize, notFound } from "../../auth/authorization.ts";
+import type { DioramaAction } from "../../auth/diorama-actions.ts";
+import type { Principal } from "../../auth/principal.ts";
+import type { OrgFileStore } from "../../content/file-store.ts";
+import type { DioramaStore, ListScope } from "../diorama-store.ts";
+import { deletePurgedFiles } from "../file-deletions.ts";
+
+import type { AccessLookup } from "./access-lookup.ts";
+import { decodeCursor, encodeCursor } from "./list-cursor.ts";
+import { invalid } from "./outcomes.ts";
+
+const pinnedShown = 24;
+const maxListedDeleted = 200;
+
+const searchTerms = (query: string) => [...new Set(query.split(/\s+/).filter(Boolean))];
+
+export const createLibrary = ({
+  principal,
+  dioramas,
+  files,
+  accessLookup: { getAllowed, getReadable },
+}: {
+  principal: Principal;
+  dioramas: DioramaStore;
+  files: OrgFileStore;
+  accessLookup: AccessLookup;
+}) => {
+  const getAllowedDeleted = async <Action extends DioramaAction>(id: string, action: Action) =>
+    authorize(principal, action, await dioramas.getDeletedDiorama(id, principal));
+
+  return {
+    /** A cursor fixes the other arguments. If the caller also gives them, they must match the cursor. */
+    list: async ({
+      limit,
+      cursor,
+      query,
+      archived: archivedAsked,
+      scope: scopeAsked,
+    }: {
+      limit: number;
+      cursor?: string | undefined;
+      query?: string | undefined;
+      archived?: boolean | undefined;
+      scope?: ListScope | undefined;
+    }) => {
+      const queried = searchTerms(query ?? "");
+      const after = cursor === undefined ? undefined : decodeCursor(cursor);
+      if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
+      if (after && queried.length > 0 && queried.join(" ") !== after.terms.join(" ")) {
+        return invalid("The cursor is from a different search");
+      }
+      if (
+        after &&
+        ((archivedAsked ?? after.archived) !== after.archived ||
+          (scopeAsked ?? after.scope) !== after.scope)
+      ) {
+        return invalid("The cursor is from a list of other dioramas");
+      }
+      const terms = after?.terms ?? queried;
+      const archived = after?.archived ?? archivedAsked ?? false;
+      const scope = after?.scope ?? scopeAsked ?? "direct";
+      const [page, pinned] = await Promise.all([
+        dioramas.listVisibleTo(principal, {
+          limit: limit + 1,
+          after,
+          terms,
+          archived,
+          scope,
+        }),
+        after === undefined && terms.length === 0 && !archived && scope === "direct"
+          ? dioramas.listPinnedBy(principal, pinnedShown)
+          : undefined,
+      ]);
+      const visible = page.slice(0, limit);
+      const last = visible.at(-1);
+      return {
+        outcome: "listed" as const,
+        query: terms.length > 0 ? terms.join(" ") : undefined,
+        archived,
+        scope,
+        dioramas: visible,
+        /** Set only on the first page of the unsearched, unarchived `direct` list. */
+        pinnedDioramas: pinned,
+        nextCursor:
+          page.length > limit && last
+            ? encodeCursor({ ...last, terms, archived, scope })
+            : undefined,
+      };
+    },
+
+    setPinned: async (id: string, pinned: boolean) => {
+      const access = await getReadable(id);
+      if (!access) return notFound;
+      await dioramas.setPinned(access, pinned);
+      return { outcome: "changed" as const };
+    },
+
+    setArchived: async (id: string, archived: boolean) => {
+      const access = await getAllowed(id, "archive");
+      if (access.outcome !== "allowed") return access;
+      await dioramas.setArchived(access, archived);
+      return { outcome: "changed" as const };
+    },
+
+    delete: async (id: string) => {
+      const access = await getAllowed(id, "delete");
+      if (access.outcome !== "allowed") return access;
+      return dioramas.deleteDiorama(access);
+    },
+
+    listDeleted: async () => dioramas.listDeletedBy(principal, maxListedDeleted),
+
+    getDeleted: async (id: string) => {
+      const access = await getAllowedDeleted(id, "restore");
+      return access.outcome === "allowed" ? access.diorama : undefined;
+    },
+
+    restore: async (id: string) => {
+      const access = await getAllowedDeleted(id, "restore");
+      if (access.outcome !== "allowed") return access;
+      return dioramas.restoreDiorama(access);
+    },
+
+    /** The cleanup deletes the files behind `fileErrors` later. */
+    purge: async (id: string) => {
+      const access = await getAllowedDeleted(id, "purge");
+      if (access.outcome !== "allowed") return access;
+      const purged = await dioramas.purgeDiorama(access);
+      if (purged.outcome !== "purged") return purged;
+      const fileErrors = await deletePurgedFiles({ dioramas, files }, access.dioramaId).then(
+        (): unknown[] => [],
+        (error: unknown) => [error],
+      );
+      return { ...purged, fileErrors };
+    },
+  };
+};

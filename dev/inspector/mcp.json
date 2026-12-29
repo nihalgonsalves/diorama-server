@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "diorama": {
+      "type": "http",
+      "url": "https://localhost:4000/mcp",
+      "protocolEra": "modern"
+    }
+  }
+}

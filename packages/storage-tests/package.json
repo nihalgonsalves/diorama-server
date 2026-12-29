@@ -1,0 +1,17 @@
+{
+  "name": "@diorama-server/storage-tests",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@diorama-server/core": "workspace:*",
+    "@diorama-server/protocol": "workspace:*",
+    "@diorama-server/storage-postgres": "workspace:*",
+    "@diorama-server/storage-s3": "workspace:*",
+    "@diorama-server/storage-sqlite": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

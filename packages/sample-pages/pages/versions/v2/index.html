@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Versions</title>
+    <meta
+      name="description"
+      content="Three versions of one page: a draft box that holds back moving to a newer version, and text that moves or disappears for testing comment anchors."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: var(--space-2);
+        font: inherit;
+        color: inherit;
+        background: var(--color-background-secondary);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-md);
+      }
+      section {
+        margin-top: var(--space-6);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Version 2</h1>
+    <p>
+      Publish a newer version while this page is open. With an empty draft, the page moves to it.
+      With text in the draft, the page asks first.
+    </p>
+    <label for="draft">Draft</label>
+    <textarea id="draft" rows="3"></textarea>
+
+    <section>
+      <h2>Quarterly report</h2>
+      <button type="button" id="export">Export report</button>
+      <ul id="highlights">
+        <li>Support tickets fell by a third</li>
+        <li>Costs stayed flat</li>
+        <li>New customers doubled</li>
+      </ul>
+      <p id="summary">
+        Revenue grew strongly in the third quarter, ahead of plan, and the fourth looks the same.
+      </p>
+    </section>
+    <script>
+      const draft = document.getElementById("draft");
+      addEventListener("beforeunload", (event) => {
+        if (draft.value !== "") event.preventDefault();
+      });
+    </script>
+  </body>
+</html>

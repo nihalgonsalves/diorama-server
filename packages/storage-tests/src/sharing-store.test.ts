@@ -1,0 +1,544 @@
+import { authorize } from "@diorama-server/core/auth/authorization";
+import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
+import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
+import { personSearchLimit } from "@diorama-server/core/sharing/sharing-service";
+import {
+  accessTo,
+  createTestOrg,
+  createTestServices,
+  nextMillisecond,
+  endMembership,
+  everyoneWith,
+  personWith,
+  publishTestPage,
+  shareDiorama,
+  signInTestMember,
+} from "@diorama-server/core/testing";
+import type { DocumentData } from "@diorama-server/protocol/data";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { useFreshStorage } from "./test-storage.ts";
+
+const storage = useFreshStorage();
+
+const signIn = async (orgId: string, subject: string) =>
+  signInTestMember(storage(), orgId, { subject });
+
+const setUpOrg = async () => {
+  const orgId = await createTestOrg(storage());
+  const [owner, bob, carol] = await Promise.all([
+    signIn(orgId, "owner"),
+    signIn(orgId, "bob"),
+    signIn(orgId, "carol"),
+  ]);
+  const diorama = await publishTestPage(storage(), owner);
+  return { orgId, owner, bob, carol, diorama };
+};
+
+const sharingAs = (principal: Principal) => createTestServices(storage()).sharingFor(principal);
+
+const commentsAs = (principal: Principal) =>
+  createTestServices(storage()).commentsFor({ principal });
+
+const dioramasAs = (principal: Principal) => createTestServices(storage()).dioramasFor(principal);
+
+const files = [{ path: "index.html", sha256: "1", size: 0, contentType: "text/html" }];
+const notFound = { outcome: "not-found" };
+const forbidden = (role: string, minimumRole: string) => ({
+  outcome: "forbidden",
+  role,
+  minimumRole,
+});
+
+describe("the database refuses", () => {
+  let setting: Awaited<ReturnType<typeof setUpOrg>>;
+  let unsharedId: string;
+  let otherOrgId: string;
+  let outsider: OrgMember;
+
+  beforeAll(async () => {
+    setting = await setUpOrg();
+    unsharedId = (await publishTestPage(storage(), setting.owner)).id;
+    otherOrgId = await createTestOrg(storage());
+    outsider = await signIn(otherOrgId, "outsider");
+    await shareDiorama(storage(), setting.owner, setting.diorama.id, [
+      personWith("viewer", setting.bob),
+      everyoneWith("viewer"),
+    ]);
+  });
+
+  it.each([
+    ["another org's person", "foreign-key", () => ({ userId: outsider.id })],
+    [
+      "an entry that names another org",
+      "foreign-key",
+      () => ({ orgId: otherOrgId, userId: outsider.id }),
+    ],
+    [
+      "everyone in another org",
+      "foreign-key",
+      () => ({ dioramaId: unsharedId, subject: "everyone", orgId: otherOrgId, userId: null }),
+    ],
+    ["a second entry for a person", "unique", () => ({ userId: setting.bob.id, role: "editor" })],
+    [
+      "a second entry for everyone",
+      "unique",
+      () => ({ subject: "everyone", userId: null, role: "editor" }),
+    ],
+    ["the owner role", "check", () => ({ role: "owner" })],
+    ["a person without an id", "check", () => ({ userId: null })],
+    ["everyone with an id", "check", () => ({ subject: "everyone" })],
+  ] as const)("%s", async (_, refusal, change) => {
+    const entry = {
+      dioramaId: setting.diorama.id,
+      orgId: setting.orgId,
+      subject: "person",
+      userId: setting.carol.id,
+      role: "viewer",
+      ...change(),
+    };
+    await expect(storage().rows.insert("dioramaAccess", entry)).rejects.toSatisfy(
+      (error) => storage().refusalIn(error) === refusal,
+    );
+  });
+});
+
+it("saving a list keeps who granted the entries that stay the same, and when", async () => {
+  const { owner, bob, carol, diorama } = await setUpOrg();
+  const sharing = sharingAs(owner);
+  await sharing.save(diorama.id, {
+    baseVersion: 0,
+    entries: [personWith("viewer", bob), personWith("viewer", carol), everyoneWith("viewer")],
+  });
+  const longAgo = Temporal.Instant.from("2026-01-01T00:00:00Z");
+  await storage().rows.update(
+    "dioramaAccess",
+    { dioramaId: diorama.id },
+    { grantedAt: longAgo, grantedBy: null },
+  );
+
+  const saved = await sharing.save(diorama.id, {
+    baseVersion: 1,
+    entries: [personWith("editor", carol), everyoneWith("viewer")],
+  });
+  if (saved.outcome !== "saved") throw new Error(saved.outcome);
+
+  const shared = await sharing.get(diorama.id);
+  if (shared.outcome !== "read") throw new Error(shared.outcome);
+  expect(shared.version).toBe(saved.version);
+  expect(shared.entries).toHaveLength(2);
+  const [changed, everyone] = shared.entries;
+  expect(everyone).toMatchObject({ subject: { kind: "everyone" }, grantedBy: undefined });
+  expect(everyone?.grantedAt.equals(longAgo)).toBe(true);
+  expect(changed).toMatchObject({
+    subject: { kind: "person", userId: carol.id },
+    role: "editor",
+    grantedBy: owner.id,
+  });
+  expect(changed?.grantedAt.equals(longAgo)).toBe(false);
+});
+
+it("refuses a list based on an old version, or with people it can't name", async () => {
+  const { owner, bob, diorama } = await setUpOrg();
+  const outsider = await signIn(await createTestOrg(storage()), "outsider");
+  const sharing = sharingAs(owner);
+  const save = async (
+    baseVersion: number,
+    entries: Parameters<typeof sharing.save>[1]["entries"],
+  ) => sharing.save(diorama.id, { baseVersion, entries });
+
+  const results = await Promise.all([
+    save(0, [personWith("viewer", bob)]),
+    save(0, [personWith("editor", bob)]),
+  ]);
+  expect(results.map(({ outcome }) => outcome).toSorted()).toStrictEqual(["conflict", "saved"]);
+  await expect(save(1, [personWith("viewer", outsider)])).resolves.toStrictEqual({
+    outcome: "not-members",
+    userIds: [outsider.id],
+  });
+  await expect(
+    save(1, [personWith("viewer", bob), personWith("editor", bob)]),
+  ).resolves.toMatchObject({ outcome: "invalid" });
+  await expect(save(1, [personWith("viewer", owner)])).resolves.toMatchObject({
+    outcome: "invalid",
+  });
+});
+
+it("a person's entry ends with their membership and doesn't come back with them", async () => {
+  const { orgId, owner, bob, diorama } = await setUpOrg();
+  await shareDiorama(storage(), owner, diorama.id, [personWith("editor", bob)]);
+  const shared = await sharingAs(owner).get(diorama.id);
+  if (shared.outcome !== "read") throw new Error(shared.outcome);
+  await endMembership(storage(), orgUserOf(bob));
+  await expect(dioramasAs(bob).view(diorama.id)).resolves.toBeUndefined();
+
+  const returned = await signIn(orgId, "bob");
+  expect(returned.id).toBe(bob.id);
+  await expect(dioramasAs(returned).view(diorama.id)).resolves.toBeUndefined();
+
+  const listReadBefore = { baseVersion: shared.version, entries: [personWith("editor", bob)] };
+  await expect(sharingAs(owner).save(diorama.id, listReadBefore)).resolves.toMatchObject({
+    outcome: "conflict",
+  });
+});
+
+const searchAs = async (person: Principal, dioramaId: string, count = 1) =>
+  sharingAs(person).findPeople(
+    dioramaId,
+    Array.from({ length: count }, (_, index) => `nobody-${index}@example.com`),
+  );
+
+describe("finding people by email", () => {
+  it("finds every member with each email, whatever its case, and nobody else", async () => {
+    const { orgId, owner, diorama } = await setUpOrg();
+    const partials = ["robin", "robin@example.co", "%@example.com", ""];
+    const named = { name: "Robin", email: "Robin@Example.com" };
+    const first = await signInTestMember(storage(), orgId, { subject: "robin-1", ...named });
+    await nextMillisecond();
+    const second = await signInTestMember(storage(), orgId, {
+      subject: "robin-2",
+      name: "Robin",
+      email: "robin@example.com",
+      emailVerified: true,
+    });
+    const jo = await signInTestMember(storage(), orgId, { subject: "jo", email: "jo@example.com" });
+    const former = await signInTestMember(storage(), orgId, { subject: "robin-3", ...named });
+    await endMembership(storage(), orgUserOf(former));
+    await signInTestMember(storage(), await createTestOrg(storage()), {
+      subject: "robin-4",
+      ...named,
+    });
+
+    const found = await sharingAs(owner).findPeople(diorama.id, [
+      ...partials,
+      "ROBIN@example.com",
+      "jo@example.com",
+    ]);
+    if (found.outcome !== "found") throw new Error(found.outcome);
+    expect(found.matches).toMatchObject([
+      ...partials.map((email) => ({ email, people: [] })),
+      {
+        email: "ROBIN@example.com",
+        people: [
+          { userId: first.id, emailVerified: false },
+          { userId: second.id, emailVerified: true },
+        ],
+      },
+      { email: "jo@example.com", people: [{ userId: jo.id }] },
+    ]);
+  });
+
+  it("each person searches a limited number of times", async () => {
+    const { orgId, bob } = await setUpOrg();
+    const owner = await signIn(orgId, "searcher");
+    const diorama = await publishTestPage(storage(), owner);
+    const { id: bobsDiorama } = await publishTestPage(storage(), bob);
+
+    const searches = await Promise.all(
+      Array.from({ length: personSearchLimit.count + 1 }, async () => searchAs(owner, diorama.id)),
+    );
+    expect(searches.filter(({ outcome }) => outcome === "rate-limited")).toHaveLength(1);
+    await expect(searchAs(bob, bobsDiorama)).resolves.toMatchObject({ outcome: "found" });
+  });
+
+  it("counts each email, and a search that doesn't fit uses up nothing", async () => {
+    const owner = await signIn(await createTestOrg(storage()), "counted-searcher");
+    const diorama = await publishTestPage(storage(), owner);
+    const { count } = personSearchLimit;
+    const outcomeOf = async (emails: number) => (await searchAs(owner, diorama.id, emails)).outcome;
+    await expect(outcomeOf(count + 1)).resolves.toBe("rate-limited");
+    await expect(outcomeOf(count - 2)).resolves.toBe("found");
+    await expect(outcomeOf(3)).resolves.toBe("rate-limited");
+    await expect(outcomeOf(2)).resolves.toBe("found");
+    await expect(outcomeOf(1)).resolves.toBe("rate-limited");
+  });
+});
+
+const ids = (found: { id: string }[]) => found.map(({ id }) => id).toSorted();
+
+describe("listing agrees with authorize", () => {
+  const sharedRoles = [undefined, "viewer", "commenter", "editor"] as const;
+  const people: Record<string, OrgMember> = {};
+  const dioramaIds: string[] = [];
+
+  beforeAll(async () => {
+    const [orgId, otherOrgId] = await Promise.all([
+      createTestOrg(storage()),
+      createTestOrg(storage()),
+    ]);
+    const [someone, member, leaver, outsider] = await Promise.all([
+      signIn(orgId, "someone"),
+      signIn(orgId, "member"),
+      signIn(orgId, "leaver"),
+      signIn(otherOrgId, "outsider"),
+    ]);
+    Object.assign(people, { member, leaver, outsider });
+
+    const combinations = [someone, member, leaver].flatMap((owner) =>
+      sharedRoles.flatMap((ownRole) =>
+        sharedRoles.flatMap((everyoneRole) =>
+          [false, true].flatMap((archived) =>
+            [false, true].map((deleted) => ({
+              owner,
+              ownRole,
+              everyoneRole,
+              archived,
+              deleted,
+            })),
+          ),
+        ),
+      ),
+    );
+    await Promise.all(
+      combinations.map(async ({ owner, ownRole, everyoneRole, archived, deleted }) => {
+        const { id } = await publishTestPage(storage(), owner);
+        dioramaIds.push(id);
+        const now = Temporal.Now.instant();
+        await storage().rows.update(
+          "dioramas",
+          { id },
+          { archivedAt: archived ? now : null, deletedAt: deleted ? now : null },
+        );
+        const entries = [
+          { subject: "person" as const, userId: member.id, role: ownRole },
+          { subject: "person" as const, userId: leaver.id, role: ownRole },
+          { subject: "everyone" as const, userId: null, role: everyoneRole },
+        ].flatMap(({ subject, userId, role }) =>
+          role === undefined ? [] : [{ dioramaId: id, orgId, subject, userId, role }],
+        );
+        if (entries.length > 0) await storage().rows.insert("dioramaAccess", ...entries);
+        await storage().rows.insert(
+          "dioramaPins",
+          ...[member, leaver].map(({ id: userId }) => ({ dioramaId: id, userId })),
+        );
+      }),
+    );
+    await endMembership(storage(), orgUserOf(leaver));
+  });
+
+  it.each(["member", "leaver", "outsider"])("for the %s", async (name) => {
+    const person = people[name];
+    if (!person) throw new Error(`Nobody is the ${name}`);
+    const store = storage().dioramas;
+    const limit = dioramaIds.length;
+    const listed = async (scope: ListScope, archived: boolean) =>
+      store.listVisibleTo(person, { limit, after: undefined, terms: [], archived, scope });
+    const live = await Promise.all(dioramaIds.map(async (id) => store.getDiorama(id, person)));
+    const readable = live.filter(
+      (diorama) => authorize(person, "read", diorama).outcome === "allowed",
+    );
+    const ownEntries = new Set(
+      (await storage().rows.find("dioramaAccess", { subject: "person", userId: person.id })).map(
+        (entry) => entry["dioramaId"],
+      ),
+    );
+    const isIn: Record<ListScope, (diorama: { ownerId: string; id: string }) => boolean> = {
+      direct: ({ ownerId, id }) => ownerId === person.id || ownEntries.has(id),
+      owned: ({ ownerId }) => ownerId === person.id,
+      shared: ({ ownerId, id }) => ownerId !== person.id && ownEntries.has(id),
+      everyone: (diorama) => !isIn.direct(diorama),
+    };
+    const expected = (scope: ListScope, archived: boolean) =>
+      ids(
+        readable
+          .filter((diorama) => diorama !== undefined)
+          .filter((diorama) => isIn[scope](diorama) && diorama.archived === archived),
+      );
+
+    expect(readable.length > 0).toBe(name === "member");
+    for (const archived of [false, true]) {
+      for (const scope of listScopes) {
+        expect(ids(await listed(scope, archived)), scope).toStrictEqual(expected(scope, archived));
+      }
+    }
+    expect(ids(await store.listPinnedBy(person, limit))).toStrictEqual(
+      [...expected("direct", false), ...expected("everyone", false)].toSorted(),
+    );
+
+    const deleted = await Promise.all(
+      dioramaIds.map(async (id) => store.getDeletedDiorama(id, person)),
+    );
+    const restorable = deleted.filter(
+      (diorama) => authorize(person, "restore", diorama).outcome === "allowed",
+    );
+    expect(ids(await store.listDeletedBy(person, limit))).toStrictEqual(
+      ids(restorable.filter((diorama) => diorama !== undefined)),
+    );
+  });
+});
+
+it("pages through owned and shared dioramas in one order, each once", async () => {
+  const { owner, bob, diorama } = await setUpOrg();
+  const shared = [diorama, await publishTestPage(storage(), owner)];
+  for (const { id } of shared) {
+    await shareDiorama(storage(), owner, id, [personWith("viewer", bob)]);
+  }
+  const owned = [await publishTestPage(storage(), bob), await publishTestPage(storage(), bob)];
+  await storage().rows.update("dioramas", {}, { updatedAt: Temporal.Now.instant() });
+
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await dioramasAs(bob).list({ limit: 1, cursor });
+    if (page.outcome !== "listed") throw new Error(page.outcome);
+    seen.push(...page.dioramas.map(({ id }) => id));
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  expect(seen).toStrictEqual(
+    [...shared, ...owned]
+      .map(({ id }) => id)
+      .toSorted()
+      .toReversed(),
+  );
+});
+
+it("commenters resolve the threads they started, and editors any", async () => {
+  const { owner, bob, carol, diorama } = await setUpOrg();
+  await shareDiorama(storage(), owner, diorama.id, [
+    personWith("commenter", bob),
+    personWith("editor", carol),
+  ]);
+  const start = async (principal: Principal) => {
+    const created = await commentsAs(principal).create(diorama.id, { body: "Check this" });
+    if (created.outcome !== "created") throw new Error(created.outcome);
+    return created.id;
+  };
+  const [bobs, owners] = [await start(bob), await start(owner)];
+
+  await expect(commentsAs(bob).resolve(owners, true)).resolves.toStrictEqual(
+    forbidden("commenter", "editor"),
+  );
+  await expect(commentsAs(bob).resolve(bobs, true)).resolves.toStrictEqual({ outcome: "changed" });
+  await expect(commentsAs(carol).resolve(owners, true)).resolves.toStrictEqual({
+    outcome: "changed",
+  });
+
+  await shareDiorama(storage(), owner, diorama.id, [everyoneWith("viewer")]);
+  await expect(commentsAs(bob).resolve(bobs, false)).resolves.toStrictEqual(
+    forbidden("viewer", "commenter"),
+  );
+});
+
+it("an editor's version of an archived diorama leaves it archived, and the owner's doesn't", async () => {
+  const { owner, bob, diorama } = await setUpOrg();
+  await shareDiorama(storage(), owner, diorama.id, [personWith("editor", bob)]);
+  await dioramasAs(owner).setArchived(diorama.id, true);
+  const publish = async (principal: Principal, baseVersionId: string) => {
+    const published = await dioramasAs(principal).publishChanges({
+      dioramaId: diorama.id,
+      baseVersionId,
+      files: [{ path: "index.html", content: new TextEncoder().encode("<title>New</title>") }],
+    });
+    if (published.outcome !== "published") throw new Error(published.outcome);
+    return published;
+  };
+
+  const editors = await publish(bob, diorama.currentVersion.id);
+  expect(editors).toMatchObject({ diorama: { archived: true }, unarchived: false });
+  await expect(
+    storage().rows.find("dioramaVersions", { id: editors.diorama.currentVersion.id }),
+  ).resolves.toMatchObject([{ createdBy: bob.id }]);
+  await expect(publish(owner, editors.diorama.currentVersion.id)).resolves.toMatchObject({
+    diorama: { archived: false },
+    unarchived: true,
+  });
+});
+
+describe("a write whose access was checked before a revocation is refused after it", () => {
+  const revocations = [
+    ["removed", notFound],
+    ["lowered to viewer", forbidden("viewer", "editor")],
+    ["out of the org", notFound],
+  ] as const;
+
+  const setUpRevoked = async (revocation: (typeof revocations)[number][0]) => {
+    const { owner, bob, diorama } = await setUpOrg();
+    await shareDiorama(storage(), owner, diorama.id, [personWith("editor", bob)]);
+    const started = await commentsAs(bob).create(diorama.id, { body: "Mine" });
+    if (started.outcome !== "created") throw new Error(started.outcome);
+    const revoke = async () => {
+      if (revocation === "out of the org") return endMembership(storage(), orgUserOf(bob));
+      return shareDiorama(
+        storage(),
+        owner,
+        diorama.id,
+        revocation === "removed" ? [] : [personWith("viewer", bob)],
+      );
+    };
+    await revoke();
+    return { owner, bob, diorama, threadId: started.id };
+  };
+
+  it.each(revocations)("when the editor is %s", async (revocation, refusal) => {
+    const { bob, diorama, threadId } = await setUpRevoked(revocation);
+    const versionId = diorama.currentVersion.id;
+    const commentRefusal =
+      refusal.outcome === "forbidden" ? forbidden("viewer", "commenter") : notFound;
+    const commentStore = storage().comments;
+
+    await expect(
+      storage().dioramas.publishVersion(accessTo(bob, "publish", diorama, ["editor"]), {
+        baseVersionId: versionId,
+        page: {},
+        dataRules: [],
+        files,
+        resolves: undefined,
+      }),
+    ).resolves.toStrictEqual(refusal);
+    await expect(
+      commentStore.create(
+        accessTo(bob, "comment", diorama, ["editor"]),
+        {
+          versionId,
+          threadId: undefined,
+          agent: undefined,
+          viaApp: undefined,
+          body: "Late",
+          anchor: undefined,
+        },
+        { count: 10, since: Temporal.Now.instant().subtract({ minutes: 1 }) },
+      ),
+    ).resolves.toStrictEqual(commentRefusal);
+    await expect(
+      commentStore.setResolved(
+        accessTo(bob, "resolve_comment", diorama, ["editor"]),
+        threadId,
+        true,
+      ),
+    ).resolves.toStrictEqual(commentRefusal);
+    await expect(
+      commentStore.delete(accessTo(bob, "comment", diorama, ["editor"]), threadId),
+    ).resolves.toStrictEqual(commentRefusal);
+    await expect(storage().rows.find("comments", { dioramaId: diorama.id })).resolves.toMatchObject(
+      [{ id: threadId, resolvedAt: null }],
+    );
+  });
+
+  it.each(["removed", "out of the org"] as const)(
+    "when the reader is %s, for copies and page data too",
+    async (revocation) => {
+      const { bob, diorama } = await setUpRevoked(revocation);
+      const dataRules = [{ path: "votes", read: "viewer", write: "viewer" }] as const;
+      await storage().rows.update("dioramaVersions", { dioramaId: diorama.id }, { dataRules });
+      const data: DocumentData = { choice: 1 };
+
+      await expect(
+        storage().dioramas.createDiorama({
+          id: crypto.randomUUID(),
+          orgId: bob.orgId,
+          ownerId: bob.id,
+          page: {},
+          dataRules: [],
+          files,
+          copiedFrom: accessTo(bob, "read", diorama, ["editor"]),
+        }),
+      ).resolves.toStrictEqual(notFound);
+      await expect(
+        storage().contentServer.data.write(
+          accessTo(bob, "read", { ...diorama, dataRules: [...dataRules] }, ["editor"]),
+          { writes: [{ op: "set", path: "votes/bob", data, ifVersion: null }] },
+        ),
+      ).resolves.toStrictEqual(notFound);
+    },
+  );
+});

@@ -1,0 +1,25 @@
+{
+  "name": "@diorama-server/e2e",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stack:up": "node src/stack.ts up",
+    "stack:down": "node src/stack.ts down",
+    "test": "playwright test",
+    "seed": "node src/seed.ts"
+  },
+  "devDependencies": {
+    "@diorama-server/core": "workspace:*",
+    "@diorama-server/protocol": "workspace:*",
+    "@diorama-server/sample-pages": "workspace:*",
+    "@diorama-server/server": "workspace:*",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/core": "2.6.0",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "@playwright/test": "1.66.1",
+    "undici": "^8.14.1",
+    "vite": "8.4.6",
+    "zod": "^4.6.7"
+  }
+}

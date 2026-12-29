@@ -1,0 +1,147 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { Plug } from "lucide-react";
+import { useState } from "react";
+
+import { clientLabel, type ConnectedApp } from "../../shared/connected-apps.ts";
+import { emptyListStyle } from "../../shared/empty-list.tsx";
+import { pillStyle } from "../../shared/pill.ts";
+import { CardRows, Section } from "../../shared/section.tsx";
+import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
+import { orpc } from "../api-client.ts";
+import { ConfirmDialog } from "../confirm-dialog.tsx";
+import { notify } from "../toasts.tsx";
+import { useRefresh } from "../use-refresh.ts";
+import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
+import { useTimeZone } from "../use-time-zone.ts";
+
+import { AccountRow, quietButton } from "./account-row.tsx";
+import { ConnectApp } from "./connect-app.tsx";
+import { dayOf } from "./day.ts";
+
+type Disconnecting = ConnectedApp | "all";
+
+const disconnectedLabel = (which: Disconnecting) =>
+  which === "all" ? "all apps" : clientLabel(which.name);
+
+const activityOf = (app: ConnectedApp, now: Temporal.Instant, timeZone: string) => {
+  const lastRefreshedAt = Temporal.Instant.from(app.lastRefreshedAt);
+  if (now.since(lastRefreshedAt).total("hours") <= 1) return "Active in the last hour";
+  const connectedAt = Temporal.Instant.from(app.firstConnectedAt);
+  return `Last active ${dayOf(lastRefreshedAt, now, timeZone)} · Connected ${dayOf(connectedAt, now, timeZone)}`;
+};
+
+export const ConnectedApps = ({
+  appName,
+  apps,
+  mcpUrl,
+  now,
+}: {
+  appName: string;
+  apps: ConnectedApp[];
+  mcpUrl: string;
+  now: string;
+}) => {
+  const refresh = useRefresh();
+  const timeZone = useTimeZone();
+  const guard = useStolenClickGuard();
+  const isHydrated = useIsHydrated();
+  const [disconnecting, setDisconnecting] = useState<Disconnecting>();
+  const disconnect = useMutation({
+    mutationFn: async (which: Disconnecting) =>
+      which === "all"
+        ? orpc.connectedApps.disconnectAll.call()
+        : orpc.connectedApps.disconnect.call({ client_id: which.clientId }),
+    onSuccess: (_, which) => {
+      setDisconnecting(undefined);
+      void refresh();
+      notify(`Disconnected ${disconnectedLabel(which)}.`);
+    },
+  });
+  const ask = (which: Disconnecting) => {
+    disconnect.reset();
+    setDisconnecting(which);
+  };
+
+  const shownAt = Temporal.Instant.from(now);
+  return (
+    <Section
+      heading="Connected apps"
+      description="Apps that can read and change dioramas as you."
+      action={
+        apps.length > 0 && (
+          <button
+            type="button"
+            className={quietButton}
+            disabled={!isHydrated}
+            onClick={() => {
+              ask("all");
+            }}
+          >
+            Disconnect all
+          </button>
+        )
+      }
+      note={apps.length > 0 ? "Apps stay connected when you sign out of this browser." : undefined}
+    >
+      {apps.length === 0 ? (
+        <div className={emptyListStyle}>No connected apps.</div>
+      ) : (
+        <CardRows>
+          {apps.map((app) => (
+            <AccountRow
+              key={app.clientId}
+              icon={Plug}
+              name={clientLabel(app.name)}
+              tags={
+                <>
+                  {app.name.type === "self-chosen" && (
+                    <span className={pillStyle}>Unverified name</span>
+                  )}
+                  {app.connections > 1 && (
+                    <span className={pillStyle}>{app.connections} connections</span>
+                  )}
+                </>
+              }
+              activity={activityOf(app, shownAt, timeZone)}
+              action={
+                <button
+                  type="button"
+                  className={quietButton}
+                  aria-label={`Disconnect ${clientLabel(app.name)}`}
+                  disabled={!isHydrated}
+                  onClick={() => {
+                    ask(app);
+                  }}
+                >
+                  Disconnect
+                </button>
+              }
+            />
+          ))}
+        </CardRows>
+      )}
+      <ConnectApp appName={appName} mcpUrl={mcpUrl} />
+      <ConfirmDialog
+        open={disconnecting !== undefined}
+        title={disconnecting !== undefined ? `Disconnect ${disconnectedLabel(disconnecting)}?` : ""}
+        error={disconnect.isError ? "Disconnecting failed. Try again." : undefined}
+        isPending={disconnect.isPending}
+        confirmDisabled={guard === "waiting"}
+        confirmLabel={disconnecting === "all" ? "Disconnect all" : "Disconnect"}
+        pendingLabel="Disconnecting…"
+        onConfirm={() => {
+          if (disconnecting !== undefined) disconnect.mutate(disconnecting);
+        }}
+        onClose={() => {
+          setDisconnecting(undefined);
+        }}
+      >
+        {disconnecting === "all"
+          ? "All apps stop working right away, and their drafts are deleted. Everything you’ve published stays. To use an app again, connect it from that app."
+          : "The app stops working right away, and its drafts are deleted. Everything you’ve published stays. To use the app again, connect it from the app itself."}
+      </ConfirmDialog>
+    </Section>
+  );
+};

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page data</title>
+    <meta
+      name="description"
+      content="A shared note that updates live across windows, and checks that stale, forbidden and oversized writes are refused."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin-bottom: var(--space-2);
+        padding: var(--space-2);
+        font: inherit;
+        color: inherit;
+        background: var(--color-background-secondary);
+        border: var(--border-width-regular) solid var(--color-border-primary);
+        border-radius: var(--border-radius-md);
+      }
+      button {
+        font: inherit;
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      blockquote {
+        margin: var(--space-3) 0;
+        padding: var(--space-2) var(--space-3);
+        border-left: var(--border-width-thick) solid var(--color-border-info);
+        background: var(--color-background-info);
+        white-space: pre-wrap;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        margin-bottom: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-secondary);
+      }
+      li[data-result="pass"] {
+        background: var(--color-background-success);
+        color: var(--color-text-success);
+      }
+      li[data-result="fail"] {
+        background: var(--color-background-danger);
+        color: var(--color-text-danger);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Page data</h1>
+
+    <h2>Live note</h2>
+    <p>
+      Open this diorama in two windows, such as the browser and a chat. Save in one: the other shows
+      the change at once. Saving over the first version that this window saw fails, as it would from
+      a window that hasn't caught up.
+    </p>
+    <blockquote id="note">…</blockquote>
+    <p>Last saved: <time id="saved-at"></time> by <span id="saved-by"></span></p>
+    <textarea id="draft" rows="3" aria-label="Note"></textarea>
+    <button type="button" id="save">Save</button>
+    <button type="button" id="save-first">Save over the first version seen</button>
+    <p id="status" role="status"></p>
+
+    <h2>Refused writes</h2>
+    <p>Each check should pass: the data rules and limits refuse what they should.</p>
+    <p id="summary" role="status">Running…</p>
+    <ul id="results"></ul>
+
+    <script type="module">
+      const db = await diorama.use("data");
+      if (db === null) throw new Error("Page data isn't offered here");
+
+      const note = db.doc("notes/shared");
+      let first;
+      let latest = null;
+      note.onSnapshot((snapshot) => {
+        first ??= snapshot.version;
+        latest = snapshot.version;
+        document.getElementById("note").textContent = snapshot.data?.text ?? "(empty)";
+        const savedAt = document.getElementById("saved-at");
+        savedAt.dateTime = snapshot.updatedAt ?? "";
+        savedAt.textContent = snapshot.updatedAt
+          ? new Date(snapshot.updatedAt).toLocaleString()
+          : "never";
+        document.getElementById("saved-by").textContent = snapshot.exists
+          ? (snapshot.updatedBy.name ?? "someone without a name")
+          : "nobody";
+      });
+      const save = async (ifVersion) => {
+        const status = document.getElementById("status");
+        try {
+          await note.set({ text: document.getElementById("draft").value }, { ifVersion });
+          status.textContent = "Saved.";
+        } catch (error) {
+          status.textContent = `Not saved: ${error.code}.`;
+        }
+      };
+      document.getElementById("save").addEventListener("click", () => save(latest));
+      document.getElementById("save-first").addEventListener("click", () => save(first));
+
+      const refusedWith = async (code, write) => {
+        const error = await write().then(
+          () => undefined,
+          (rejected) => rejected,
+        );
+        if (error?.code !== code)
+          throw new Error(`expected ${code}, got ${error?.code ?? "success"}`);
+        return `refused as ${code}`;
+      };
+      const otherUsersId = "usr_00000000000000000000000000";
+
+      const checks = {
+        "a stale write is a conflict": async () => {
+          const doc = db.doc("checks/stale");
+          const first = await doc.get();
+          await doc.set({ n: 1 }, { ifVersion: first.version });
+          return refusedWith("conflict", () => doc.set({ n: 2 }, { ifVersion: first.version }));
+        },
+        "another person's private data is forbidden": () =>
+          refusedWith("forbidden", () =>
+            db.doc(`data/users/${otherUsersId}/secret`).set({ n: 1 }, { ifVersion: null }),
+          ),
+        "a document over 64 KiB is too large": () =>
+          refusedWith("too-large", async () => {
+            const doc = db.doc("checks/large");
+            const snapshot = await doc.get();
+            await doc.set({ text: "x".repeat(65 * 1024) }, { ifVersion: snapshot.version });
+          }),
+        "your private data round-trips": async () => {
+          const doc = db.doc(`data/users/${db.user.id}/check`);
+          const snapshot = await doc.get();
+          const { version } = await doc.set({ n: 1 }, { ifVersion: snapshot.version });
+          const written = await doc.get();
+          if (written.version !== version) throw new Error("the write wasn't read back");
+        },
+        "documents name their authors as you are named": async () => {
+          const doc = db.doc(`data/users/${db.user.id}/named`);
+          const { version } = await doc.get();
+          await doc.set({ n: 1 }, { ifVersion: version });
+          const { updatedBy } = await doc.get();
+          if (updatedBy.id !== db.user.id || updatedBy.name !== db.user.name)
+            throw new Error("the author isn't you");
+        },
+        "the server sets times, and queries sort and filter by them": async () => {
+          const entries = db.collection(`data/users/${db.user.id}/times/entries`);
+          const [older, newer] = [entries.doc("b"), entries.doc("a")];
+          for (const doc of [older, newer]) {
+            const { exists, version } = await doc.get();
+            if (exists) await doc.delete({ ifVersion: version });
+          }
+          const { version } = await older.set({ n: 1 }, { ifVersion: null });
+          const created = await older.get();
+          await newer.set({ n: 1 }, { ifVersion: null });
+          const sorted = await entries.orderBy("$createdAt", "desc").get();
+          if (sorted.docs.map(({ id }) => id).join() !== "a,b")
+            throw new Error("the newest isn't first");
+
+          await older.update({ n: 2 }, { ifVersion: version });
+          const changed = await entries.where("$updatedAt", ">", created.updatedAt).get();
+          const updated = changed.docs.find(({ id }) => id === "b");
+          if (updated?.createdAt !== created.createdAt)
+            throw new Error("an update didn't keep the creation time and change the other");
+          return refusedWith("invalid", async () => entries.where("$createdAt", ">", "today"));
+        },
+      };
+
+      const list = document.getElementById("results");
+      const outcomes = await Promise.all(
+        Object.entries(checks).map(async ([name, check]) => {
+          const item = list.appendChild(document.createElement("li"));
+          item.dataset.check = name;
+          const [passed, detail] = await check().then(
+            (detail) => [true, detail],
+            (error) => [false, error.message],
+          );
+          item.dataset.result = passed ? "pass" : "fail";
+          item.textContent = `${passed ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`;
+          return passed;
+        }),
+      );
+      const failed = outcomes.filter((passed) => !passed).length;
+      document.getElementById("summary").textContent =
+        failed === 0
+          ? `All ${outcomes.length} checks pass.`
+          : `${failed} of ${outcomes.length} checks fail.`;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Host actions</title>
+    <meta
+      name="description"
+      content="Buttons for what a chat can do for a page: send a message, update the model's context and open a link."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      button {
+        font: inherit;
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      button:disabled {
+        background: var(--color-background-disabled);
+        color: var(--color-text-disabled);
+        cursor: default;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+        list-style: none;
+      }
+      ul {
+        padding: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Host actions</h1>
+    <p>
+      In a chat that supports them, each button should do what it says: a message appears in the
+      chat, the model knows the context, a link opens. In the browser, the buttons stay off.
+    </p>
+    <ul>
+      <li>
+        <button type="button" id="model.message" disabled>Send a message</button><output></output>
+      </li>
+      <li>
+        <button type="button" id="model.context" disabled>Update the model's context</button
+        ><output></output>
+      </li>
+      <li><button type="button" id="link" disabled>Open a link</button><output></output></li>
+    </ul>
+    <script type="module">
+      const actions = {
+        "model.message": (message) =>
+          message.send("Hello from the host actions page. This is a test message."),
+        "model.context": (context) =>
+          context.set("The host actions page is open, and its button for context was pressed."),
+        link: (link) => link.open("https://example.com/"),
+      };
+
+      for (const [name, act] of Object.entries(actions)) {
+        const capability = await diorama.use(name);
+        const button = document.getElementById(name);
+        const output = button.nextElementSibling;
+        output.textContent = capability === null ? "Not offered here." : "Offered.";
+        button.disabled = capability === null;
+        button.addEventListener("click", async () => {
+          output.textContent = await act(capability).then(
+            (outcome) => (outcome === "refused" ? "Refused." : "Done."),
+            (error) => `Failed: ${error.message}`,
+          );
+        });
+      }
+    </script>
+  </body>
+</html>

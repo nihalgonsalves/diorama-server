@@ -1,4 +1,14 @@
-node_modules
-build
+**/node_modules
+**/build
+**/dist
+**/styled-system
+**/*.tsbuildinfo
 .git
-.env*
+.github
+.devcontainer
+.vscode
+.claude
+**/.env*
+**/dns.env
+fnox.local.toml
+dev/certs
