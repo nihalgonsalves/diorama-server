@@ -1,4 +1,4 @@
-issuer: http://localhost:5556/dex
+issuer: http://dex.localhost:5556/dex
 
 # sqlite3 and memory hang when a token is refreshed, until a release after v2.46.1 has dexidp/dex#4991.
 storage:
@@ -27,6 +27,7 @@ staticClients:
     secret: diorama-dev-secret
     redirectURIs:
       - https://localhost:4000/auth/callback
+      - https://hosted.localhost:4000/auth/callback/google
       # The image renders this with gomplate: a tunnel's callback (compose.tunnel.yaml), if any.
       # {{- with getenv "TUNNEL_APP_HOST" }}
       - https://{{ . }}/auth/callback

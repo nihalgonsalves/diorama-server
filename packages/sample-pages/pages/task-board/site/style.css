@@ -1,0 +1,118 @@
+:root {
+  color-scheme: light dark;
+}
+body {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  font: var(--font-text-md-size) / var(--font-text-md-line-height) var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+}
+header,
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+header {
+  justify-content: space-between;
+}
+form {
+  margin-top: var(--space-4);
+}
+[hidden] {
+  display: none;
+}
+h1 {
+  margin: 0;
+  font-size: var(--font-heading-lg-size);
+  line-height: var(--font-heading-lg-line-height);
+}
+input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+input,
+select,
+button {
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: inherit;
+  background: var(--color-background-primary);
+  border: var(--border-width-regular) solid var(--color-border-primary);
+  border-radius: var(--border-radius-md);
+}
+button,
+select {
+  cursor: pointer;
+}
+.primary {
+  color: var(--color-text-on-brand);
+  background: var(--color-background-brand);
+  border-color: transparent;
+}
+:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-ring-info);
+  outline-offset: var(--space-0-5);
+}
+#viewing,
+#more,
+.empty,
+.assignee {
+  color: var(--color-text-secondary);
+}
+#status {
+  min-height: var(--font-text-md-line-height);
+  margin: var(--space-2) 0;
+}
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+section {
+  padding: var(--space-3);
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-lg);
+}
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-heading-sm-size);
+}
+ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: var(--space-3);
+  background: var(--color-background-primary);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow-wrap: anywhere;
+}
+li p,
+.empty {
+  margin: 0;
+}
+li div {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+li select {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-text-sm-size);
+}
+.assignee {
+  margin-top: var(--space-1);
+  font-size: var(--font-text-sm-size);
+}

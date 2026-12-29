@@ -56,9 +56,11 @@ export const hashFiles = async (publishFiles: readonly PublishFile[]) => {
   return { versionFiles, contents };
 };
 
-const pathsOf = (files: readonly VersionFile[]) => files.map((file) => file.path);
+type HashedFile = Pick<VersionFile, "path" | "sha256">;
 
-export const compareFiles = (before: readonly VersionFile[], after: readonly VersionFile[]) => {
+const pathsOf = (files: readonly HashedFile[]) => files.map((file) => file.path);
+
+export const compareFiles = (before: readonly HashedFile[], after: readonly HashedFile[]) => {
   const hashesBefore = new Map(before.map((file) => [file.path, file.sha256]));
   const pathsAfter = new Set(after.map((file) => file.path));
   return {
@@ -72,10 +74,7 @@ export const compareFiles = (before: readonly VersionFile[], after: readonly Ver
   };
 };
 
-export const writtenAndRemoved = (
-  before: readonly VersionFile[],
-  after: readonly VersionFile[],
-) => {
+export const writtenAndRemoved = (before: readonly HashedFile[], after: readonly HashedFile[]) => {
   const { addedPaths, changedPaths, removedPaths } = compareFiles(before, after);
   return { changedPaths: [...changedPaths, ...addedPaths], removedPaths };
 };

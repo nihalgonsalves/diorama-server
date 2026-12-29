@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "app": { "short_name": "Q3 report", "icon": "icon.svg" }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "app": {
+    "short_name": "Tasks",
+    "display": "minimal-ui",
+    "theme_color": "#673df6",
+    "icon": "icon.svg"
+  },
+  "data": {
+    "rules": [
+      { "path": "tasks", "read": "viewer", "write": "editor" },
+      { "path": "people", "read": "viewer" },
+      { "path": "people/{self}", "write": "editor" }
+    ]
+  }
+}

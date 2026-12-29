@@ -73,30 +73,20 @@ export const writeSampleData = async (client: Client, dioramaId: string, page: S
     });
   });
 
-export const publishSampleVersions = async (
-  client: Client,
-  page: SamplePage,
-  { published = 0, dioramaId }: { published?: number; dioramaId?: string | undefined } = {},
-) => {
+export const publishSampleVersions = async (client: Client, page: SamplePage) => {
   let diorama: Awaited<ReturnType<typeof publishSampleVersion>> | undefined;
-  for (const version of page.versions.slice(published)) {
+  for (const version of page.versions) {
     // oxlint-disable-next-line no-await-in-loop -- versions publish in order
-    diorama = await publishSampleVersion(client, version, diorama?.id ?? dioramaId);
+    diorama = await publishSampleVersion(client, version, diorama?.id);
   }
-  const id = diorama?.id ?? dioramaId;
-  if (id === undefined) throw new Error(`${page.slug} has no versions to publish`);
-  await writeSampleData(client, id, page);
+  if (diorama === undefined) throw new Error(`${page.slug} has no versions to publish`);
+  await writeSampleData(client, diorama.id, page);
   return diorama;
 };
 
 export const publishSample = async (client: Client, slug: string, versions = 1) => {
   const page = await samplePage(slug);
-  const diorama = await publishSampleVersions(client, {
-    ...page,
-    versions: page.versions.slice(0, versions),
-  });
-  if (diorama === undefined) throw new Error(`${slug} has no versions`);
-  return diorama;
+  return publishSampleVersions(client, { ...page, versions: page.versions.slice(0, versions) });
 };
 
 export const publishNextSampleVersion = async (

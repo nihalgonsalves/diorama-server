@@ -16,6 +16,8 @@ export const config: KnipConfig = {
         "src/pages.gen.ts",
         "src/browser/view/main.tsx",
         "waku.config.ts",
+        // Run by the hosted e2e stack.
+        "test/fake-github-command.ts",
         // Only the `#platform-adapter` alias in waku.config.ts names it.
         "src/rsc/workers-adapter.ts",
         // Read by the view's build.

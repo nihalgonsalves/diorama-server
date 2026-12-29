@@ -4,16 +4,22 @@
 
 localhost:4000 {
 	tls /certs/localhost.pem /certs/localhost-key.pem
-	reverse_proxy localhost:4001
+	reverse_proxy server:4001
 }
 
 *.content.localhost:4002 {
 	tls /certs/localhost.pem /certs/localhost-key.pem
-	reverse_proxy localhost:4003
+	reverse_proxy content:4003
 }
 
-http://localhost:5556 {
-	reverse_proxy dex:5556
+hosted.localhost:4000 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	reverse_proxy server-hosted:4001
+}
+
+*.hosted-content.localhost:4002 {
+	tls /certs/localhost.pem /certs/localhost-key.pem
+	reverse_proxy content-hosted:4003
 }
 
 # For the tunnel (compose.tunnel.yaml), which ends TLS: the app's host goes to the app, and every
@@ -21,9 +27,9 @@ http://localhost:5556 {
 :4080 {
 	@app host {$TUNNEL_APP_HOST:app.invalid}
 	handle @app {
-		reverse_proxy localhost:4001
+		reverse_proxy server:4001
 	}
 	handle {
-		reverse_proxy localhost:4003
+		reverse_proxy content:4003
 	}
 }

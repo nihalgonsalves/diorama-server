@@ -19,7 +19,7 @@ import {
 import { orgSlug, stacks } from "./stack.ts";
 
 const [stackName] = z.tuple([z.enum(stackNames).default("single")]).parse(process.argv.slice(2, 3));
-const { appUrl, issuerUrl, ports, generatedDir } = stacks[stackName];
+const { appUrl, issuerUrl, githubUrl, ports, generatedDir } = stacks[stackName];
 const environment = composeEnvironment(stackName);
 const namePrefix = projects[stackName].name;
 
@@ -53,7 +53,12 @@ const appSettings: Record<StackName, AppSettings> = {
           clientSecret: "diorama-e2e-secret",
           replacementUrl: issuerUrl.href,
         },
-        { type: "github", clientId: "diorama-e2e", clientSecret: "unused" },
+        {
+          type: "github",
+          clientId: "diorama-e2e",
+          clientSecret: "diorama-e2e-secret",
+          replacementUrl: githubUrl.href,
+        },
       ]),
     },
   },

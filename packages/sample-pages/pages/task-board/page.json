@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "path": "tasks/venue",
+      "data": { "title": "Book the venue", "status": "done", "assignee": null }
+    },
+    {
+      "path": "tasks/invites",
+      "data": { "title": "Send the invitations", "status": "doing", "assignee": null }
+    },
+    {
+      "path": "tasks/menu",
+      "data": { "title": "Agree on the menu", "status": "doing", "assignee": null }
+    },
+    {
+      "path": "tasks/music",
+      "data": { "title": "Make a playlist", "status": "todo", "assignee": null }
+    },
+    {
+      "path": "tasks/badges",
+      "data": { "title": "Print name badges", "status": "todo", "assignee": null }
+    }
+  ]
+}

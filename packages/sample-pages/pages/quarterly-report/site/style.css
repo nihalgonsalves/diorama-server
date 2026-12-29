@@ -1,0 +1,124 @@
+:root {
+  color-scheme: light dark;
+}
+body {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  font: var(--font-text-md-size) / var(--font-text-md-line-height) var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+}
+h1 {
+  margin: 0;
+  font-size: var(--font-heading-xl-size);
+  line-height: var(--font-heading-xl-line-height);
+}
+h2 {
+  margin: var(--space-8) 0 var(--space-2);
+  font-size: var(--font-heading-md-size);
+}
+h3 {
+  margin: 0;
+  font-size: var(--font-heading-sm-size);
+}
+header p,
+figcaption {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+a {
+  color: var(--color-text-info);
+}
+figure {
+  margin: 0;
+}
+svg {
+  display: block;
+  width: 100%;
+  max-width: 36rem;
+  overflow: visible;
+}
+svg text {
+  fill: var(--color-text-secondary);
+}
+.gridline {
+  stroke: var(--color-border-secondary);
+}
+.bar path {
+  fill: var(--color-border-info);
+}
+.bar rect {
+  fill: transparent;
+}
+.bar .value {
+  fill: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  opacity: 0;
+}
+.bar:focus {
+  outline: none;
+}
+.bar:focus-visible path {
+  stroke: var(--color-text-primary);
+  stroke-width: var(--border-width-thick);
+}
+.bar:last-of-type .value,
+.bar:hover .value,
+.bar:focus .value {
+  opacity: 1;
+}
+.scrolling {
+  margin-top: var(--space-4);
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: var(--space-2);
+  border-bottom: var(--border-width-regular) solid var(--color-border-secondary);
+  text-align: right;
+}
+th:first-child {
+  text-align: left;
+}
+tbody th {
+  font-weight: var(--font-weight-normal);
+}
+button {
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: inherit;
+  background: var(--color-background-primary);
+  border: var(--border-width-regular) solid var(--color-border-primary);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-ring-info);
+  outline-offset: var(--space-0-5);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4);
+}
+.card {
+  padding: var(--space-4);
+  border: var(--border-width-regular) solid var(--color-border-primary);
+  border-radius: var(--border-radius-lg);
+}
+.card p {
+  margin: var(--space-1) 0 0;
+}

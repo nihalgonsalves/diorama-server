@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Harbour Coffee quarterly report</title>
+    <meta
+      name="description"
+      content="Third-quarter results of an invented coffee company, with a chart, a table to copy, and sections and cards to comment on. Its second version edits some of them."
+    />
+    <meta property="og:image" content="preview.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="report.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Third quarter 2026</h1>
+      <p>Harbour Coffee, an invented company</p>
+      <nav aria-label="Sections">
+        <a href="#summary">Summary</a>
+        <a href="#revenue">Revenue</a>
+        <a href="#shops">Shops</a>
+        <a href="#outlook">Outlook</a>
+      </nav>
+    </header>
+    <main>
+      <section id="summary">
+        <h2>Summary</h2>
+        <p id="growth">Revenue grew strongly in the third quarter, ahead of plan.</p>
+        <p id="costs">Costs stayed flat, because the new roaster uses less gas.</p>
+      </section>
+
+      <section id="revenue">
+        <h2>Revenue</h2>
+        <figure>
+          <figcaption>Revenue by quarter, in thousands of euros</figcaption>
+          <div id="chart"></div>
+        </figure>
+        <div class="scrolling">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Quarter</th>
+                <th scope="col">Revenue (€ thousand)</th>
+                <th scope="col">Orders</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Q2 2025</th>
+                <td>268</td>
+                <td>41,200</td>
+              </tr>
+              <tr>
+                <th scope="row">Q3 2025</th>
+                <td>291</td>
+                <td>44,900</td>
+              </tr>
+              <tr>
+                <th scope="row">Q4 2025</th>
+                <td>334</td>
+                <td>50,300</td>
+              </tr>
+              <tr>
+                <th scope="row">Q1 2026</th>
+                <td>312</td>
+                <td>47,100</td>
+              </tr>
+              <tr>
+                <th scope="row">Q2 2026</th>
+                <td>347</td>
+                <td>52,600</td>
+              </tr>
+              <tr>
+                <th scope="row">Q3 2026</th>
+                <td>412</td>
+                <td>61,800</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <button type="button" id="copy">Copy the table</button>
+          <span id="copied" role="status"></span>
+        </p>
+      </section>
+
+      <section id="shops">
+        <h2>Shops</h2>
+        <div class="cards">
+          <article class="card" id="quay">
+            <h3>Quay Street</h3>
+            <p>Busiest shop, up 12%</p>
+          </article>
+          <article class="card" id="station">
+            <h3>Station</h3>
+            <p>Mornings are full, up 9%</p>
+          </article>
+          <article class="card" id="market">
+            <h3>Old Market</h3>
+            <p>Closed for two weeks, down 4%</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="outlook">
+        <h2>Outlook</h2>
+        <p id="plan">We expect the fourth quarter to look the same.</p>
+        <p id="risk">The price of green coffee is the largest risk.</p>
+      </section>
+    </main>
+  </body>
+</html>

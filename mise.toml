@@ -7,11 +7,11 @@ fnox = "1"
 mkcert = "1"
 
 [tasks.setup]
-description = "Trust a local CA and issue the HTTPS certificate for localhost and the content hosts"
+description = "Trust a local CA and issue the HTTPS certificate for the app and content hosts"
 run = [
   '[ -f .env ] || printf "SERVER_SECRET=%s\nCONTENT_SECRET=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env',
   "mkcert -install",
   "mkdir -p dev/certs",
-  "mkcert -cert-file dev/certs/localhost.pem -key-file dev/certs/localhost-key.pem localhost 127.0.0.1 ::1 content.localhost '*.content.localhost'",
+  "mkcert -cert-file dev/certs/localhost.pem -key-file dev/certs/localhost-key.pem localhost 127.0.0.1 ::1 content.localhost '*.content.localhost' hosted.localhost '*.hosted-content.localhost'",
   'cp "$(mkcert -CAROOT)/rootCA.pem" dev/certs/rootCA.pem',
 ]
