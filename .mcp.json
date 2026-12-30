@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "diorama-server-local": {
+      "type": "http",
+      "url": "https://localhost:4000/mcp"
+    },
+    "diorama-server-hosted-local": {
+      "type": "http",
+      "url": "https://hosted.localhost:4000/mcp"
+    }
+  }
+}
