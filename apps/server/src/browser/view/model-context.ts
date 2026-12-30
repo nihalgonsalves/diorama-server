@@ -13,6 +13,7 @@ import { type PageState, subpageOf } from "../page-state.ts";
 import { isBehindLatest } from "../versions.ts";
 
 import { app, viewTeardown } from "./app.ts";
+import type { Notice } from "./diorama/notice.tsx";
 import type { ShownDiorama } from "./state.ts";
 
 type Section = readonly ModelText[];
@@ -21,6 +22,7 @@ type Section = readonly ModelText[];
 let pageContext: Section | undefined;
 let commentContext: Section | undefined;
 let versionContext: Section | undefined;
+let noticeContext: Section | undefined;
 let shownPageContext: Section | undefined;
 let sentContextUnfenced: string | undefined;
 let listContext: Section | undefined;
@@ -35,7 +37,10 @@ export const updateModelContext = async () => {
           pageContext && ["## Page context\n\n", ...pageContext],
           ["## Comments\n\n", ...commentContext],
         ];
-  const sections = listShown ? [listContext] : [versionContext, shownPageContext, ...pageSections];
+  const dioramaSections = noticeContext
+    ? [noticeContext]
+    : [versionContext, shownPageContext, ...pageSections];
+  const sections = listShown ? [listContext] : dioramaSections;
   const context = sections
     .filter((section) => section !== undefined)
     .flatMap((section) => ["\n\n", section].flat())
@@ -76,6 +81,11 @@ export const updateVersionContext = async (section: Section | undefined) => {
   await updateModelContext();
 };
 
+export const updateNoticeContext = async (section: Section | undefined) => {
+  noticeContext = section;
+  await updateModelContext();
+};
+
 export const updateListContext = async (section: Section | undefined) => {
   listContext = section;
   await updateModelContext();
@@ -90,6 +100,7 @@ export const forgetPageContext = async () => {
   pageContext = undefined;
   commentContext = undefined;
   versionContext = undefined;
+  noticeContext = undefined;
   shownPageContext = undefined;
   await updateModelContext();
 };
@@ -103,6 +114,23 @@ export const titleForModel = ({
   title: string;
   authorship: Authorship;
 }): Section => ["“", authored(title, authorship), `” (${id})`];
+
+export const noticeSummary = ({
+  diorama,
+  notice: { message, problem },
+  entryHref,
+}: {
+  diorama: Parameters<typeof titleForModel>[0];
+  notice: Notice;
+  /** Not the link with the path and hash that the page chose, which would reach the model as ours. */
+  entryHref: string;
+}): Section => [
+  "The view couldn't show ",
+  ...titleForModel(diorama),
+  `. The person sees this message instead: "${message}"`,
+  problem === undefined ? "" : ` The reason: ${problem}.`,
+  ` Its URL for a browser is ${entryHref}`,
+];
 
 export const versionSummary = ({
   diorama,

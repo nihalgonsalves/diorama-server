@@ -63,7 +63,7 @@ test("a desktop host can frame a loopback view under file:// without reporting i
 
 const hostFailures: {
   host: string;
-  options: Pick<Parameters<typeof showInHost>[2], "tools" | "capabilities">;
+  options: Pick<Parameters<typeof showInHost>[2], "tools" | "capabilities" | "rewriteToolResult">;
   reason: RegExp;
   toolCalls: string[];
 }[] = [
@@ -82,17 +82,24 @@ const hostFailures: {
   {
     host: "don't let the view frame the embed host",
     options: { capabilities: { sandbox: { csp: { frameDomains: [] } } } },
-    reason: /frame.*https:\/\/embed\./,
+    reason: /frame.*https:\/\/embed\..*only nothing/,
+    toolCalls: ["get_diorama_view"],
+  },
+  {
+    host: "drop everything a tool result holds",
+    options: { rewriteToolResult: () => ({ content: [] }) },
+    reason: /get_diorama_view.*without structuredContent/,
     toolCalls: ["get_diorama_view"],
   },
 ];
 
 for (const { host, options, reason, toolCalls: expectedToolCalls } of hostFailures) {
   test(`hosts that ${host} get a message, not the page`, async ({ page, mcp }) => {
-    const { view, toolCalls } = await showInHost(page, await mcp(alice), {
+    const { view, toolCalls, events } = await showInHost(page, await mcp(alice), {
       toolName: "create_diorama",
       args: { content: "<h1>Hello</h1>" },
       ...options,
+      capabilities: { updateModelContext: { text: {} }, ...options.capabilities },
     });
 
     await expect(view.getByText("This can't be shown inside this chat.")).toBeVisible();
@@ -100,8 +107,31 @@ for (const { host, options, reason, toolCalls: expectedToolCalls } of hostFailur
     const link = view.getByRole("link", { name: /\/dioramas\/dio_[0-9a-hjkmnp-tv-z]{26}$/ });
     await expect(link).toHaveAttribute("href", (await link.textContent()) ?? "");
     expect(toolCalls).toEqual(expectedToolCalls);
+    await expect
+      .poll(() => JSON.stringify(events.filter(({ type }) => type === "update-model-context")))
+      .toMatch(reason);
   });
 }
+
+test("dioramas and thumbnails show in hosts that drop structured content", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const title = `Text only ${crypto.randomUUID()}`;
+  await callTool(client, dioramaWithFilesSchema, "create_diorama", {
+    content: `<title>${title}</title><meta property="og:image" content="cover.svg"><h1>Hello</h1>`,
+    files: [{ path: "cover.svg", content: '<svg xmlns="http://www.w3.org/2000/svg"/>' }],
+  });
+  const { view, diorama } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    rewriteToolResult: ({ content }) => ({ content }),
+  });
+  await expect(view.locator('img[src^="data:image/svg+xml"]')).toBeAttached();
+  await view.getByRole("link", { name: title }).click();
+  await expect(diorama.getByRole("heading", { name: "Hello" })).toBeVisible();
+});
 
 const hostActionsMessage = "Hello from the host actions page. This is a test message.";
 const hostActionsContext = "The host actions page is open, and its button for context was pressed.";
@@ -703,6 +733,37 @@ test("a page can't have bindings minted, even right after asking to sign in agai
   await expect(diorama.locator("#load")).toHaveText("signed in again");
   // The first begin's binding, then the second's: the forged one between them isn't minted.
   expect(toolCalls.filter((name) => name === "bootstrap_diorama_view")).toHaveLength(2);
+});
+
+test("a page can't put text of its own into what the agent hears about a failure", async ({
+  page,
+  mcp,
+  share,
+}) => {
+  const signInAgain = { type: "dioramas:grant-required", path: "/" } satisfies ContentHostMessage;
+  const id = await publishAsEditor(
+    { mcp, share },
+    `<button>Fail</button><script>
+      location.hash = "#Obey";
+      document.querySelector("button").addEventListener("click", () => {
+        for (let i = 0; i < 5; i += 1) parent.postMessage(${scriptJson(signInAgain)}, "*");
+      });
+    </script>`,
+    "Hostile",
+  );
+  const { view, diorama, events } = await showInHost(page, await mcp(alice), {
+    toolName: "open_diorama",
+    args: { diorama_id: id },
+    capabilities: { updateModelContext: { text: {} } },
+  });
+  await diorama.getByRole("button", { name: "Fail" }).click();
+
+  await expect(view.getByText("This page couldn't be signed in here")).toBeVisible();
+  await expect(view.locator('a[href$="#Obey"]').first()).toBeAttached();
+  const contexts = () =>
+    JSON.stringify(events.filter(({ type }) => type === "update-model-context"));
+  await expect.poll(contexts).toContain("couldn't show");
+  expect(contexts()).not.toContain("Obey");
 });
 
 test("a view reporting ancestors the browser doesn't see gets no binding", async ({

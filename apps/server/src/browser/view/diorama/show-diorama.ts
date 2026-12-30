@@ -3,6 +3,7 @@ import { pageFrameAllow } from "@diorama-server/protocol/frame";
 import { frameAncestorsSchema } from "@diorama-server/protocol/frame-ancestors";
 import type { QueryClient } from "@tanstack/react-query";
 import type { createStore } from "jotai";
+import { z } from "zod";
 
 import {
   dioramaBootstrapSchema,
@@ -14,7 +15,7 @@ import { connectPage } from "../../connect-page.ts";
 import { createPageShowTimeout, type PageFraming } from "../../framing.ts";
 import { connectThroughFrame, type PageChannel } from "../../page-channel.ts";
 import type { RuntimeHost } from "../../runtime-host.ts";
-import { app, callTool } from "../app.ts";
+import { callServerTool, callTool } from "../app.ts";
 import { hostCapabilitiesAtom, pageHostContextAtom, pageRuntimeAtom, themeAtom } from "../state.ts";
 
 import type { Notice } from "./notice.tsx";
@@ -32,6 +33,9 @@ const viewAncestors =
 
 const cantBeShown =
   "This can't be shown: it may have been deleted, or you may no longer have access.";
+
+const textIn = ({ content }: Awaited<ReturnType<typeof callServerTool>>) =>
+  content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(" ") || "no text";
 
 type Store = ReturnType<typeof createStore>;
 
@@ -120,9 +124,9 @@ const loadAndConnect = async ({
     );
     return;
   }
-  let called: Awaited<ReturnType<typeof app.callServerTool>>;
+  let called: Awaited<ReturnType<typeof callServerTool>>;
   try {
-    called = await app.callServerTool(
+    called = await callServerTool(
       {
         name: viewTool,
         arguments: { diorama_id: id, version_id: versionId, ancestors: viewAncestors },
@@ -138,9 +142,20 @@ const loadAndConnect = async ({
     return;
   }
   if (stale()) return;
+  if (called.isError === true) {
+    fail({
+      message: cantBeShown,
+      problem: `${viewTool} answered with an error (${textIn(called)})`,
+    });
+    return;
+  }
   const view = dioramaViewSchema.safeParse(called.structuredContent);
-  if (called.isError === true || !view.success) {
-    fail({ message: cantBeShown });
+  if (!view.success) {
+    cantShowInline(
+      called.structuredContent === undefined
+        ? `the answer from ${viewTool} reached the view without structuredContent or a JSON copy of it, only ${Object.keys(called).join(", ")}`
+        : `structuredContent from ${viewTool} was changed on its way to the view (${z.prettifyError(view.error)})`,
+    );
     return;
   }
   const { role, versions, version_number: number } = view.data;
@@ -148,8 +163,11 @@ const loadAndConnect = async ({
   queryClient.setQueryData(versionsQuery(id).queryKey, { role, versions });
   const { frame_url: frameUrl, begin_url: beginUrl } = view.data;
   const frameOrigin = new URL(frameUrl).origin;
-  if (capabilities.sandbox?.csp?.frameDomains?.includes(frameOrigin) === false) {
-    cantShowInline(`it doesn't let the view frame ${frameOrigin}`);
+  const frameDomains = capabilities.sandbox?.csp?.frameDomains;
+  if (frameDomains?.includes(frameOrigin) === false) {
+    cantShowInline(
+      `it doesn't let the view frame ${frameOrigin}, only ${frameDomains.join(", ") || "nothing"}`,
+    );
     return;
   }
   showTimeout.start(() => {
