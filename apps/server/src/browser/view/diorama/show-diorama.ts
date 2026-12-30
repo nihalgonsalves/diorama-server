@@ -42,6 +42,7 @@ type Store = ReturnType<typeof createStore>;
 type DioramaEvents = PageEvents & {
   listed: (list: { number: number; newest: VersionEntry | undefined }) => void;
   connected: (framing: PageFraming) => void;
+  reloadHeld: (reload: () => void) => void;
   failed: (notice: Notice) => void;
 };
 
@@ -227,6 +228,12 @@ const loadAndConnect = async ({
     onMintFailed: () => {
       fail({ message: cantBeShown });
     },
+    checkHostAccess: async () =>
+      queryClient.query({ ...versionsQuery(id), staleTime: 0 }).then(
+        () => "live",
+        () => "unknown",
+      ),
+    onReloadHeld: events.reloadHeld,
   });
   followHost(store, channel, runtime, signal);
   events.connected(framing);

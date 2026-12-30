@@ -1757,7 +1757,7 @@ describe("the content server", () => {
       cookie: old,
     });
     expect(submitted.headers.get("location")).toBeNull();
-    expect(submitted.headers.get("refresh")).toContain(`0; url=${appOrigin}`);
+    await expect(submitted.text()).resolves.toContain(`location.replace("${appOrigin}`);
     expect((await requestHost(host, "/page.css", { cookie: old })).status).toBe(200);
 
     const tooOld = await cookieIssued(issued(12 * 60 + 1));

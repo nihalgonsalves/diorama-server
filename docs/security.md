@@ -37,6 +37,9 @@ one click. Other people's dioramas keep your shared page data without your name.
 Once a session, app grant or role ends, the next request fails. Open pages stop within about a
 minute. A page data write already underway can finish, with no fixed deadline.
 
+What's already on screen can stay there until someone reloads or closes the page, so people don't
+lose unsaved work.
+
 Losing access at the sign-in provider has different consequences.
 
 - **`single`.** The app and MCP clients can keep access for about an hour, or up to 24 hours during

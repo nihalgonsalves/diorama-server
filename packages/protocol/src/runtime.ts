@@ -390,6 +390,10 @@ export const currentVersionNotificationSchema = notification(
   currentVersionSchema,
 );
 
+export const accessEndedMethod = "diorama/page/access-ended";
+
+export const accessEndedNotificationSchema = notification(accessEndedMethod, z.object({}));
+
 export const hostContextChangedSchema = notification(
   "ui/notifications/host-context-changed",
   pageHostContextSchema,

@@ -5,7 +5,7 @@ import { type Atom, useAtomValue } from "jotai";
 import { createContext, use } from "react";
 
 import type { ShellConfig } from "../../shared/shell.ts";
-import { orpc } from "../api-client.ts";
+import { isUnauthorized, orpc } from "../api-client.ts";
 import { linkedVersionId } from "../versions.ts";
 
 import type { Viewer } from "./create-viewer.ts";
@@ -32,11 +32,10 @@ export const useWatchedDiorama = () => {
       input: { diorama_id: config.dioramaId },
     }),
     retry: (_, error) =>
-      !(
-        error instanceof ORPCError &&
-        (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED")
-      ),
+      !(isUnauthorized(error) || (error instanceof ORPCError && error.code === "NOT_FOUND")),
     retryDelay: versionsRetryDelayMs,
+    refetchOnWindowFocus: ({ state }) => !isUnauthorized(state.error),
+    refetchOnReconnect: ({ state }) => !isUnauthorized(state.error),
     // A stream that ends without an error counts as a finished query, which nothing would retry.
     refetchInterval: ({ state }) => (state.status === "error" ? false : versionsRetryDelayMs),
   });
@@ -47,5 +46,6 @@ export const useWatchedDiorama = () => {
     shownVersion,
     linkedPath: viewerPath(config.orgSlug, config.dioramaId, linkedVersionId(shownVersion)),
     lostAccess: watched.error instanceof ORPCError && watched.error.code === "NOT_FOUND",
+    sessionEnded: isUnauthorized(watched.error),
   };
 };

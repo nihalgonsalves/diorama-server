@@ -1,4 +1,5 @@
 import {
+  accessEndedMethod,
   canLeaveRequestSchema,
   createRequester,
   type DownloadContents,
@@ -25,8 +26,10 @@ import type {
 } from "@diorama-server/protocol/runtime-api";
 import { pageHashSchema, returnPathFrom } from "@diorama-server/protocol/shell";
 
+import { showAccessNotice } from "./access-notice.ts";
+import { onAccessEnded } from "./access.ts";
 import { createCommentsRuntime } from "./comments.ts";
-import { connectData, writing } from "./data.ts";
+import { connectData, hasUnsavedWrites } from "./data.ts";
 import { reportErrors } from "./errors.ts";
 import { type FramingPeer, framedPeers, framingPeer, offerAsPeer } from "./framed-pages.ts";
 import { followHostStyles } from "./host-styles.ts";
@@ -128,7 +131,9 @@ const createHostContext = () => {
 };
 
 const allowsLeaving = () =>
-  !writing() && pageAllowsLeaving() && framedPeers().every((framed) => framed.allowsLeaving());
+  !hasUnsavedWrites() &&
+  pageAllowsLeaving() &&
+  framedPeers().every((framed) => framed.allowsLeaving());
 
 const tearDownPages = async () => {
   await Promise.all([
@@ -159,7 +164,7 @@ const createFramedRuntime = (framing: FramingPeer): DioramaRuntime => {
 
 const currentHash = () => pageHashSchema.safeParse(window.location.hash).data ?? "";
 
-const createRuntime = (applyHostContext: (context: PageHostContext) => void): DioramaRuntime => {
+const createRuntime = (applyHostContext: (context: PageHostContext) => void) => {
   const parent = window.parent === window ? undefined : window.parent;
   // The content host names the parent it granted this page to; pages it serves outside a frame have none.
   const parentOrigin = document.currentScript?.getAttribute(parentOriginAttribute) ?? undefined;
@@ -326,19 +331,29 @@ const createRuntime = (applyHostContext: (context: PageHostContext) => void): Di
         : null,
   });
 
-  return runtimeOffering({
+  const runtime = runtimeOffering({
     link: async () => hostCapabilities(await ready).link,
     "model.message": async () => hostCapabilities(await ready)["model.message"],
     "model.context": async () => hostCapabilities(await ready)["model.context"],
     download: async () => hostCapabilities(await ready).download,
     data: createDataOffer(),
   });
+  return {
+    runtime,
+    accessEnded: () => {
+      if (parent) post({ method: accessEndedMethod, params: {} });
+      else showAccessNotice();
+    },
+  };
 };
 
 const start = () => {
   const framing = framingPeer();
   const hostContext = createHostContext();
-  const runtime = framing ? createFramedRuntime(framing) : createRuntime(hostContext.apply);
+  const { runtime, accessEnded } = framing
+    ? { runtime: createFramedRuntime(framing), accessEnded: () => framing.accessEnded?.() }
+    : createRuntime(hostContext.apply);
+  onAccessEnded(accessEnded);
   if (framing) hostContext.apply(framing.hostContext());
   offerAsPeer({
     runtime,
@@ -346,6 +361,7 @@ const start = () => {
     applyHostContext: hostContext.apply,
     allowsLeaving,
     teardown: tearDownPages,
+    accessEnded,
   });
   return runtime;
 };

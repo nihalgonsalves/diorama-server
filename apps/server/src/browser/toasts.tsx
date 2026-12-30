@@ -1,7 +1,8 @@
 "use client";
 
 import { Toast } from "@base-ui/react/toast";
-import { CircleCheck, OctagonX } from "lucide-react";
+import { CircleCheck, Info, OctagonX, X } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { css, cx } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
@@ -11,10 +12,13 @@ import { surfaceStyle } from "../shared/popover.ts";
 
 const toastShownMs = 3_000;
 const actionToastShownMs = 8_000;
+const staysOpenTimeout = 0;
 
 const styles = {
   viewport: css({
     position: "fixed",
+    // Dialogs come later in the document and would cover the toasts.
+    zIndex: "1",
     insetInline: "4",
     bottom: "4",
     marginInline: "auto",
@@ -64,39 +68,56 @@ const styles = {
   error: css({ color: "text-danger" }),
 };
 
+const typeIcons = {
+  success: <CircleCheck className={iconStyle} aria-hidden="true" />,
+  error: <OctagonX className={cx(iconStyle, styles.error)} aria-hidden="true" />,
+  info: <Info className={iconStyle} aria-hidden="true" />,
+};
+
 /** For the app's own pages: views run in hosts, which show their own notices. */
-const toasts = Toast.createToastManager();
+const toasts = Toast.createToastManager<{ icon: ReactNode }>();
 
 export const notify = (
   title: string,
   {
+    id,
     type = "success",
     action,
+    staysOpen = false,
   }: {
-    type?: "success" | "error";
+    id?: string;
+    type?: keyof typeof typeIcons;
     action?: { label: string; onClick: () => void };
+    staysOpen?: boolean;
   } = {},
 ) => {
   toasts.add({
+    ...(id !== undefined && { id }),
     title,
     type,
-    timeout: action ? actionToastShownMs : toastShownMs,
+    data: { icon: typeIcons[type] },
+    timeout: staysOpen ? staysOpenTimeout : action ? actionToastShownMs : toastShownMs,
     priority: type === "error" ? "high" : "low",
     ...(action && { actionProps: { children: action.label, onClick: action.onClick } }),
   });
 };
 
 const ToastList = () =>
-  Toast.useToastManager().toasts.map((toast) => (
+  Toast.useToastManager<{ icon: ReactNode }>().toasts.map((toast) => (
     <Toast.Root key={toast.id} toast={toast} className={styles.toast}>
       <Toast.Content className={styles.content}>
-        {toast.type === "error" ? (
-          <OctagonX className={cx(iconStyle, styles.error)} aria-hidden="true" />
-        ) : (
-          <CircleCheck className={iconStyle} aria-hidden="true" />
-        )}
+        {toast.data?.icon}
         <Toast.Title className={styles.title}>{toast.title}</Toast.Title>
-        {toast.actionProps && <Toast.Action className={button()} />}
+        {toast.actionProps && (
+          <Toast.Action
+            className={button({ variant: toast.type === "info" ? "primary" : undefined })}
+          />
+        )}
+        {toast.timeout === staysOpenTimeout && (
+          <Toast.Close className={button({ size: "icon", variant: "ghost" })} aria-label="Dismiss">
+            <X className={iconStyle} />
+          </Toast.Close>
+        )}
       </Toast.Content>
     </Toast.Root>
   ));
