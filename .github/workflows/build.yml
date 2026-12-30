@@ -19,8 +19,12 @@ jobs:
       - uses: pnpm/setup@v3.2.0
         with:
           cache: true
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          install_args: typos
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm exec lefthook run pre-commit --all-files --command typos
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

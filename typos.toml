@@ -1,0 +1,28 @@
+[files]
+extend-exclude = [
+  "LICENSE",
+  "pnpm-lock.yaml",
+  "*.svg",
+  "packages/storage-*/migrations/",
+  "packages/storage-*/schema.sql",
+]
+
+[default]
+extend-ignore-re = ['wirte: "viewer"']
+
+[default.extend-identifiers]
+anc = "anc"
+HPE_HEADER_OVERFLOW = "HPE_HEADER_OVERFLOW"
+ontext = "ontext"
+
+[default.extend-words]
+caf = "caf"
+rror = "rror"
+# Code keeps American names such as `color`, so only the docs use the British locale.
+organization = "organisation"
+organizations = "organisations"
+
+[type.docs]
+extend-glob = ["*.md", "*.mdx"]
+extend-ignore-re = ["`[^`\n]+`"]
+locale = "en-gb"
