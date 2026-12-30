@@ -105,7 +105,7 @@ test("an app shares from chat only if the person ticks the box when they connect
     const diorama = await publish(client, "<h1>Plan</h1>", "Plan");
     const { status } = await callTool(client, agentProposalSchema, "propose_sharing", {
       diorama_id: diorama.id,
-      people: [{ email: bob, role: "viewer" }],
+      emails: [bob],
     });
     await client.close();
     expect(status).toBe(allows ? "approved" : "pending");

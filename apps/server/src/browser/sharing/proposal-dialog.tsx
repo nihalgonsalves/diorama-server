@@ -4,7 +4,7 @@ import { type GuestRole, hasRole } from "@diorama-server/core/auth/roles";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { isDefinedError, ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, X } from "lucide-react";
+import { Building2, CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { css, cx } from "#styled-system/css";
@@ -25,6 +25,7 @@ import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { type RoleChange, roleOf, saveChanges, subjectOf } from "./access-changes.ts";
 import { PersonChoice } from "./add-people.tsx";
+import { guestRoleOptions, RoleMenu } from "./choice-menu.tsx";
 import { hintStyle, touchTarget } from "./dialog-styles.ts";
 import { Emails } from "./emails.tsx";
 import { Note } from "./note.tsx";
@@ -36,13 +37,21 @@ const styles = {
   ...dialogStyles,
   list: css({ padding: "0", listStyle: "none" }),
   row: hstack({ gap: "3", paddingBlock: "2" }),
-  everyone: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere" }),
+  who: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere" }),
   name: css({ fontWeight: "medium" }),
   unresolved: css({ flex: "1", minWidth: "0" }),
-  role: css({ flexShrink: "0", color: "text-secondary" }),
+  held: css({ flexShrink: "0", color: "text-secondary" }),
+  roleChoice: hstack({ gap: "3", justify: "space-between" }),
   secondary: css({ color: "text-secondary" }),
   footer: hstack({ gap: "2", justify: "flex-end", flexWrap: "wrap" }),
-  settings: css({ marginInlineEnd: "auto" }),
+  problem: css({
+    display: "block",
+    color: "text-danger",
+    fontSize: "text-xs",
+    lineHeight: "text-xs",
+  }),
+  leaveOut: css({ flexShrink: "0", marginInlineEnd: "-3" }),
+  settings: css({ marginInlineStart: "-3", marginInlineEnd: "auto" }),
 };
 
 type Addition = SharingProposal["additions"][number];
@@ -59,7 +68,8 @@ const currentLabel = (sharing: DioramaSharing, subject: AccessSubject, role: Gue
 };
 
 const resolve = (
-  { to, role }: Addition,
+  { to }: Addition,
+  role: GuestRole,
   sharing: DioramaSharing,
   matches: readonly EmailMatch[],
   picked: ReadonlyMap<string, Person>,
@@ -129,6 +139,7 @@ const Review = ({
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState<ReadonlyMap<string, Person>>(new Map());
   const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
+  const [role, setRole] = useState<GuestRole>(proposal.additions[0]?.role ?? "viewer");
   const [problem, setProblem] = useState<ReactNode>();
   const guard = useStolenClickGuard();
   const closed = useRef(false);
@@ -143,7 +154,10 @@ const Review = ({
 
   const shown = proposal.additions
     .filter((addition) => !leftOut.has(keyOf(addition)))
-    .map((addition) => ({ addition, resolution: resolve(addition, sharing, matches, picked) }));
+    .map((addition) => ({
+      addition,
+      resolution: resolve(addition, role, sharing, matches, picked),
+    }));
   const isResolved =
     shown.length > 0 && shown.every(({ resolution }) => resolution.type === "found");
 
@@ -185,25 +199,31 @@ const Review = ({
   const share = () => {
     setProblem(undefined);
     approval.mutate(
-      shown.flatMap(({ addition, resolution }) =>
+      shown.flatMap(({ resolution }) =>
         resolution.type === "found" && resolution.current === undefined
-          ? [{ subject: resolution.subject, to: addition.role }]
+          ? [{ subject: resolution.subject, to: role }]
           : [],
       ),
     );
   };
 
-  const recipient = (resolution: Resolution, role: GuestRole, email: string): ReactNode => {
+  const recipient = (resolution: Resolution, email: string): ReactNode => {
     if (resolution.type === "unknown") {
       return (
-        <div className={styles.unresolved}>
-          <Note problem>
-            <Emails emails={[email]} /> isn’t a member of {orgName}.{" "}
-            {canLeaveOut
-              ? "Remove them to share with the others."
-              : "Deny this, or choose someone else in sharing settings."}
-          </Note>
-        </div>
+        <>
+          <Avatar>
+            <CircleAlert className={iconStyle} />
+          </Avatar>
+          <div className={styles.who}>
+            <Emails emails={[email]} />
+            <span className={styles.problem}>
+              Not a member of {orgName}.{" "}
+              {canLeaveOut
+                ? "Leave them out to share with the others."
+                : "Deny this, or choose someone else in sharing settings."}
+            </span>
+          </div>
+        </>
       );
     }
     if (resolution.type === "unsure") {
@@ -230,17 +250,15 @@ const Review = ({
             <Avatar>
               <Building2 className={iconStyle} />
             </Avatar>
-            <div className={styles.everyone}>
+            <div className={styles.who}>
               <div className={styles.name}>Everyone at {orgName}</div>
               <span className={hintStyle}>{roleText[role].everyoneHint}</span>
             </div>
           </>
         )}
-        <span className={styles.role}>
-          {resolution.current === undefined
-            ? roleText[role].label
-            : `Already ${resolution.current.toLowerCase()}`}
-        </span>
+        {resolution.current !== undefined && (
+          <span className={styles.held}>Already {resolution.current.toLowerCase()}</span>
+        )}
       </>
     );
   };
@@ -252,18 +270,18 @@ const Review = ({
           const key = keyOf(addition);
           return (
             <li key={key} className={styles.row}>
-              {recipient(resolution, addition.role, key)}
+              {recipient(resolution, key)}
               {canLeaveOut && (
                 <button
                   type="button"
-                  className={cx(button({ size: "icon", variant: "ghost" }), touchTarget())}
-                  aria-label={`Remove ${key === "everyone" ? "everyone" : withVisibleCharacters(key)}`}
+                  className={cx(button({ variant: "ghost" }), touchTarget(), styles.leaveOut)}
+                  aria-label={`Leave out ${key === "everyone" ? "everyone" : withVisibleCharacters(key)}`}
                   aria-disabled={isDisabled}
                   onClick={() => {
                     if (!isDisabled) setLeftOut((all) => new Set(all).add(key));
                   }}
                 >
-                  <X className={iconStyle} />
+                  Leave out
                 </button>
               )}
             </li>
@@ -271,6 +289,18 @@ const Review = ({
         })}
       </ul>
       {shown.length === 0 && <p className={styles.secondary}>You left everyone out.</p>}
+      {shown.length > 0 && (
+        <div className={styles.roleChoice}>
+          Role
+          <RoleMenu
+            label="Role"
+            value={role}
+            options={guestRoleOptions}
+            disabled={isDisabled}
+            onChange={setRole}
+          />
+        </div>
+      )}
       <p className={styles.secondary}>They can also see earlier versions and all comments.</p>
       {problem !== undefined && (
         <Note problem role="alert">

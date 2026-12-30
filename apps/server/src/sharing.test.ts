@@ -656,8 +656,9 @@ describe("a shared diorama", () => {
     const { id } = await publishAs(alice);
     const before = await readSharing(id);
     const proposed = await propose(id, {
-      people: [{ email: "bob@example.com", role: "commenter" }],
-      everyone: "viewer",
+      emails: ["bob@example.com"],
+      everyone: true,
+      suggested_role: "commenter",
     });
     expect(proposed).toMatchObject({ status: "pending" });
     expect(proposed.review_url).toContain(proposed.proposal_id);
@@ -669,7 +670,7 @@ describe("a shared diorama", () => {
       status: "pending",
       additions: [
         { to: { kind: "email", email: "bob@example.com" }, role: "commenter" },
-        { to: { kind: "everyone" }, role: "viewer" },
+        { to: { kind: "everyone" }, role: "commenter" },
       ],
     });
     expect((await bob.request("GET", path)).status).toBe(404);
@@ -693,8 +694,8 @@ describe("a shared diorama", () => {
   it("a denied or replaced proposal can't be approved", async () => {
     const { id } = await publishAs(alice);
     const { version } = await readSharing(id);
-    const replaced = await propose(id, { everyone: "viewer" });
-    const denied = await propose(id, { everyone: "commenter" });
+    const replaced = await propose(id, { everyone: true });
+    const denied = await propose(id, { everyone: true, suggested_role: "commenter" });
     const pathOf = (proposal: string) => `${sharingPath(id)}/proposals/${proposal}`;
     expect((await alice.request("DELETE", pathOf(denied.proposal_id))).status).toBe(204);
     await expect(statusOf(alice, id, replaced.proposal_id)).resolves.toBe("ended");
@@ -712,9 +713,9 @@ describe("a shared diorama", () => {
 
   it("only the owner's agents can propose, and never editors", async () => {
     const { id } = await publishAs(alice, [personWith("editor", bob.principal)]);
-    const { proposal_id } = await propose(id, { everyone: "viewer" });
+    const { proposal_id } = await propose(id, { everyone: true });
     for (const [name, args] of [
-      ["propose_sharing", { everyone: "viewer" }],
+      ["propose_sharing", { everyone: true }],
       ["check_sharing_proposal", { proposal_id }],
     ] as const) {
       const refused = await callTool(bob.client, name, { diorama_id: id, ...args });
@@ -722,7 +723,8 @@ describe("a shared diorama", () => {
     }
     const asEditor = await callTool(alice.client, "propose_sharing", {
       diorama_id: id,
-      everyone: "editor",
+      everyone: true,
+      suggested_role: "editor",
     }).then(
       ({ isError }) => isError,
       () => true,
@@ -752,7 +754,7 @@ describe("a shared diorama", () => {
       });
       const heard = await structured(agentProposalSchema, client, "propose_sharing", {
         diorama_id: id,
-        everyone: "viewer",
+        everyone: true,
       });
       await client.close();
       expect(heard.status).toBe(status);
@@ -773,7 +775,7 @@ describe("a shared diorama", () => {
     });
     const heard = structured(agentProposalSchema, client, "propose_sharing", {
       diorama_id: id,
-      everyone: "viewer",
+      everyone: true,
     });
     const { message, url } = await opened.promise;
     expect(message).toBe(`Share or deny access to “${title}”.`);
@@ -819,6 +821,7 @@ describe("a shared diorama", () => {
         form: {},
         url: {},
       },
+      chosen: { role?: string } = {},
     ) => {
       const prompts: Prompt[] = [];
       const client = await connect(oauthClient, appFetch, {
@@ -831,7 +834,9 @@ describe("a shared diorama", () => {
           .parse(params);
         prompts.push(prompt);
         const action = answer(prompt);
-        return action === "accept" && prompt.mode === "form" ? { action, content: {} } : { action };
+        return action === "accept" && prompt.mode === "form"
+          ? { action, content: chosen }
+          : { action };
       });
       const heard = await structured(agentProposalSchema, client, "propose_sharing", args);
       await client.close();
@@ -841,49 +846,54 @@ describe("a shared diorama", () => {
     it.each([
       ["both kinds of prompt", { form: {}, url: {} }],
       ["prompts without saying which", {}],
-    ])("an allowed app that supports %s shares once the user accepts", async (_, elicitation) => {
-      const { id, title, url } = await publishAs(alice, [personWith("editor", carol.principal)]);
-      const { heard, prompts } = await proposeFrom(
-        allowed,
-        {
-          diorama_id: id,
-          people: [
-            { email: "bob@example.com", role: "commenter" },
-            { email: "carol@example.com", role: "viewer" },
-          ],
-          everyone: "viewer",
-        },
-        () => "accept",
-        elicitation,
-      );
-      const { org_name, entries } = await readSharing(id);
-      expect(prompts).toStrictEqual([
-        {
-          mode: "form",
-          message: `Share “${title}” with bob@example.com as a commenter, carol@example.com as a viewer, and everyone at “${org_name}” as a viewer? They can also see earlier versions and all comments. ${url}`,
-        },
-      ]);
-      expect(heard.status).toBe("approved");
-      expect(
-        entries.map(({ subject, role }) => [
-          subject.kind === "person" ? subject.email : subject.kind,
-          role,
-        ]),
-      ).toStrictEqual(
-        expect.arrayContaining([
-          ["bob@example.com", "commenter"],
-          ["carol@example.com", "editor"],
-          ["everyone", "viewer"],
-        ]),
-      );
-      expect(entries).toHaveLength(3);
-    });
+    ])(
+      "an allowed app that supports %s shares with the role the user picks",
+      async (_, elicitation) => {
+        const { id, title } = await publishAs(alice, [personWith("editor", carol.principal)]);
+        const { heard, prompts } = await proposeFrom(
+          allowed,
+          {
+            diorama_id: id,
+            emails: ["bob@example.com", "carol@example.com"],
+            everyone: true,
+            suggested_role: "commenter",
+          },
+          () => "accept",
+          elicitation,
+          { role: "viewer" },
+        );
+        const { org_name, entries } = await readSharing(id);
+        expect(prompts).toStrictEqual([
+          {
+            mode: "form",
+            message: `Share “${title}” with bob@example.com, carol@example.com, and everyone at “${org_name}”? They can also see earlier versions and all comments.`,
+          },
+        ]);
+        expect(heard).toMatchObject({
+          status: "approved",
+          message: "The user approved this with the viewer role.",
+        });
+        expect(
+          entries.map(({ subject, role }) => [
+            subject.kind === "person" ? subject.email : subject.kind,
+            role,
+          ]),
+        ).toStrictEqual(
+          expect.arrayContaining([
+            ["bob@example.com", "viewer"],
+            ["carol@example.com", "editor"],
+            ["everyone", "viewer"],
+          ]),
+        );
+        expect(entries).toHaveLength(3);
+      },
+    );
 
     it.each(["decline", "cancel"] as const)("a user who answers %s denies it", async (answer) => {
       const { id } = await publishAs(alice);
       const { heard } = await proposeFrom(
         allowed,
-        { diorama_id: id, everyone: "viewer" },
+        { diorama_id: id, everyone: true },
         () => answer,
       );
       expect(heard.status).toBe("denied");
@@ -903,7 +913,7 @@ describe("a shared diorama", () => {
         select $1, $2, 'person', id, 'viewer' from users where name = 'Crowd'`,
         [uuidFromTypeId(id), alice.principal.orgId],
       );
-      const proposed = proposeFrom(allowed, { diorama_id: id, everyone: "viewer" }, () => "accept");
+      const proposed = proposeFrom(allowed, { diorama_id: id, everyone: true }, () => "accept");
       await expect(proposed).rejects.toThrow("too many people");
       expect((await readSharing(id)).entries).toHaveLength(maxSharingEntries);
     });
@@ -914,8 +924,8 @@ describe("a shared diorama", () => {
         allowed,
         {
           diorama_id: id,
-          people: [{ email: "stranger@example.com", role: "viewer" }],
-          everyone: "viewer",
+          emails: ["stranger@example.com"],
+          everyone: true,
         },
         () => "decline",
       );
@@ -959,7 +969,7 @@ describe("a shared diorama", () => {
 
     it("an app without the permission is sent to the browser, even if it claims an approval", async () => {
       const { id } = await publishAs(alice);
-      const args = { diorama_id: id, everyone: "viewer" };
+      const args = { diorama_id: id, everyone: true };
       const { heard, modes } = await proposeFrom(alice.oauthClient, args, () => "decline");
       expect(modes).toStrictEqual(["url"]);
 
@@ -974,7 +984,7 @@ describe("a shared diorama", () => {
 
     it("opening the link approves nothing, also for an allowed app", async () => {
       const { id } = await publishAs(alice);
-      const args = { diorama_id: id, everyone: "viewer" };
+      const args = { diorama_id: id, everyone: true };
       const client = await connect(allowed, appFetch);
       const { proposal_id } = await structured(
         agentProposalSchema,
@@ -1017,7 +1027,7 @@ describe("a shared diorama", () => {
       const { id } = await publishAs(alice);
       const { heard, modes } = await proposeFrom(
         allowed,
-        { diorama_id: id, everyone: "viewer" },
+        { diorama_id: id, everyone: true },
         () => "accept",
       );
       expect(modes).toStrictEqual(["form"]);

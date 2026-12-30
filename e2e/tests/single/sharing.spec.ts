@@ -556,21 +556,22 @@ test("the owner reviews what an agent proposes, and shares only after a delibera
   const title = `Proposed ${crypto.randomUUID()}`;
   const diorama = await publish(owner, "<h1>Proposed</h1>", title);
   const unknown = `nobody-${crypto.randomUUID()}@example.com`;
-  const propose = async (people: { email: string; role: string }[]) =>
-    callTool(owner, agentProposalSchema, "propose_sharing", { diorama_id: diorama.id, people });
-  const { review_url: reviewUrl = "", proposal_id } = await propose([
-    { email: bob, role: "commenter" },
-    { email: unknown, role: "viewer" },
-  ]);
+  const { review_url: reviewUrl = "", proposal_id } = await callTool(
+    owner,
+    agentProposalSchema,
+    "propose_sharing",
+    { diorama_id: diorama.id, emails: [bob, unknown], suggested_role: "viewer" },
+  );
 
   await openSignedIn(page, homeUrl, alice);
   await page.goto(reviewUrl);
   const dialog = page.getByRole("dialog", { name: `wants to share “${title}”` });
   const share = dialog.getByRole("button", { name: "Share", exact: true });
-  await expect(dialog.getByRole("listitem").filter({ hasText: bob })).toContainText("Commenter");
+  await expect(dialog.getByRole("listitem").filter({ hasText: bob })).toBeVisible();
   await expect(share).toBeDisabled();
-  await dialog.getByRole("button", { name: `Remove ${unknown}` }).click();
+  await dialog.getByRole("button", { name: `Leave out ${unknown}` }).click();
   await expect(share).toBeDisabled();
+  await chooseRole(dialog, dialog.getByRole("button", { name: "Role: Viewer" }), "Commenter");
   await expectToIgnoreFastClicks(share);
   await share.click();
   await expect(dialog.getByRole("status")).toContainText("Shared.");

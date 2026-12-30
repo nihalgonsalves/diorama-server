@@ -1,6 +1,6 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
 import type { Principal } from "../auth/principal.ts";
-import { hasRole } from "../auth/roles.ts";
+import { type GuestRole, hasRole } from "../auth/roles.ts";
 import type { ChangeFeed } from "../changes/change-feed.ts";
 import { latest } from "../changes/latest.ts";
 import { watchChanges } from "../changes/watch.ts";
@@ -125,7 +125,7 @@ export const createAgentProposalService =
         return { type: "ready" as const, orgName };
       },
 
-      approve: async (dioramaId: string, proposalId: string) => {
+      approve: async (dioramaId: string, proposalId: string, chosenRole: GuestRole) => {
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return access;
         const { diorama } = access;
@@ -133,7 +133,11 @@ export const createAgentProposalService =
         if (status !== "pending") return { outcome: "read" as const, status };
         const needsBrowser = { outcome: "needs-browser" as const, diorama };
         if (!grant.sharesFromChat) return needsBrowser;
-        const added = await entriesFor(sharing, access, additions);
+        const added = await entriesFor(
+          sharing,
+          access,
+          additions.map(({ to }) => ({ to, role: chosenRole })),
+        );
         if (added.type === "uncertain") return needsBrowser;
 
         const { version, entries: current } = await sharing.getSharing(access);
@@ -154,7 +158,7 @@ export const createAgentProposalService =
         });
         switch (saved.outcome) {
           case "saved":
-            return { outcome: "read" as const, status: "approved" as const };
+            return { outcome: "shared" as const, role: chosenRole };
           case "conflict":
           case "not-members":
           case "proposal-ended": {
