@@ -232,10 +232,12 @@ export const createBrowserSessions = ({
         signed_out: signedOut,
         account_deleted: accountDeleted,
       } = c.req.valid("query");
+      const session = await liveSession(c);
+      if (session && account === "any") {
+        return c.redirect(sameOriginPath(returnTo, config.publicUrl), 303);
+      }
       const hasDeletedAccount =
-        accountDeleted !== undefined &&
-        mode.accountDeletion === "offered" &&
-        !(await liveSession(c));
+        accountDeleted !== undefined && mode.accountDeletion === "offered" && !session;
       return pages.renderSignIn(c, {
         choices: upstreamLogin.choices(c, (id) => signInAtProviderPath(returnTo, id, account)),
         reason: hasDeletedAccount

@@ -27,7 +27,7 @@ import {
 } from "../test/testing.ts";
 
 import { parseConfig } from "./config.ts";
-import { signInAtProviderPath } from "./shared/shell.ts";
+import { signInAtProviderPath, signInPagePath, signInPath } from "./shared/shell.ts";
 
 const getDb = useTestDatabase();
 
@@ -319,11 +319,24 @@ describe("signing in to the browser UI", () => {
     expect((await browse(callback)).response.status).toBe(status);
   });
 
+  it("the sign-in page sends people who are signed in to where they were going", async () => {
+    const { browse } = await signIn("/api/me");
+    const { url } = await browse(appUrl(signInPath("/api/me?from=test#share")));
+    expect(url.href).toBe(appUrl("/api/me?from=test#share").href);
+  });
+
+  it("the sign-in page still lets people who are signed in change accounts", async () => {
+    const { browse } = await signIn("/api/me");
+    const { url, response } = await browse(appUrl(signInPath("/api/me", "ask-which")));
+    expect(url.pathname).toBe(signInPagePath);
+    expect(renderedPageSchema.parse(await response.json()).signIn?.choices).toHaveLength(1);
+  });
+
   it("signing in again ends the previous session", async () => {
     await query("delete from browser_sessions");
     const { browse } = await signIn("/api/me");
 
-    await submitLogin(browse, appUrl("/auth/sign-in"), "bob@example.com");
+    await submitLogin(browse, appUrl(signInPath("/", "ask-which")), "bob@example.com");
 
     const { rows } = await query("select 1 from browser_sessions");
     expect(rows).toHaveLength(1);
