@@ -19,7 +19,7 @@ import { ConfirmDialog } from "../confirm-dialog.tsx";
 import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { PageLinks } from "../page-links.tsx";
 import { notify } from "../toasts.tsx";
-import { useShowChange } from "../use-show-change.ts";
+import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 
 const styles = {
@@ -49,13 +49,13 @@ const styles = {
 };
 
 const PurgeDialog = ({ diorama, onClose }: { diorama: DeletedSummary; onClose: () => void }) => {
-  const showChange = useShowChange();
+  const refreshUnlessLive = useRefreshUnlessLive();
   const guard = useStolenClickGuard();
   const purge = useMutation({
     mutationFn: async () => orpc.dioramas.purge.call({ diorama_id: diorama.id }),
     onSuccess: () => {
       onClose();
-      showChange();
+      refreshUnlessLive();
       notify(`Deleted “${diorama.title}” permanently.`);
     },
   });
@@ -93,14 +93,14 @@ export const DeletedList = ({
     orpc.library.watchDeleted.experimental_liveOptions({ input }),
     rendered,
   );
-  const showChange = useShowChange();
+  const refreshUnlessLive = useRefreshUnlessLive();
   const guard = useStolenClickGuard(dioramas.map(({ id }) => id).join());
   const isHydrated = useIsHydrated();
   const [purging, setPurging] = useState<DeletedSummary>();
   const restoring = useMutation({
     mutationFn: async ({ id }: DeletedSummary) => orpc.dioramas.restore.call({ diorama_id: id }),
     onSuccess: (_, { title }) => {
-      showChange();
+      refreshUnlessLive();
       notify(`Restored “${title}”.`);
     },
     onError: (_, { title }) => {

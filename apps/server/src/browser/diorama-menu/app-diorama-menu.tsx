@@ -22,7 +22,7 @@ import { ShareDialog } from "../sharing/share-dialog.tsx";
 import { setShareLink, useLinkedProposal, useShareLink } from "../shell/shell-url.ts";
 import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
-import { useShowChange } from "../use-show-change.ts";
+import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { linkedVersionId, type VersionChoice } from "../versions.ts";
 
 import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
@@ -75,7 +75,7 @@ export const AppDioramaMenu = ({
   const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
   const proposalId = inShell ? linkedProposal : undefined;
   const setSharing = inShell ? setShareLink : setSharingHere;
-  const showChange = useShowChange();
+  const refreshUnlessLive = useRefreshUnlessLive();
   const unmounted = useRef(false);
   useEffect(() => {
     unmounted.current = false;
@@ -87,23 +87,23 @@ export const AppDioramaMenu = ({
   const open = (to: string) => {
     router.push(to).catch(console.error);
   };
-  const leaveOrShowChange = () => {
+  const leaveOrRefresh = () => {
     if (inShell) open(orgPath(homeOrgSlug));
-    else showChange();
+    else refreshUnlessLive();
   };
   // A refresh of the shell could move it to a newer version, losing unsaved work in its page.
   const showToggled = (change: Toggled) => {
     if (onToggled && !unmounted.current) onToggled(change);
-    else showChange();
+    else refreshUnlessLive();
   };
   const deletion = useMutation({
     mutationFn: async () => orpc.dioramas.remove.call({ diorama_id: id }),
     onSuccess: () => {
-      leaveOrShowChange();
+      leaveOrRefresh();
       const undo = () => {
         orpc.dioramas.restore.call({ diorama_id: id }).then(
           () => {
-            showChange();
+            refreshUnlessLive();
           },
           () => {
             notify(`“${title}” couldn’t be restored.`, { type: "error" });
@@ -120,7 +120,7 @@ export const AppDioramaMenu = ({
     mutationFn: async () => orpc.sharing.leave.call({ diorama_id: id }),
     onSuccess: () => {
       notify(`You left “${title}”.`);
-      leaveOrShowChange();
+      leaveOrRefresh();
     },
   });
   const update = useMutation({
@@ -128,7 +128,7 @@ export const AppDioramaMenu = ({
       orpc.dioramas.updateDetails.call({ diorama_id: id, ...details }),
     onSuccess: () => {
       // The shell moves to the new version itself, unless its page has unsaved work.
-      if (!inShell) showChange();
+      if (!inShell) refreshUnlessLive();
     },
   });
   const duplication = useMutation({
@@ -136,7 +136,7 @@ export const AppDioramaMenu = ({
       orpc.dioramas.duplicate.call({ diorama_id: id, version_id: versionId, ...details }),
     onSuccess: ({ diorama: copy }) => {
       if (inShell) open(viewerPath(homeOrgSlug, copy.id));
-      else showChange();
+      else refreshUnlessLive();
     },
   });
   const pinning = useMutation({
