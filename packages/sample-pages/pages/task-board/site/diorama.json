@@ -2,7 +2,7 @@
   "version": 1,
   "app": {
     "short_name": "Tasks",
-    "display": "minimal-ui",
+    "display": "standalone",
     "theme_color": "#673df6",
     "icon": "icon.svg"
   },
