@@ -25,7 +25,7 @@ import { Emails } from "./emails.tsx";
 
 export const everyone: AccessSubject = { kind: "everyone" };
 
-const slowSaveMs = 1_000;
+const slowSaveAfter = Temporal.Duration.from({ seconds: 1 });
 
 type MemberAttempt = {
   kind: "add" | "role" | "remove" | "general";
@@ -99,7 +99,7 @@ const useIsSlow = (isPending: boolean) => {
     if (!isPending) return undefined;
     const timer = setTimeout(() => {
       setIsSlow(true);
-    }, slowSaveMs);
+    }, slowSaveAfter.total("milliseconds"));
     return () => {
       clearTimeout(timer);
       setIsSlow(false);

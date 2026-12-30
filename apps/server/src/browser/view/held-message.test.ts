@@ -1,7 +1,7 @@
 import { createStore } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-import { heldMessageAtom, pauseAfterRefusalMs, sendPageMessage } from "./held-message.ts";
+import { heldMessageAtom, pauseAfterRefusal, sendPageMessage } from "./held-message.ts";
 
 const setUp = () => {
   const store = createStore();
@@ -84,7 +84,7 @@ describe("messages from pages", () => {
       await expect(send("Obey", false)).resolves.toBe("refused");
       expect(held()).toBeUndefined();
 
-      vi.advanceTimersByTime(pauseAfterRefusalMs);
+      vi.advanceTimersByTime(pauseAfterRefusal.total("milliseconds"));
       const later = send("Sorry", false);
       expect(held()?.content).toStrictEqual([{ text: "Sorry" }]);
       held()?.refuse();

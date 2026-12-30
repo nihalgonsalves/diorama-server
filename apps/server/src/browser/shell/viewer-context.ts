@@ -10,7 +10,7 @@ import { linkedVersionId } from "../versions.ts";
 
 import type { Viewer } from "./create-viewer.ts";
 
-const versionsRetryDelayMs = 5_000;
+const versionsRetryDelay = Temporal.Duration.from({ seconds: 5 });
 
 export const ViewerContext = createContext<{ viewer: Viewer; config: ShellConfig } | undefined>(
   undefined,
@@ -33,11 +33,12 @@ export const useWatchedDiorama = () => {
     }),
     retry: (_, error) =>
       !(isUnauthorized(error) || (error instanceof ORPCError && error.code === "NOT_FOUND")),
-    retryDelay: versionsRetryDelayMs,
+    retryDelay: versionsRetryDelay.total("milliseconds"),
     refetchOnWindowFocus: ({ state }) => !isUnauthorized(state.error),
     refetchOnReconnect: ({ state }) => !isUnauthorized(state.error),
     // A stream that ends without an error counts as a finished query, which nothing would retry.
-    refetchInterval: ({ state }) => (state.status === "error" ? false : versionsRetryDelayMs),
+    refetchInterval: ({ state }) =>
+      state.status === "error" ? false : versionsRetryDelay.total("milliseconds"),
   });
   const versions = watched.data?.versions ?? config.versions;
   const shownVersion = { versions, shownId: config.shownVersionId };

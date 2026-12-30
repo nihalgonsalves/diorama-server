@@ -22,7 +22,7 @@ import { hostCapabilitiesAtom } from "../state.ts";
 
 import { versionsQuery } from "./versions-query.ts";
 
-const versionsListGapMs = 2_000;
+const versionsListGap = Temporal.Duration.from({ seconds: 2 });
 const versionsListRetries = 3;
 
 const createVersionsRefresh = (
@@ -40,7 +40,7 @@ const createVersionsRefresh = (
     if (queryClient.getQueryData(query.queryKey)?.versions[0]?.id === currentId) return;
     // The page sends `currentId`, and its scripts could send it in a loop.
     if (listing !== undefined) return;
-    const wait = Math.max(0, listedAt + versionsListGapMs - performance.now());
+    const wait = Math.max(0, listedAt + versionsListGap.total("milliseconds") - performance.now());
     listing = setTimeout(() => {
       listing = undefined;
       listedAt = performance.now();

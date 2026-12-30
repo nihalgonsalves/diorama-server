@@ -9,7 +9,7 @@ import { TitleCard } from "../../shared/title-card.tsx";
 
 import { callTool } from "./app.ts";
 
-const thumbnailGcMs = Temporal.Duration.from({ minutes: 5 }).total("milliseconds");
+const thumbnailGcTime = Temporal.Duration.from({ minutes: 5 });
 
 const thumbnailOptions = (dioramaId: TypeId<"dio">, versionId: TypeId<"ver">) =>
   queryOptions({
@@ -25,7 +25,7 @@ const thumbnailOptions = (dioramaId: TypeId<"dio">, versionId: TypeId<"ver">) =>
     },
     // Versions never change; images no card shows are let go after a while.
     staleTime: Infinity,
-    gcTime: thumbnailGcMs,
+    gcTime: thumbnailGcTime.total("milliseconds"),
     retry: false,
   });
 

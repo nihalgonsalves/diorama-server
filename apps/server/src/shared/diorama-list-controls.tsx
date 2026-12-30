@@ -19,7 +19,7 @@ import { menuStyles } from "./menu.ts";
 import { ScopeTabs } from "./scope-tabs.tsx";
 import { useIsHydrated } from "./use-is-hydrated.ts";
 
-const searchDelayMs = 300;
+const searchDelay = Temporal.Duration.from({ milliseconds: 300 });
 
 const styles = {
   ...menuStyles,
@@ -98,7 +98,7 @@ export const DioramaListControls = ({
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (field.isConnected) search(field.value);
-    }, searchDelayMs);
+    }, searchDelay.total("milliseconds"));
   };
 
   // Text typed before hydration raised no change event.

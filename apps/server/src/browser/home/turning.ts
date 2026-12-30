@@ -9,7 +9,7 @@ export const turning = {
   _motionReduce: { transitionDuration: "[0s]" },
 } as const;
 
-export const loweringMs = 200;
+export const loweringTime = Temporal.Duration.from({ milliseconds: 200 });
 
 export const raising = cva({
   base: { transitionProperty: "[transform]", _motionReduce: still },
@@ -23,7 +23,7 @@ export const raising = cva({
 
 /**
  * Browsers flatten a 3D element while its opacity changes, and also while a change is only delayed.
- * So the class has to change after `loweringMs`, once the raised pieces lie down.
+ * So the class has to change after `loweringTime`, once the raised pieces lie down.
  */
 export const fading = cva({
   base: { transitionProperty: "[opacity, visibility]", _motionReduce: still },

@@ -13,7 +13,7 @@ import runtimeTypes from "@diorama-server/protocol/runtime-api?raw";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 
-import { viewTeardownTimeoutMs } from "../shared/diorama-tools.ts";
+import { viewTeardownTimeout } from "../shared/diorama-tools.ts";
 
 import { modelOnly } from "./tool-results.ts";
 
@@ -84,7 +84,7 @@ Every page has it, in the browser and in chats alike, without a script tag of it
 - "download" ({ save({ name, content, type }) }) saves a file of at most ${mib(downloadLimits.maxBytes)} MiB, whose content is a string or a Blob, in the browser and in chats that support it. In chats it resolves to "saved", or to "refused" if the chat refuses or the person cancels. In the browser it resolves to "started", as the browser doesn't say more. Use it, not a link with a download attribute, which chats block.
 - "data" is page data, below.
 
-In chats, \`diorama.onteardown = async () => {…}\` runs before the page is removed, for up to ${viewTeardownTimeoutMs / 1_000} seconds.
+In chats, \`diorama.onteardown = async () => {…}\` runs before the page is removed, for up to ${viewTeardownTimeout.total("seconds")} seconds.
 
 To copy text, call \`navigator.clipboard.writeText(text)\` from a click. It works in the app and in chats that allow it, so handle a rejection, for example by showing the text to select.
 
