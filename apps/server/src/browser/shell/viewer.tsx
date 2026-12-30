@@ -1,5 +1,6 @@
 import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
 import { viewerPath } from "@diorama-server/core/orgs/org-paths";
+import type { TypeId } from "@diorama-server/core/type-ids";
 import { pageFrameAllow } from "@diorama-server/protocol/frame";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
@@ -10,19 +11,21 @@ import { css, cx } from "#styled-system/css";
 import type { VersionEntry } from "../../shared/diorama-tools.ts";
 import { documentTitle } from "../../shared/document-title.ts";
 import { statusStyle } from "../../shared/status.ts";
-import { apiClient } from "../api-client.ts";
+import { AccessEndedNotice, type HeldReload } from "../access-ended-notice.tsx";
+import { apiClient, isUnauthorized } from "../api-client.ts";
 import { CommentComposer } from "../comments/composer.tsx";
 import { ListPopover } from "../comments/list-popover.tsx";
 import { CommentMarkers, commentsStageStyle } from "../comments/markers.tsx";
 import { PickingHint } from "../comments/picking-hint.tsx";
 import { ThreadPopover } from "../comments/thread-popover.tsx";
-import { connectPage } from "../connect-page.ts";
+import { connectPage, type HostAccess } from "../connect-page.ts";
 import { fadeInStyle } from "../fade-in.ts";
 import { createPageShowTimeout } from "../framing.ts";
 import { NewerVersionNotice, useNewerVersion } from "../newer-version.tsx";
 import { directChannel } from "../page-channel.ts";
 import { keptPathOf } from "../page-state.ts";
 import type { RuntimeHost } from "../runtime-host.ts";
+import { offerSignIn, reloadToSignIn, sessionHasEnded } from "../session-ended.ts";
 import { notify } from "../toasts.tsx";
 import { useRefreshIfReachable } from "../use-refresh.ts";
 
@@ -55,16 +58,30 @@ const noAccess = "This doesn't exist, or you don't have access to it.";
 
 const notLoaded = "This page couldn't be loaded.";
 
+const checkHostAccess = async (dioramaId: TypeId<"dio">): Promise<HostAccess> => {
+  if (sessionHasEnded()) {
+    offerSignIn();
+    return "session-ended";
+  }
+  try {
+    await apiClient.dioramas.versions({ diorama_id: dioramaId });
+    return "live";
+  } catch (error) {
+    return isUnauthorized(error) ? "session-ended" : "unknown";
+  }
+};
+
 export const Viewer = () => {
   const { viewer, config } = useViewer();
   const { store, comments, startPath, setFraming } = viewer;
-  const { role, shownVersion, lostAccess } = useWatchedDiorama();
+  const { role, shownVersion, lostAccess, sessionEnded } = useWatchedDiorama();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const title = useViewerValue(titleAtom);
   const status = useViewerValue(statusAtom);
   const shownPage = useViewerValue(shownPageAtom);
   const showingHistory = useViewerValue(showingHistoryAtom);
   const [frameRevealed, setFrameRevealed] = useState(false);
+  const [heldReload, setHeldReload] = useState<HeldReload>();
   const router = useRouter();
   const runtimeRef = useRef<RuntimeHost>(undefined);
   const pagePath = shownPage === undefined ? startPath : keptPathOf(shownPage);
@@ -77,6 +94,9 @@ export const Viewer = () => {
     notify("Only the owner can share this.", { type: "error" });
     setShareLink(false);
   }, [sharing, maySeeSharing]);
+  useEffect(() => {
+    if (sessionEnded) offerSignIn();
+  }, [sessionEnded]);
   const follows = config.versionId === undefined;
   const hideHistory = () => {
     store.set(showingHistoryAtom, false);
@@ -154,6 +174,7 @@ export const Viewer = () => {
       handlers: {
         pageChanged: (page) => {
           if (page.status === "between") return;
+          setHeldReload(undefined);
           store.set(shownPageAtom, page);
           showPathInUrl(viewerPath(orgSlug, dioramaId, versionId, keptPathOf(page)));
           if (page.status === "ready") revealFrame();
@@ -175,7 +196,9 @@ export const Viewer = () => {
           })
           .catch((error: unknown) => {
             if (!(error instanceof ORPCError)) throw error;
-            if (error.code !== "UNAUTHORIZED") store.set(statusAtom, noAccess);
+            // The frame shows no page while it signs in, so leaving loses no work.
+            if (isUnauthorized(error)) reloadToSignIn();
+            else store.set(statusAtom, noAccess);
             return undefined;
           });
         if (!begun) return undefined;
@@ -192,6 +215,10 @@ export const Viewer = () => {
       },
       onMintFailed: () => {
         store.set(statusAtom, notLoaded);
+      },
+      checkHostAccess: async () => checkHostAccess(dioramaId),
+      onReloadHeld: (reload) => {
+        setHeldReload({ reload });
       },
     });
     runtimeRef.current = runtime;
@@ -224,6 +251,12 @@ export const Viewer = () => {
         version={newer.offered}
         onShow={() => {
           sayIfUnreachable(newer.showOffered());
+        }}
+      />
+      <AccessEndedNotice
+        held={lostAccess ? undefined : heldReload}
+        onDismiss={() => {
+          setHeldReload(undefined);
         }}
       />
       <p className={statusStyle} hidden={shownStatus === undefined}>

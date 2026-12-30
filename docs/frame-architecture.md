@@ -51,6 +51,14 @@ The secret ties the URL to the browser that started sign-in. The nonce matters b
 `begin` share a frame and origin. A page can ask the view to sign in again when its grant expires,
 but that request alone can't make the view accept a hash supplied by the page.
 
+When a page's data requests fail because its grant ended, the page tells the view or the app, which
+signs the frame in again and reloads it. If the page has unsaved work, or the view or app can't
+confirm its own access, it offers a reload instead. If the app's session has ended, the app offers
+sign-in and doesn't sign frames in until the tab reloads, as someone else may have signed in since.
+On a diorama's own host, the page shows the notice itself. Renewing the grant in a second, hidden
+frame would avoid the reload. But that frame would share the page's origin, so the page could read
+the nonce and supply a hash.
+
 The content server checks the grant on each request, so links and assets need no tokens in their
 URLs. If the host or browser can't support the exchange, the view offers to open the diorama in a
 browser.

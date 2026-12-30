@@ -8,6 +8,7 @@ import { css, cx } from "#styled-system/css";
 
 import type { VersionEntry } from "../../shared/diorama-tools.ts";
 import { linkableHash } from "../../shared/share-hash.ts";
+import { AccessEndedNotice, type HeldReload } from "../access-ended-notice.tsx";
 import { CommentsBar } from "../comments/bar.tsx";
 import { CommentsContext } from "../comments/comments-context.ts";
 import { createComments } from "../comments/comments.ts";
@@ -175,6 +176,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
   );
   const [notice, setNotice] = useState<Notice>();
   const [connected, setConnected] = useState(false);
+  const [heldReload, setHeldReload] = useState<HeldReload>();
   /** Until then, the frame shows a blank document in the system's colour scheme, not the host's. */
   const [revealed, setRevealed] = useState(false);
   /** Only to render again: what the page gets depends on it. */
@@ -210,7 +212,13 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
           setNotice(undefined);
           setRevealed(true);
         },
-        pageShown: setShownPage,
+        reloadHeld: (reload) => {
+          setHeldReload({ reload });
+        },
+        pageShown: (page) => {
+          setHeldReload(undefined);
+          setShownPage(page);
+        },
         hashChanged: setPageHash,
         heightChanged: (height) => {
           setPageHeight(height === "default" ? defaultHeight : height);
@@ -283,6 +291,12 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
         version={newer.offered}
         onShow={() => {
           newer.showOffered().catch(console.error);
+        }}
+      />
+      <AccessEndedNotice
+        held={notice ? undefined : heldReload}
+        onDismiss={() => {
+          setHeldReload(undefined);
         }}
       />
       {notice && <NoticeMessage notice={notice} browserLink={browserLink} />}

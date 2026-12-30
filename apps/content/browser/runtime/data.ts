@@ -19,6 +19,14 @@ import {
 } from "@diorama-server/protocol/data-api";
 import type * as Api from "@diorama-server/protocol/runtime-api";
 
+import {
+  accessConfirmed,
+  checkAccess,
+  holdsRefusedWrite,
+  writeRefused,
+  writeSucceeded,
+} from "./access.ts";
+
 type Write = WriteBatch["writes"][number];
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -92,9 +100,14 @@ const parseAnswer = async <T>(
   response: Response,
   schema: { parse: (value: unknown) => T },
 ): Promise<T> => {
-  if (response.status === 404 || response.status >= 500) throw new DataError("unavailable");
+  if (response.status === 404) {
+    void checkAccess();
+    throw new DataError("unavailable");
+  }
+  if (response.status >= 500) throw new DataError("unavailable");
   if (response.status === 429) throw new DataError("rate-limited");
   if (!response.ok) throw new DataError("invalid");
+  accessConfirmed();
   return schema.parse(await response.json());
 };
 
@@ -103,14 +116,19 @@ const call = async <T>(endpoint: string, body: unknown, schema: { parse: (value:
 
 let unfinishedWrites = 0;
 
-export const writing = () => unfinishedWrites > 0;
+export const hasUnsavedWrites = () => unfinishedWrites > 0 || holdsRefusedWrite();
 
 const commit = async (writes: Write[]) => {
   unfinishedWrites++;
-  const result = await call(dataEndpoints.write, { writes }, writeResultSchema).finally(() => {
+  const response = await send(dataEndpoints.write, { writes }).finally(() => {
     unfinishedWrites--;
   });
-  if (result.outcome === "written") return { version: result.version };
+  if (response.status === 404) writeRefused();
+  const result = await parseAnswer(response, writeResultSchema);
+  if (result.outcome === "written") {
+    writeSucceeded();
+    return { version: result.version };
+  }
   throw new DataError(result.outcome, {
     path: "path" in result ? result.path : undefined,
     currentVersion: "currentVersion" in result ? result.currentVersion : undefined,
@@ -179,7 +197,9 @@ const reading = <Read extends Outcome, Snapshot>({
       });
       // The browser reconnects by itself and is sent a fresh snapshot; it stops once refused.
       source.addEventListener("error", () => {
-        if (source.readyState === EventSource.CLOSED) fail(new DataError("unavailable", { path }));
+        if (source.readyState !== EventSource.CLOSED) return;
+        void checkAccess();
+        fail(new DataError("unavailable", { path }));
       });
       return () => {
         source.close();

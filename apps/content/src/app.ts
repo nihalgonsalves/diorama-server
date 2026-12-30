@@ -37,6 +37,7 @@ import {
   type FrameAncestors,
   frameAncestorsSchema,
 } from "@diorama-server/protocol/frame-ancestors";
+import { scriptJson } from "@diorama-server/protocol/shell";
 import { annotateSpan } from "@diorama-server/telemetry/spans";
 import { traceRequests } from "@diorama-server/telemetry/trace-requests";
 import { type Context, Hono } from "hono";
@@ -308,8 +309,10 @@ export const createContentApp = ({
     // Browsers apply the page's `form-action` to redirects, so a form on the page couldn't leave.
     if (c.req.header("sec-fetch-site") === "same-origin") {
       c.set("shows", "message");
-      c.header("refresh", `0; url=${url.href}`);
-      return c.html("");
+      // Unlike a `Refresh` header, keeps the page's hash, as the redirect below does.
+      return c.html(
+        `<!doctype html><script>location.replace(${scriptJson(url.href)} + location.hash)</script>`,
+      );
     }
     return c.redirect(url.href, 303);
   };

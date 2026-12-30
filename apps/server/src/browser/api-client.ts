@@ -5,7 +5,11 @@ import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils, type RouterUtils } from "@orpc/tanstack-query";
 
 import { apiContract, apiPrefix, type viewContract } from "../shared/api.ts";
-import { signInPath } from "../shared/shell.ts";
+
+import { offerSignIn } from "./session-ended.ts";
+
+export const isUnauthorized = (error: unknown) =>
+  error instanceof ORPCError && error.code === "UNAUTHORIZED";
 
 export const apiClient: ContractRouterClient<typeof apiContract> = createORPCClient(
   new OpenAPILink(apiContract, {
@@ -13,13 +17,7 @@ export const apiClient: ContractRouterClient<typeof apiContract> = createORPCCli
     plugins: [new ResponseValidationPlugin(apiContract)],
     interceptors: [
       onError((error) => {
-        if (error instanceof ORPCError && error.code === "UNAUTHORIZED") {
-          window.location.assign(
-            signInPath(
-              `${window.location.pathname}${window.location.search}${window.location.hash}`,
-            ),
-          );
-        }
+        if (isUnauthorized(error)) offerSignIn();
       }),
     ],
   }),

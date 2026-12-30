@@ -7,11 +7,14 @@ import type { ViewApi } from "../api-client.ts";
 
 import { type CommentsStore, listResultAtom } from "./state.ts";
 
+const hasEnded = (error: unknown) =>
+  error instanceof ORPCError && (error.code === "NOT_FOUND" || error.code === "UNAUTHORIZED");
+
 const liveListRetry = Temporal.Duration.from({ seconds: 5 });
 
 /**
  * Every thread now and after each change, where the host can stream them: it fails with
- * `NOT_FOUND` once they can no longer be read.
+ * `NOT_FOUND` once they can no longer be read, and `UNAUTHORIZED` once the session ends.
  */
 export type LiveList = (signal: AbortSignal) => Promise<AsyncIterable<CommentList>>;
 
@@ -51,8 +54,7 @@ export const createCommentList = ({
           queryClient.setQueryData(listOptions.queryKey, list);
         }
       } catch (error) {
-        // Retrying the rest also sends people whose session ended to sign in again.
-        if (error instanceof ORPCError && error.code === "NOT_FOUND") return;
+        if (hasEnded(error)) return;
         if (!stopped()) console.error(error);
       }
       // oxlint-disable-next-line no-await-in-loop -- waits before reconnecting

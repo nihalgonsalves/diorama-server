@@ -8,6 +8,8 @@ export type FramingPeer = {
   applyHostContext: (context: PageHostContext) => void;
   allowsLeaving: () => boolean;
   teardown: () => Promise<void>;
+  /** Missing from pages opened before the runtime had it. */
+  accessEnded?: () => void;
 };
 
 const peerKey: unique symbol = Symbol.for("diorama.framing-peer.v1");

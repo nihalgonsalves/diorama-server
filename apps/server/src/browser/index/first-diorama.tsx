@@ -15,7 +15,7 @@ import { listFormat } from "../../shared/locale.ts";
 import { cardRowsStyle, cardRowStyle, Section } from "../../shared/section.tsx";
 import { type McpServerInfo, supportedApps } from "../../shared/supported-apps.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
-import { orpc } from "../api-client.ts";
+import { isUnauthorized, orpc } from "../api-client.ts";
 import { ConnectButton } from "../connect/connect-button.tsx";
 import { CopyField } from "../copy-field.tsx";
 import { stepNumberStyle } from "../step-number.ts";
@@ -83,7 +83,9 @@ const ReloadOnProgress = ({ scope, connectedApps }: { scope: Scope; connectedApp
       return progress;
     },
     refetchOnReconnect: false,
-    refetchInterval: () =>
+    refetchOnWindowFocus: ({ state }) => !isUnauthorized(state.error),
+    refetchInterval: ({ state }) =>
+      !isUnauthorized(state.error) &&
       Temporal.Instant.compare(Temporal.Now.instant(), until) < 0 &&
       checkEvery.total("milliseconds"),
     retry: false,
