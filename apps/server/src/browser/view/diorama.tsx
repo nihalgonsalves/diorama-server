@@ -118,7 +118,11 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
     follows: followsVersions(shownBy),
     runtime: () => store.get(pageRuntimeAtom),
     show: async (version) => {
-      showVersion(version, "moved", { path: pagePath, hash: pageHash });
+      const screen = store.get(screenAtom);
+      // The screen may have changed while the page was answering.
+      if (screen.kind === "diorama" && screen.diorama.versionId === versionId) {
+        showVersion(version, "moved", { path: pagePath, hash: pageHash });
+      }
       return "shown";
     },
   });
