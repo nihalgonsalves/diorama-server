@@ -138,6 +138,22 @@ export const pageNavigationNotificationSchema = z.discriminatedUnion("method", [
   pageHashNotificationSchema,
 ]);
 
+export const pageErrorMethod = "diorama/page/error";
+
+export const pageErrorLimits = { maxLength: 500, maxErrors: 5 } as const;
+
+/** Outside the MCP Apps methods. It can come before its page's ready, from a script in the head. */
+export const pageErrorNotificationSchema = z.object({
+  jsonrpc: z.literal("2.0"),
+  method: z.literal(pageErrorMethod),
+  params: z.object({
+    page: z.string().check(z.maxLength(64)),
+    message: z.string().check(z.maxLength(pageErrorLimits.maxLength)),
+  }),
+});
+
+export type PageError = z.infer<typeof pageErrorNotificationSchema>["params"];
+
 const capabilityFlag = z.optional(z.object({}));
 
 export const themeSchema = z.enum(["light", "dark"]);

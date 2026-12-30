@@ -23,6 +23,7 @@ let pageContext: Section | undefined;
 let commentContext: Section | undefined;
 let versionContext: Section | undefined;
 let noticeContext: Section | undefined;
+let pageErrorContext: Section | undefined;
 let shownPageContext: Section | undefined;
 let sentContextUnfenced: string | undefined;
 let listContext: Section | undefined;
@@ -38,8 +39,8 @@ export const updateModelContext = async () => {
           ["## Comments\n\n", ...commentContext],
         ];
   const dioramaSections = noticeContext
-    ? [noticeContext]
-    : [versionContext, shownPageContext, ...pageSections];
+    ? [noticeContext, pageErrorContext]
+    : [versionContext, shownPageContext, pageErrorContext, ...pageSections];
   const sections = listShown ? [listContext] : dioramaSections;
   const context = sections
     .filter((section) => section !== undefined)
@@ -66,6 +67,10 @@ export const leavePage = () => {
   pageContext = undefined;
 };
 
+export const setPageErrorContext = (section: Section | undefined) => {
+  pageErrorContext = section;
+};
+
 export const updateShownPageContext = async (section: Section | undefined) => {
   shownPageContext = section;
   await updateModelContext();
@@ -86,6 +91,11 @@ export const updateNoticeContext = async (section: Section | undefined) => {
   await updateModelContext();
 };
 
+export const updatePageErrorContext = async (section: Section | undefined) => {
+  setPageErrorContext(section);
+  await updateModelContext();
+};
+
 export const updateListContext = async (section: Section | undefined) => {
   listContext = section;
   await updateModelContext();
@@ -101,6 +111,7 @@ export const forgetPageContext = async () => {
   commentContext = undefined;
   versionContext = undefined;
   noticeContext = undefined;
+  pageErrorContext = undefined;
   shownPageContext = undefined;
   await updateModelContext();
 };
@@ -130,6 +141,12 @@ export const noticeSummary = ({
   `. The person sees this message instead: "${message}"`,
   problem === undefined ? "" : ` The reason: ${problem}.`,
   ` Its URL for a browser is ${entryHref}`,
+];
+
+/** Even on the person's own page, an error can hold text from anywhere, such as a file it loaded. */
+export const pageErrorSummary = (messages: readonly string[]): Section => [
+  "The page reported these errors, so parts of it may not work:\n",
+  { text: messages.map((message) => `- ${message}`).join("\n"), author: "the page's scripts" },
 ];
 
 export const versionSummary = ({

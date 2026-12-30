@@ -94,6 +94,8 @@ To copy text, call \`navigator.clipboard.writeText(text)\` from a click. It work
 
 In the app, the address bar and the page share their hash. A link such as \`{diorama.url}#costs\` opens the page at that hash. To link to parts of a page, give elements ids. To link to views, read \`location.hash\` when the page loads and on \`hashchange\`. To change the hash, use a link or set \`location.hash\`. The app does not see changes made with \`history.pushState\` or \`replaceState\`. Do not use hashes that start with \`#_diorama/\`: they are the app's, such as the one that opens its share dialog.
 
+In chats that support context, you hear with the person's next message of scripts that fail in the page shown and of what its policy blocks.
+
 In the app and in chats, where the page is shown as the diorama rather than as one version, a newer version replaces it as soon as it's published, unless the page has unfinished data writes or a \`beforeunload\` handler that calls \`event.preventDefault()\`; the person is then offered the newer version instead. Guard unsaved input that way, as on any site, and keep those handlers free of side effects: they also run when nothing is leaving. Opened on the diorama's own host instead, a page moves to the newest version when it next loads.
 
 ## Page data

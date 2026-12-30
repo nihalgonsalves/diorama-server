@@ -11,6 +11,8 @@ import {
   methodNotFound,
   pageNavigationNotificationSchema,
   type PageCommentsNotification,
+  type PageError,
+  pageErrorNotificationSchema,
   pageCommentsNotificationSchema,
   pageHashMethod,
   type PageRequest,
@@ -60,6 +62,7 @@ export type RuntimeHandlers = {
   comments?: PageComments;
   pageChanged?: (page: PageState) => void;
   hashChanged?: (hash: string) => void;
+  pageFailed?: (error: PageError) => void;
   initialized?: () => void;
   currentVersion?: (versionId: TypeId<"ver">) => void;
 };
@@ -161,6 +164,12 @@ export const connectRuntimeHost = ({
           handlers.hashChanged?.(navigation.data.params.hash);
           break;
       }
+      return;
+    }
+
+    const failure = pageErrorNotificationSchema.safeParse(data);
+    if (failure.success) {
+      handlers.pageFailed?.(failure.data.params);
       return;
     }
 
