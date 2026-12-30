@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crash on load</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: var(--space-4);
+        font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
+        color: var(--color-text-primary);
+        background: var(--color-background-primary);
+      }
+      button {
+        font: inherit;
+        padding: var(--space-2) var(--space-4);
+        border: 0;
+        border-radius: var(--border-radius-md);
+        background: var(--color-background-brand);
+        color: var(--color-text-on-brand);
+        cursor: pointer;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin-bottom: var(--space-3);
+        list-style: none;
+      }
+      ul {
+        padding: 0;
+      }
+    </style>
+    <script>
+      throw new Error("This page crashed before it was shown");
+    </script>
+  </head>
+  <body>
+    <h1>Crash on load</h1>
+    <p>
+      A script in this page's head failed. The agent hears of that error, and no longer of others.
+    </p>
+    <p><a href="index.html">Back</a></p>
+  </body>
+</html>

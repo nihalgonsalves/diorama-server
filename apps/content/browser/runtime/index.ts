@@ -27,6 +27,7 @@ import { pageHashSchema, returnPathFrom } from "@diorama-server/protocol/shell";
 
 import { createCommentsRuntime } from "./comments.ts";
 import { connectData, writing } from "./data.ts";
+import { reportErrors } from "./errors.ts";
 import { type FramingPeer, framedPeers, framingPeer, offerAsPeer } from "./framed-pages.ts";
 import { followHostStyles } from "./host-styles.ts";
 import { followHostTheme } from "./theme.ts";
@@ -177,6 +178,7 @@ const createRuntime = (applyHostContext: (context: PageHostContext) => void): Di
   let handleComments: ReturnType<typeof createCommentsRuntime> | undefined;
   let watchingVersions = false;
   const page = crypto.randomUUID();
+  if (parent) reportErrors({ post, page });
   const sayReady = () => {
     post({
       method: "diorama/page/ready",

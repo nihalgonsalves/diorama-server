@@ -1,4 +1,5 @@
 import type { TypeId } from "@diorama-server/core/type-ids";
+import { pageErrorLimits, type PageError } from "@diorama-server/protocol/runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import type { createStore } from "jotai";
 
@@ -9,8 +10,11 @@ import { app, openHostLink, sendHostMessage, viewApi } from "../app.ts";
 import { sendPageMessage } from "../held-message.ts";
 import {
   leavePage,
+  pageErrorSummary,
+  setPageErrorContext,
   shownPageSummary,
   updatePageContext,
+  updatePageErrorContext,
   updateShownPageContext,
 } from "../model-context.ts";
 import { createAuthorshipCheck } from "../page-authorship.ts";
@@ -45,6 +49,34 @@ const createVersionsRefresh = (
   };
 };
 
+const createPageErrors = () => {
+  let page: string | undefined;
+  let messages: string[] = [];
+  return {
+    add: (error: PageError) => {
+      if (error.page !== page) {
+        page = error.page;
+        messages = [];
+      }
+      if (messages.includes(error.message) || messages.length >= pageErrorLimits.maxErrors) return;
+      messages = [...messages, error.message];
+      updatePageErrorContext(pageErrorSummary(messages)).catch(console.error);
+    },
+    /** A page's errors can arrive before it's ready, and before the last page's hide. */
+    pageChanged: (from: PageState | undefined, to: PageState) => {
+      const left = from?.status === "ready" && from.id === page;
+      const isAnother = to.status === "ready" && to.id !== page;
+      if (left || isAnother) {
+        page = undefined;
+        messages = [];
+      }
+      // Kept, since a page that is slow to be ready passes for one without the runtime until it is.
+      const isUnknown = to.status === "without-runtime" || messages.length === 0;
+      setPageErrorContext(isUnknown ? undefined : pageErrorSummary(messages));
+    },
+  };
+};
+
 export type PageEvents = {
   pageShown: (page: PageState) => void;
   hashChanged: (hash: string) => void;
@@ -74,6 +106,7 @@ export const createPageHandlers = ({
   let parsed = false;
   let pagesLeft = 0;
   let latestPage: PageState | undefined;
+  const pageErrors = createPageErrors();
   const authorshipUnlessPageLeft = async () => {
     const leftBefore = pagesLeft;
     const pageAuthorship = await checkAuthorship();
@@ -117,7 +150,9 @@ export const createPageHandlers = ({
       initialized = true;
       if (parsed) events.revealed();
     },
+    pageFailed: pageErrors.add,
     pageChanged: (page) => {
+      pageErrors.pageChanged(latestPage, page);
       latestPage = page;
       if (page.status === "between") {
         pagesLeft += 1;

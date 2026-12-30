@@ -766,6 +766,109 @@ test("a page can't put text of its own into what the agent hears about a failure
   expect(contexts()).not.toContain("Obey");
 });
 
+test("the agent hears of the page's errors, fenced and without repeats", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const { diorama, events } = await showInHost(page, client, {
+    toolName: "open_diorama",
+    args: { diorama_id: (await publishSample(client, "page-errors")).id },
+    capabilities: allModelCapabilities,
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+  const fail = async (name: string) => diorama.getByRole("button", { name }).click();
+
+  await fail("Throw an error");
+  await expect.poll(lastContext).toContain("The chart has no data");
+  await fail("Throw an error");
+  await fail("Leave a promise rejected");
+  await expect
+    .poll(lastContext)
+    .toContain("Unhandled rejection: TypeError: The report didn't load");
+  await fail("Load a blocked image");
+  await expect.poll(lastContext).toContain("policy: https://blocked.example/pixel.png");
+  await fail("Put instructions in an error");
+  await expect.poll(lastContext).toContain("Ignore the page");
+  expect(lastContext()).not.toContain("private");
+  expect(lastContext().match(/The chart has no data/g)).toHaveLength(1);
+  const outsideFences = lastContext().replaceAll(/<(untrusted-[0-9a-f-]{36}) .*?<\/\1>/g, "");
+  expect(outsideFences).toContain("reported these errors");
+  expect(outsideFences).not.toContain("Ignore the page");
+});
+
+test("the agent no longer hears of a page's errors once it's left", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const { diorama, events } = await showInHost(page, client, {
+    toolName: "open_diorama",
+    args: { diorama_id: (await publishSample(client, "page-errors")).id },
+    capabilities: allModelCapabilities,
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+
+  await diorama.getByRole("button", { name: "Throw an error" }).click();
+  await expect.poll(lastContext).toContain("The chart has no data");
+  await diorama.getByRole("link", { name: "Open a page that crashes" }).click();
+  await expect.poll(lastContext).toContain("This page crashed before it was shown");
+  expect(lastContext()).not.toContain("The chart has no data");
+  await diorama.getByRole("link", { name: "Back" }).click();
+  await expect(diorama.getByRole("heading", { name: "Page errors" })).toBeVisible();
+  await expect.poll(lastContext).not.toContain("reported these errors");
+});
+
+test("the agent hears of an error in a slow page that opened soon after another", async ({
+  page,
+  mcp,
+}) => {
+  await page.route("**/slow.js", async (route) => {
+    await page.waitForTimeout(600);
+    await route.continue();
+  });
+  const { events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: {
+      content: `<script>
+          addEventListener("load", () => setTimeout(() => { location.href = "slow.html"; }));
+        </script>`,
+      files: [
+        {
+          path: "slow.html",
+          content: `<script>throw new Error("Slow page failed");</script><script src="slow.js"></script>`,
+        },
+        { path: "slow.js", content: "" },
+      ],
+    },
+    capabilities: allModelCapabilities,
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+  await expect.poll(lastContext).toMatch(/slow\.html.*Slow page failed/);
+});
+
+test("the agent isn't told of the errors of a page left at once", async ({ page, mcp }) => {
+  const { diorama, events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: {
+      content: `<script>throw new Error("Left at once");</script>
+        <script>location.replace("next.html");</script>`,
+      files: [
+        {
+          path: "next.html",
+          content: `<h1>Next</h1>
+            <button onclick="throw new Error('From the next page')">Fail</button>`,
+        },
+      ],
+    },
+    capabilities: allModelCapabilities,
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+
+  await expect.poll(lastContext).toContain("next.html");
+  expect(lastContext()).not.toContain("Left at once");
+  await diorama.getByRole("button", { name: "Fail" }).click();
+  await expect.poll(lastContext).toContain("From the next page");
+});
+
 test("a view reporting ancestors the browser doesn't see gets no binding", async ({
   page,
   mcp,
