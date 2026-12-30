@@ -60,7 +60,7 @@ export const registerLibraryTools = (
     {
       title: "List dioramas",
       description: (support) =>
-        `${support === "none" ? "List or search dioramas. To show the user their dioramas, tell them what is listed and give them list_url." : "Look up dioramas for yourself: only you get the result, and the user sees nothing. To show the user their dioramas, call show_dioramas instead."} Lists those that are yours or shared with you directly, most recently updated first, or those whose title or description matches query. Give scope for other lists, such as what is shared with everyone in the organization. Archived ones are left out unless archived is true.`,
+        `${support === "none" ? "List or search dioramas. To show the user their dioramas, tell them what is listed and give them list_url." : "Look up dioramas for yourself: only you get the result, and the user sees nothing. To show the user their dioramas, call show_dioramas instead."} Lists those that are yours or shared with you directly, most recently updated first, or those whose title or description matches query. Give scope for other lists, such as what is shared with everyone in the organisation. Archived ones are left out unless archived is true.`,
       inputSchema: listDioramasInputSchema,
       outputSchema: linkedDioramaListSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },

@@ -15,7 +15,7 @@ export const singleModeEnvSchema = z
     ORG_MODE: z
       .literal("single")
       .optional()
-      .describe("Organization model. Fixed for the lifetime of the database."),
+      .describe("Organisation model. Fixed for the lifetime of the database."),
     OIDC_ISSUER: httpUrlSchema().describe("OIDC issuer URL."),
     OIDC_CLIENT_ID: z.string().min(1).describe("OIDC client ID."),
     OIDC_CLIENT_SECRET: z.string().min(1).describe("OIDC client secret."),
@@ -29,7 +29,7 @@ export const singleModeEnvSchema = z
       .stringbool()
       .default(false)
       .describe("Allow HTTP for development only."),
-    ORG_NAME: z.string().trim().min(1).describe("Organization display name."),
+    ORG_NAME: z.string().trim().min(1).describe("Organisation display name."),
     ORG_SLUG: orgSlugSchema.describe(
       "Permanent URL slug. Up to 40 lowercase letters and digits with single hyphens between groups.",
     ),

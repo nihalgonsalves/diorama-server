@@ -75,14 +75,14 @@ connections or a session-mode pooler. Transaction pooling breaks notifications.
 read-only access. Limit the app key to that bucket. The store must verify `x-amz-checksum-sha256` on
 PUT because uploads stream directly to storage. Backups must cover both the bucket and the database.
 
-## Organizations and sign-in
+## Organisations and sign-in
 
 `ORG_MODE` is permanent for a database. The default, `single`, gives one team access through its
-OIDC provider. In `hosted`, each person gets a personal organization.
+OIDC provider. In `hosted`, each person gets a personal organisation.
 
-### Single organization
+### Single organisation
 
-The OIDC callback is `{APP_URL}/auth/callback`. The organization slug appears in links and cannot
+The OIDC callback is `{APP_URL}/auth/callback`. The organisation slug appears in links and cannot
 change.
 
 Exactly one rule determines who can sign in.
@@ -106,10 +106,10 @@ provider confirms access again.
 Browsers require sign-in every 30 days. Without refresh tokens, MCP clients also require sign-in
 after 30 days.
 
-### Hosted organizations
+### Hosted organisations
 
 **Anyone with an account at a configured provider can sign up.** There is no limit on the number of
-accounts. The single-organization admission and admin settings are unavailable.
+accounts. The single-organisation admission and admin settings are unavailable.
 
 `HOSTED_PROVIDER_CONFIG` is a JSON array in sign-in button order. Include at least one provider and
 each type at most once.

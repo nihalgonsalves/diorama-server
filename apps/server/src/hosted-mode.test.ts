@@ -83,7 +83,7 @@ it("a first sign-in through MCP makes a personal org with its limits, which late
   await query(`update org_publishes set count = ${personalOrgLimits.publishes.count}`);
   const refused = await callTool(client, "create_diorama", page);
   expect(refused.isError).toBe(true);
-  expect(firstText(refused)).toContain("In a personal organization, you can publish");
+  expect(firstText(refused)).toContain("In a personal organisation, you can publish");
 });
 
 it("two people don't see each other's dioramas", async () => {

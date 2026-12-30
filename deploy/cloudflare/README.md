@@ -34,7 +34,7 @@ near D1 before creating any objects. Use `"{}"` for default page sources.
 
 ## Releases
 
-Set [sign-in options](../../docs/deployment.md#organizations-and-sign-in) in `appSettings`. For the
+Set [sign-in options](../../docs/deployment.md#organisations-and-sign-in) in `appSettings`. For the
 first deployment, supply these environment variables to the deploy command through your secret
 manager.
 

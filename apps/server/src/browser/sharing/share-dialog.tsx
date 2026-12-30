@@ -276,7 +276,7 @@ const GuestList = ({
   return (
     <section className={styles.guests}>
       <h3 id={headingId} className={styles.count}>
-        Guests from outside your organization
+        Guests from outside your organisation
       </h3>
       <ul aria-labelledby={headingId} className={styles.guestList}>
         {guests.map((guest) => (

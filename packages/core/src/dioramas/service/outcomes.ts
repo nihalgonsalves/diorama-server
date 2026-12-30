@@ -11,9 +11,9 @@ export const draftGone =
   "No such draft, or it expired, was published or belongs to another connection: call start_draft without draft_id.";
 
 export const storageFull = invalid(
-  `Your personal organization's ${personalOrgLimits.maxFileBytes / 1024 ** 3} GiB of storage is full. Nothing was changed. To free space, delete dioramas. Then delete them permanently from the list of deleted dioramas.`,
+  `Your personal organisation's ${personalOrgLimits.maxFileBytes / 1024 ** 3} GiB of storage is full. Nothing was changed. To free space, delete dioramas. Then delete them permanently from the list of deleted dioramas.`,
 );
 
 export const publishesLimited = invalid(
-  `In a personal organization, you can publish ${personalOrgLimits.publishes.count} times in ${personalOrgLimits.publishes.per.total("hours")} hours. Each new draft and each failed attempt counts too. You have reached this limit. Nothing was changed. Try again later.`,
+  `In a personal organisation, you can publish ${personalOrgLimits.publishes.count} times in ${personalOrgLimits.publishes.per.total("hours")} hours. Each new draft and each failed attempt counts too. You have reached this limit. Nothing was changed. Try again later.`,
 );

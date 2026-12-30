@@ -31,11 +31,11 @@ export const proposeSharingInputSchema = z
     diorama_id,
     emails: emailsSchema
       .default([])
-      .describe("Members of the organization. Only those the user named."),
+      .describe("Members of the organisation. Only those the user named."),
     everyone: z
       .boolean()
       .default(false)
-      .describe("Share with everyone in the organization. Only if the user asked for that."),
+      .describe("Share with everyone in the organisation. Only if the user asked for that."),
     suggested_role,
   })
   .refine(({ emails, everyone }) => emails.length > 0 || everyone, {

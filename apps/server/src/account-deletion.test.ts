@@ -146,7 +146,7 @@ it("refusing at the provider goes back to the account", async () => {
   await expect(pending()).resolves.toStrictEqual([]);
 });
 
-it("a single organization's members can't delete their accounts", async () => {
+it("a single organisation's members can't delete their accounts", async () => {
   const singleFetch = await startServer(getDb);
   const { browse } = await signInToApp(singleFetch, "alice@example.com");
   expect((await post(browse, "/api/account-deletion/confirm-at-provider")).status).toBe(404);

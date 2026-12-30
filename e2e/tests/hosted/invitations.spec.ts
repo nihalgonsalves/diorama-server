@@ -44,7 +44,7 @@ test("someone accepts an emailed invitation with another account", async ({ page
 
   await page.reload();
   const guest = dialog
-    .getByRole("list", { name: "Guests from outside your organization" })
+    .getByRole("list", { name: "Guests from outside your organisation" })
     .getByRole("listitem");
   await expect(guest).toContainText(bob);
   await expect(guest).toContainText(`Invited as ${invitedEmail}`);

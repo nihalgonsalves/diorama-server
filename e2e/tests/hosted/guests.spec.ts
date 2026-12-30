@@ -4,7 +4,7 @@ import { connectMcp, publish } from "../../src/mcp.ts";
 import { chooseFromMenu, listTab } from "../../src/menus.ts";
 import { stacks } from "../../src/stack.ts";
 
-test("a guest from another organization opens a diorama until its owner removes them", async ({
+test("a guest from another organisation opens a diorama until its owner removes them", async ({
   page,
   browser,
 }) => {
@@ -34,7 +34,7 @@ test("a guest from another organization opens a diorama until its owner removes 
   await chooseFromMenu(page, title, "Share…");
   const dialog = page.getByRole("dialog", { name: `Share ${title}` });
   const guests = dialog
-    .getByRole("list", { name: "Guests from outside your organization" })
+    .getByRole("list", { name: "Guests from outside your organisation" })
     .getByRole("listitem");
   await expect(guests).toHaveCount(1);
   const roleMenu = guests.getByRole("button", { name: /^Role for/ });
