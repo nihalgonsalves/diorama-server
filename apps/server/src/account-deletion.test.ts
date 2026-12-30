@@ -89,7 +89,10 @@ it("a person deletes their account by confirming it at the provider", async () =
 
 it("a link can't tell a signed-in person that their account is deleted", async () => {
   const { browse } = await signInToApp(appFetch, grace);
-  const { response } = await browse(appUrl(accountDeletedPath));
+  const { url } = await browse(appUrl(accountDeletedPath));
+  expect(url.pathname).toMatch(/^\/org\//);
+
+  const { response } = await browse(appUrl(`${accountDeletedPath}&account=ask-which`));
   const { signIn } = renderedPageSchema.parse(await response.json());
   expect(signIn?.reason.type).toBe("visiting");
 });
@@ -118,7 +121,7 @@ it.each(["signed out", "signed in again"] as const)(
     const { url } = z.object({ url: z.url() }).parse(await beginning.json());
     const loginForm = await browse(new URL(url));
     if (since === "signed out") await query("delete from browser_sessions");
-    else await submitLogin(browse, appUrl(signInPath("/")), grace);
+    else await submitLogin(browse, appUrl(signInPath("/", "ask-which")), grace);
 
     replayed.push(loginCookie?.split(";")[0] ?? "");
     const { response } = await browse(loginForm.url, {

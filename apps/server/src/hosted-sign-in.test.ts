@@ -69,7 +69,7 @@ const chooserIn = async (response: Response) => {
   };
 };
 
-const openChooser = async (browse: Browse, url = appUrl("/auth/sign-in")) =>
+const openChooser = async (browse: Browse, url = appUrl(signInPath("/", "ask-which"))) =>
   chooserIn((await browse(url)).response);
 
 const signInWithGitHub = async (browse: Browse, returnTo: string) => {
