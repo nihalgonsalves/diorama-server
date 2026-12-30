@@ -162,9 +162,11 @@ export const versionSummary = ({
 }): Section | undefined => {
   const [latest] = versions;
   const behind = isBehindLatest({ versions, shownId: version.id });
-  if (!behind && (shownBy === "opened" || shownBy === "published")) return undefined;
+  if (!behind && (shownBy === "tool" || shownBy === "published")) return undefined;
   const shows = {
-    opened: "The view shows",
+    tool: "The view shows",
+    person: "The person opened",
+    edit: "The person changed the title or description in the view, publishing",
     published: "The view shows",
     moved: "The view moved on to a newer version, published since it opened:",
     picked: "The person switched the view to",

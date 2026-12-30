@@ -237,6 +237,44 @@ test("in a chat whose host can't open links, a card's menu duplicates but doesn'
   await expect(diorama.getByRole("heading", { name: "Copied" })).toBeVisible();
 });
 
+test("the agent hears what the person opens, edits and duplicates from a chat's list, and when they go back", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const title = `Opened ${crypto.randomUUID()}`;
+  const { id } = await publish(client, "<h1>Entry page</h1>", title);
+  const { view, diorama, events } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    capabilities: { updateModelContext: { text: {} } },
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+
+  await view.getByRole("link", { name: title }).click();
+  await expect
+    .poll(lastContext)
+    .toContain(`The person opened version 1 of “${title}” (${id}), the latest.`);
+  await expect(diorama.getByRole("heading", { name: "Entry page" })).toBeVisible();
+
+  const edited = `${title} edited`;
+  await editFromMenu(view, title, { title: edited, description: "" });
+  await expect
+    .poll(lastContext)
+    .toContain(`in the view, publishing version 2 of “${edited}” (${id}), the latest.`);
+  await expect(diorama.getByRole("heading", { name: "Entry page" })).toBeVisible();
+
+  const copy = await duplicateFromMenu(view, edited);
+  await expect.poll(lastContext).toContain(`The person opened version 1 of “${copy}”`);
+  expect(lastContext()).not.toContain(id);
+
+  await view.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button").first().click();
+  await expect.poll(lastContext).toContain("Listed, most recently updated first:");
+  await expect.poll(lastContext).toContain(`“${copy}”`);
+  expect(lastContext()).toContain(`“${edited}” (${id})`);
+});
+
 test("pinning from a card on the index shows it in the Pinned section, until unpinned", async ({
   page,
   mcp,

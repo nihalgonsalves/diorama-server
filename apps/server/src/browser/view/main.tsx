@@ -75,7 +75,7 @@ app.addEventListener("toolresult", (result) => {
       // Hosts may not pass `_meta` on, but only publishes say what they changed.
       isPublishedResult(result) || publishedSchema.safeParse(result.structuredContent).success
         ? { kind: "card", diorama }
-        : { kind: "diorama", diorama: shownDiorama(diorama, "opened") },
+        : { kind: "diorama", diorama: shownDiorama(diorama, "tool") },
     );
     return;
   }
@@ -83,7 +83,7 @@ app.addEventListener("toolresult", (result) => {
   if (list.success) {
     seedDioramaList(viewQueryClient, list.data);
     viewStore.set(listSearchAtom, searchOf(list.data));
-    viewStore.set(screenAtom, { kind: "list" });
+    viewStore.set(screenAtom, { kind: "list", tellModel: false });
     return;
   }
   const clientInfo = clientInfoSchema.safeParse(result.structuredContent);
