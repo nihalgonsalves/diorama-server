@@ -39,7 +39,13 @@ export const messagePagePolicy = (ancestors: FrameAncestors | "*" | undefined) =
  * Inline scripts stay allowed, so script sources don't limit what an author runs, and eval adds
  * nothing to that. What the policy stops is a page sending what it reads to other hosts.
  */
-export const dioramaPagePolicy = (sources: PageSources) => {
+export const dioramaPagePolicy = ({
+  pageSources: sources,
+  viewFontOrigins,
+}: {
+  pageSources: PageSources;
+  viewFontOrigins: string[];
+}) => {
   const fixed = [
     directive("default-src", "'none'"),
     directive(
@@ -51,7 +57,7 @@ export const dioramaPagePolicy = (sources: PageSources) => {
       ...sources.script,
     ),
     directive("style-src", "'self'", "'unsafe-inline'", ...sources.style),
-    directive("font-src", "'self'", "data:", ...sources.font),
+    directive("font-src", "'self'", "data:", ...sources.font, ...viewFontOrigins),
     directive("img-src", "'self'", "data:", "blob:", ...sources.media),
     directive("media-src", "'self'", "data:", "blob:", ...sources.media),
     directive("connect-src", "'self'", ...sources.connect),

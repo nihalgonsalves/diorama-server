@@ -16,7 +16,8 @@ export const originStringSchema = (name: string, url: z.ZodURL) =>
   originSchema(name, url).transform((parsed) => parsed.origin);
 
 export const originListSchema = (name: string, url: z.ZodURL, defaults: string[] = []) =>
-  commaListSchema(originStringSchema(name, url))
+  z
+    .union([z.literal("").transform(() => []), commaListSchema(originStringSchema(name, url))])
     .optional()
     .transform((origins) => origins ?? defaults);
 

@@ -24,6 +24,7 @@ x-site: &site
   S3_BUCKET: diorama
   # Compose reads these from .env, and leaves out the ones that it doesn't set.
   PAGE_SOURCES:
+  VIEW_FONT_ORIGINS:
   OTEL_EXPORTER_OTLP_ENDPOINT:
   OTEL_EXPORTER_OTLP_HEADERS:
   OTEL_LOGS_EXPORTER:
@@ -101,7 +102,6 @@ services:
       MCP_GRANT_MAX_DAYS:
       DELETED_RETENTION_DAYS:
       OAUTH_RATE_LIMIT_PER_MINUTE:
-      VIEW_FONT_ORIGINS:
     networks: [default, storage]
     healthcheck: *healthcheck
     depends_on:

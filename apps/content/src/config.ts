@@ -22,6 +22,7 @@ export const parseConfig = (env: Record<string, unknown>) => {
     nodeEnv: parsed.NODE_ENV,
     appOrigin: parsed.APP_URL.origin,
     pageSources: parsed.PAGE_SOURCES,
+    viewFontOrigins: parsed.VIEW_FONT_ORIGINS,
     contentUrl: parsed.CONTENT_URL,
     embedUrl: embedUrlFor(parsed.CONTENT_URL, parsed.EMBED_URL),
     contentSecrets: parsed.CONTENT_SECRET,

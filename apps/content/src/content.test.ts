@@ -2012,8 +2012,9 @@ describe("the content server", () => {
         connect: ["https://api.example.com/"],
         font: [],
       }),
+      VIEW_FONT_ORIGINS: "https://fonts.chat.example",
     });
-    const policy = directivesOf(dioramaPagePolicy(customConfig.pageSources)(undefined));
+    const policy = directivesOf(dioramaPagePolicy(customConfig)(undefined));
     expect(policy.get("script-src")).toStrictEqual([
       "'self'",
       "'unsafe-inline'",
@@ -2022,9 +2023,16 @@ describe("the content server", () => {
       "https://scripts.example.com",
     ]);
     expect(policy.get("connect-src")).toStrictEqual(["'self'", "https://api.example.com"]);
-    expect(policy.get("font-src")).toStrictEqual(["'self'", "data:"]);
+    expect(policy.get("font-src")).toStrictEqual(["'self'", "data:", "https://fonts.chat.example"]);
     expect(policy.get("style-src")).toContain("https://fonts.googleapis.com");
     expect(policy.get("sandbox")).toContain("allow-scripts");
+  });
+
+  it.each([
+    [undefined, ["https://assets.claude.ai"]],
+    ["", []],
+  ])("VIEW_FONT_ORIGINS set to %j allows %j", (VIEW_FONT_ORIGINS, expected) => {
+    expect(parseConfig({ ...env, VIEW_FONT_ORIGINS }).viewFontOrigins).toStrictEqual(expected);
   });
 
   it("PAGE_SOURCES must be JSON naming https origins on domains", () => {
