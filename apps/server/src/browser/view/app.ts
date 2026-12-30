@@ -1,3 +1,4 @@
+import { jsonCodec } from "@diorama-server/core/json-codec";
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
   type ClientLink,
@@ -43,11 +44,25 @@ export const sendHostMessage = async (
   return isError === true ? "refused" : "sent";
 };
 
-const argumentsSchema = z.record(z.string(), z.unknown());
+const objectSchema = z.record(z.string(), z.unknown());
+
+/**
+ * For servers added with `claude mcp` or `.mcp.json`, Claude Desktop drops `structuredContent` from
+ * the answers to a view's calls (December 2026), but keeps the JSON copy in `content`.
+ */
+export const callServerTool = async (
+  ...call: Parameters<typeof app.callServerTool>
+): ReturnType<typeof app.callServerTool> => {
+  const result = await app.callServerTool(...call);
+  if (result.structuredContent !== undefined || result.isError === true) return result;
+  const copy = result.content.find((block) => block.type === "text")?.text;
+  const parsed = jsonCodec(objectSchema).safeParse(copy);
+  return parsed.success ? { ...result, structuredContent: parsed.data } : result;
+};
 
 export const callTool = async (name: string, args: Record<string, unknown>) => {
   viewTeardown.signal.throwIfAborted();
-  const result = await app.callServerTool({ name, arguments: args });
+  const result = await callServerTool({ name, arguments: args });
   if (result.isError === true) {
     throw isORPCErrorJson(result.structuredContent)
       ? createORPCErrorFromJson(result.structuredContent)
@@ -58,7 +73,7 @@ export const callTool = async (name: string, args: Record<string, unknown>) => {
 
 const viewToolLink: ClientLink<object> = {
   call: async (path, input) => {
-    const output = await callTool(viewToolName(path), argumentsSchema.parse(input));
+    const output = await callTool(viewToolName(path), objectSchema.parse(input));
     const procedure = getContractRouter(viewContract, path);
     const outputSchema: unknown = isContractProcedure(procedure)
       ? procedure["~orpc"].outputSchema

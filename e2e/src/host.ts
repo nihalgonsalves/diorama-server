@@ -69,6 +69,7 @@ export const showInHost = async (
     toolResult,
     hostContext = {},
     rewriteToolCall = (params) => params,
+    rewriteToolResult = (answer) => answer,
     keepCard = false,
     desktop = false,
   }: {
@@ -83,6 +84,7 @@ export const showInHost = async (
     rewriteToolCall?: (
       params: CallToolRequest["params"],
     ) => CallToolRequest["params"] | Promise<CallToolRequest["params"]>;
+    rewriteToolResult?: (answer: CallToolResult) => CallToolResult;
     /** A publish shows a card for its version: unless kept, it's opened as a person would. */
     keepCard?: boolean;
     desktop?: boolean;
@@ -123,7 +125,7 @@ export const showInHost = async (
   const toolCalls: string[] = [];
   await page.exposeFunction("hostCallTool", async (params: CallToolRequest["params"]) => {
     toolCalls.push(params.name);
-    return client.callTool(await rewriteToolCall(params));
+    return rewriteToolResult(await client.callTool(await rewriteToolCall(params)));
   });
   await page.exposeFunction("hostRecord", (event: HostEvent) => {
     events.push(event);

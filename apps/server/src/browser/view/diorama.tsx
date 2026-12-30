@@ -31,7 +31,9 @@ import { fixedHeight, isFixedHeight } from "./host-document.ts";
 import { HostRefusalNotice, openThroughHost } from "./host-refusal.tsx";
 import {
   forgetPageContext,
+  noticeSummary,
   updateCommentContext,
+  updateNoticeContext,
   updateVersionContext,
   versionSummary,
 } from "./model-context.ts";
@@ -221,6 +223,12 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       forgetPageContext().catch(console.error);
     };
   }, [id, versionId, startPath, startHash, store, comments, queryClient]);
+
+  useEffect(() => {
+    updateNoticeContext(
+      notice && noticeSummary({ diorama: { id, title, authorship }, notice, entryHref }),
+    ).catch(console.error);
+  }, [notice, id, title, authorship, entryHref]);
 
   /**
    * A fixed container height is filled by CSS. Under a maximum, the page gets what the view's own

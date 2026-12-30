@@ -79,11 +79,7 @@ export const registerViewerFrameTools = (
       const thumbnail = await dioramas.thumbnail(diorama_id, version_id);
       if (!thumbnail) return dioramaNotFound();
       const data = (await new Response(await thumbnail.stream()).bytes()).toBase64();
-      // Only the view reads it, so the image isn't repeated as content.
-      return {
-        content: [{ type: "text" as const, text: `The thumbnail of ${typeId("dio", diorama_id)}` }],
-        structuredContent: { content_type: thumbnail.file.contentType, data },
-      };
+      return succeeded(dioramaThumbnailSchema, { content_type: thumbnail.file.contentType, data });
     }),
   );
 
