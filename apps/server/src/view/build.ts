@@ -33,7 +33,8 @@ await build({
   logLevel: "warn",
   build: {
     outDir: join(options["out-dir"], "view"),
-    emptyOutDir: true,
+    // In development, the server may read the last build during this one.
+    emptyOutDir: false,
     target: "es2024",
   },
 });
