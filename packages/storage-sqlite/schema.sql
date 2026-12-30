@@ -49,7 +49,7 @@ CREATE TABLE `authorization_codes` (
 	`code_challenge` text NOT NULL,
 	`state` text,
 	`resource` text NOT NULL,
-	`expires_at` integer NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
 	CONSTRAINT `fk_authorization_codes_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_authorization_codes_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
@@ -391,7 +391,7 @@ CREATE TABLE `grants` (
 	`previous_refresh_token_hash` text,
 	`rotated_at` integer,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
-	`expires_at` integer NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
 	CONSTRAINT `fk_grants_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_grants_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
@@ -553,6 +553,29 @@ CREATE TABLE `person_searches` (
 	`count` integer NOT NULL,
 	CONSTRAINT `fk_person_searches_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
+
+CREATE TABLE `sharing_proposals` (
+	`id` text PRIMARY KEY,
+	`diorama_id` text NOT NULL,
+	`proposed_by` text NOT NULL,
+	`grant_id` text NOT NULL,
+	`additions` text NOT NULL,
+	`status` text DEFAULT 'pending' NOT NULL,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`expires_at` integer NOT NULL,
+	CONSTRAINT `fk_sharing_proposals_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_sharing_proposals_proposed_by_users_id_fk` FOREIGN KEY (`proposed_by`) REFERENCES `users`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_sharing_proposals_grant_id_grants_id_fk` FOREIGN KEY (`grant_id`) REFERENCES `grants`(`id`) ON DELETE CASCADE,
+	CONSTRAINT "sharing_proposals_status" CHECK("status" in ('pending', 'approved', 'denied', 'replaced'))
+);
+
+CREATE INDEX `sharing_proposals_diorama_id_index` ON `sharing_proposals` (`diorama_id`);
+
+CREATE INDEX `sharing_proposals_expires_at_index` ON `sharing_proposals` (`expires_at`);
+
+CREATE INDEX `sharing_proposals_grant_id_index` ON `sharing_proposals` (`grant_id`);
+
+CREATE INDEX `sharing_proposals_proposed_by_created_at_index` ON `sharing_proposals` (`proposed_by`,`created_at`);
 
 CREATE TABLE sqlite_sequence(name,seq);
 

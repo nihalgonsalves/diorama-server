@@ -2,9 +2,10 @@ import { inspect } from "node:util";
 
 import { bindingHashParam } from "@diorama-server/core/content/content-hosts";
 import { hashSecret } from "@diorama-server/core/crypto/secrets";
+import type { Email, EmailOutcome } from "@diorama-server/core/email/email-sender";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
-import { beforeEach, expect, inject, it } from "vitest";
+import { beforeEach, describe, expect, inject, it } from "vitest";
 
 import {
   callTool,
@@ -22,6 +23,7 @@ import {
 
 import { parseConfig } from "./config.ts";
 import { listDioramasOutputSchema, publishedSchema } from "./shared/diorama-tools.ts";
+import { agentProposalSchema } from "./shared/sharing-proposals.ts";
 
 const getDb = useTestDatabase();
 
@@ -109,6 +111,61 @@ it("two people don't see each other's dioramas", async () => {
 });
 
 const github = { type: "github", clientId: "app", clientSecret: "the-secret" };
+
+const proposeAs = async ({ allowed }: { allowed: boolean }, delivery: EmailOutcome) => {
+  const emails: Email[] = [];
+  const appFetch = await startServer(getDb, config, undefined, undefined, async (email) => {
+    emails.push(email);
+    return delivery;
+  });
+  const oauthClient = createTestOAuthClient();
+  await signInToMcp(
+    appFetch,
+    oauthClient,
+    erin,
+    undefined,
+    allowed ? { shares_from_chat: "on" } : {},
+  );
+  const client = await connect(oauthClient, appFetch, {
+    capabilities: { elicitation: { form: {} } },
+    versionNegotiation: { mode: "auto" },
+  });
+  const prompts: string[] = [];
+  client.setRequestHandler("elicitation/create", ({ params }) => {
+    prompts.push(params.message);
+    return { action: "accept", content: { role: "commenter" } };
+  });
+  const { diorama } = await structured(publishedSchema, client, "create_diorama", page);
+  const heard = await structured(agentProposalSchema, client, "propose_sharing", {
+    diorama_id: diorama.id,
+    emails: [frank],
+  });
+  await client.close();
+  return { emails, prompts, heard };
+};
+
+describe("inviting people from chat", () => {
+  it("an allowed app hears the same whether or not the email could be sent", async () => {
+    const sent = await proposeAs({ allowed: true }, "accepted");
+    expect(sent.prompts).toStrictEqual([
+      `Invite ${frank} to “Plan” by email? Anyone with an emailed link can accept it, and see earlier versions and all comments.`,
+    ]);
+    expect(sent.emails.map(({ to }) => to)).toStrictEqual([frank]);
+    await expect(query("select email, role from invitations")).resolves.toStrictEqual([
+      { email: frank, role: "commenter" },
+    ]);
+
+    const unsent = await proposeAs({ allowed: true }, "undeliverable");
+    expect(unsent.heard).toMatchObject({ status: "approved", message: sent.heard.message });
+  });
+
+  it("any other app can only send the user to the browser", async () => {
+    const { emails, prompts, heard } = await proposeAs({ allowed: false }, "accepted");
+    expect(heard).toMatchObject({ status: "pending", review_url: expect.any(String) as unknown });
+    expect(prompts).toStrictEqual([]);
+    expect(emails).toStrictEqual([]);
+  });
+});
 
 it("each mode needs only its own settings, and hosted refuses single's access rules", () => {
   expect(config.mode).toMatchObject({ kind: "hosted", providers: [{ id: "google" }] });

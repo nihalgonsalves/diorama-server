@@ -10,6 +10,10 @@ export const clockTimestamp = sql`clock_timestamp()`.mapWith((value: unknown) =>
 export const falseIfNull = (condition: SQL | undefined) =>
   sql<boolean>`coalesce(${condition}, false)`;
 
+export const lowerCase = (column: PgColumn) => sql`lower(${column})`.mapWith(String);
+
+export const isAnyTrue = (column: PgColumn) => sql`bool_or(${column})`.mapWith(Boolean);
+
 export const existsIn = (table: PgTable, where: SQL | undefined) =>
   exists(
     new QueryBuilder()

@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 import type { Config } from "../config.ts";
+import type { Mode } from "../modes/mode.ts";
 import type { ClientNames } from "../oauth/client-names.ts";
 import { clientInfoSchema } from "../shared/client-info.ts";
 import { version } from "../shared/version.ts";
@@ -28,7 +29,8 @@ import { registerDioramaTools } from "./diorama-tools.ts";
 import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
-import { memberSummary } from "./summaries.ts";
+import { registerSharingProposalTools } from "./sharing-proposal-tools.ts";
+import { memberSummary, summariseWith } from "./summaries.ts";
 import { registerViewerResources, type ViewerResources, viewerMeta } from "./view-resource.ts";
 import { registerViewTools } from "./view-tools.ts";
 
@@ -42,12 +44,20 @@ export const createTokenVerifier = (store: OAuthStore): OAuthTokenVerifier => ({
       scopes: [],
       expiresAt: Math.floor(issued.expiresAt.epochMilliseconds / 1000),
       resource: new URL(issued.resource),
-      extra: { principal: issued.principal, grantId: issued.grantId },
+      extra: {
+        principal: issued.principal,
+        grantId: issued.grantId,
+        sharesFromChat: issued.sharesFromChat,
+      },
     };
   },
 });
 
-const authExtraSchema = z.object({ principal: orgMemberSchema, grantId: z.uuid() });
+const authExtraSchema = z.object({
+  principal: orgMemberSchema,
+  grantId: z.uuid(),
+  sharesFromChat: z.boolean(),
+});
 
 export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
 
@@ -60,6 +70,8 @@ export const createMcpServer = ({
   commentsFor,
   commentEventsFor,
   dataFor,
+  proposalsFor,
+  sharesWith,
   orgs,
   viewRouter,
   clientNames,
@@ -75,6 +87,8 @@ export const createMcpServer = ({
   commentsFor: Services["commentsFor"];
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
+  proposalsFor: Services["proposalsFor"];
+  sharesWith: Mode["sharesWith"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -82,7 +96,7 @@ export const createMcpServer = ({
   viewerResources: ViewerResources;
   pageGuide: PageGuide;
 }) => {
-  const { principal, grantId } = authFrom(authInfo);
+  const { principal, grantId, sharesFromChat } = authFrom(authInfo);
   const server = new McpAppsServer(
     { name: "diorama", title: config.appName, version, icons: [appIcon] },
     { instructions: serverInstructions, extensions: [pageGuide.skill] },
@@ -130,6 +144,12 @@ export const createMcpServer = ({
     router: viewRouter,
     principal,
     clientName: async () => clientNameOr("Unnamed app"),
+  });
+
+  registerSharingProposalTools(server, {
+    proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
+    sharesWith,
+    summarise: summariseWith(config, principal),
   });
 
   if (config.nodeEnv !== "production") {

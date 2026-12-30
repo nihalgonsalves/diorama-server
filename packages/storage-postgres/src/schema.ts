@@ -9,6 +9,7 @@ import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
+import { proposalStatuses } from "@diorama-server/core/sharing/proposal-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -222,6 +223,7 @@ export const authorizationCodes = pgTable(
   {
     codeHash: text().primaryKey(),
     ...authorizationRequestColumns(),
+    sharesFromChat: boolean().notNull().default(false),
   },
   (table) => [membershipReference(table), accountReference(table)],
 );
@@ -235,6 +237,7 @@ export const grants = pgTable(
     ...signInColumns(),
     clientId: text().notNull(),
     resource: text().notNull(),
+    sharesFromChat: boolean().notNull().default(false),
     connectionHash: text().notNull().unique(),
     refreshTokenHash: text().notNull().unique(),
     previousRefreshTokenHash: text(),
@@ -389,6 +392,33 @@ export const guestAccess = pgTable(
     index().on(table.userId, table.dioramaId),
     index().on(table.grantedBy),
     check("guest_access_role", sql`${table.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const sharingProposals = pgTable(
+  "sharing_proposals",
+  {
+    id: uuid().primaryKey(),
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    proposedBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantId: uuid()
+      .notNull()
+      .references(() => grants.id, { onDelete: "cascade" }),
+    additions: jsonb().notNull(),
+    status: text({ enum: proposalStatuses }).notNull().default("pending"),
+    createdAt: timestamptzDefaultNow(),
+    expiresAt: timestamptz().notNull(),
+  },
+  (table) => [
+    index().on(table.dioramaId),
+    index().on(table.proposedBy, table.createdAt),
+    index().on(table.grantId),
+    index().on(table.expiresAt),
+    check("sharing_proposals_status", sql`${table.status} in (${inList(proposalStatuses)})`),
   ],
 );
 

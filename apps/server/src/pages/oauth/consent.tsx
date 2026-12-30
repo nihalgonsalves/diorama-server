@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -8,6 +8,7 @@ import { button } from "#styled-system/recipes";
 
 import { accountName } from "../../auth/account-name.ts";
 import { ApproveButton } from "../../browser/approve-button.tsx";
+import { GuardedCheckbox } from "../../browser/guarded-checkbox.tsx";
 import { ClientInHeading, SignInCard } from "../../components/sign-in-card.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import { type ConsentBrowser, consentPath, otherAccountPath } from "../../http/pages.ts";
@@ -29,15 +30,33 @@ const styles = {
   account: hstack({ gap: "3", justify: "space-between" }),
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
   label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
-  change: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
+  change: cx(button({ variant: "ghost" }), css({ flexShrink: "0", marginInlineEnd: "-3" })),
+  permission: hstack({ gap: "3", alignItems: "flex-start" }),
+  marker: grid({ flexShrink: "0", placeItems: "center", height: "[1lh]" }),
+  choice: css({ cursor: "pointer" }),
+  hint: css({ display: "block" }),
   actions: grid({ columns: 2, gap: "2", "& > *": { justifyContent: "center" } }),
 };
+
+const formId = "consent";
+const sharingId = "shares-from-chat";
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className={styles.notice}>
     <CircleAlert className={styles.noticeIcon} aria-hidden="true" />
     <span className={styles.noticeText}>{children}</span>
   </p>
+);
+
+const Permission = ({ children }: { children: ReactNode }) => (
+  <CardRow>
+    <div className={styles.permission}>
+      <span className={styles.marker}>
+        <Check className={iconStyle} aria-hidden="true" />
+      </span>
+      <span>{children}</span>
+    </div>
+  </CardRow>
 );
 
 const AccountLink = () => (
@@ -100,7 +119,7 @@ export default async function ConsentPage() {
   return (
     <SignInCard
       title="Connect an app"
-      Icon="app-illustration"
+      Icon="connection"
       heading={
         <>
           Connect <ClientInHeading client={client} /> to {appName}?
@@ -156,14 +175,25 @@ export default async function ConsentPage() {
             </a>
           </div>
         </CardRow>
+        <Permission>Read, create, change and delete dioramas and their data</Permission>
+        <Permission>Write, resolve and delete comments</Permission>
         <CardRow>
-          <div className={styles.label}>It can</div>
-          Read, create, change and delete dioramas and their data, and write, resolve and delete
-          comments, as you
-        </CardRow>
-        <CardRow>
-          <div className={styles.label}>It can’t</div>
-          Change who a diorama is shared with
+          <label className={cx(styles.permission, styles.choice)} htmlFor={sharingId}>
+            <span className={styles.marker}>
+              <GuardedCheckbox
+                id={sharingId}
+                name="shares_from_chat"
+                form={formId}
+                autoComplete="off"
+              />
+            </span>
+            <span>
+              {org.kind === "personal" ? "Invite people by email" : `Share within ${org.name}`}
+              <span className={cx(styles.label, styles.hint)}>
+                The app must ask you first. Allow only if you trust it to.
+              </span>
+            </span>
+          </label>
         </CardRow>
       </CardRows>
       <BrowserNotice
@@ -172,7 +202,7 @@ export default async function ConsentPage() {
         account={withProvider(account, showsProviders ? provider : undefined)}
         showsProviders={showsProviders}
       />
-      <form method="post" action={consentPath} className={styles.actions}>
+      <form id={formId} method="post" action={consentPath} className={styles.actions}>
         <input type="hidden" name="consent_id" value={consentId} />
         <button className={button()} type="submit" name="decision" value="deny">
           Deny

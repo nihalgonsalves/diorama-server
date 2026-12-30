@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { linkableHash, shareHash } from "../../shared/share-hash.ts";
+import { linkableHash, proposalIdIn, shareHash } from "../../shared/share-hash.ts";
 
 let pageHash = "";
 
@@ -13,7 +13,9 @@ const subscribe = (onChange: () => void) => {
 
 const currentPath = () => `${window.location.pathname}${window.location.search}`;
 
-const isShareLink = () => window.location.hash === shareHash;
+const linkedProposal = () => proposalIdIn(window.location.hash);
+
+const isShareLink = () => window.location.hash === shareHash || linkedProposal() !== undefined;
 
 /**
  * Replaces the URL, never pushes it: the frame's own history entries already make Back and Forward
@@ -30,7 +32,7 @@ const replaceUrl = (path: string, hash: string) => {
 };
 
 export const showPathInUrl = (path: string) => {
-  replaceUrl(path, isShareLink() ? shareHash : pageHash);
+  replaceUrl(path, isShareLink() ? window.location.hash : pageHash);
 };
 
 export const shownPageHash = () => pageHash;
@@ -62,3 +64,6 @@ export const setShareLink = (open: boolean) => {
 };
 
 export const useShareLink = () => useSyncExternalStore(subscribe, isShareLink, () => false);
+
+export const useLinkedProposal = () =>
+  useSyncExternalStore(subscribe, linkedProposal, () => undefined);

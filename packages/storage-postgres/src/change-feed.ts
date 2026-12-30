@@ -3,7 +3,7 @@ import type {
   ChangeFeed,
   ChangeTopic,
 } from "@diorama-server/core/changes/change-feed";
-import { changeSchemas } from "@diorama-server/core/changes/change-schemas";
+import { changeSchemas, changeTopicSchema } from "@diorama-server/core/changes/change-schemas";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { getLogger } from "@logtape/logtape";
 import { sql } from "drizzle-orm";
@@ -28,12 +28,13 @@ const shortened: {
   comments: (change) => change,
   versions: (change) => change,
   access: (change) => change,
+  proposals: (change) => change,
 };
 
 const payloadJson = jsonCodec(
   z.object({
     dioramaId: z.string(),
-    topic: z.enum(["data", "comments", "versions", "access"]),
+    topic: changeTopicSchema,
     change: z.unknown(),
   }),
 );

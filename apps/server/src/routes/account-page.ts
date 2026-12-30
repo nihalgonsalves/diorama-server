@@ -14,6 +14,7 @@ export const createConnectedAppsData =
         clientId: client.clientId,
         name: await clientNames(client.clientId),
         connections: client.grants,
+        sharesFromChat: client.sharesFromChat,
         firstConnectedAt: client.firstConnectedAt.toString(),
         lastRefreshedAt: client.lastRefreshedAt.toString(),
       })),

@@ -70,6 +70,7 @@ export const createAppDependencies = async ({
       stores.content.deleteExpired(),
       stores.drafts.deleteExpired(),
       stores.invitations.deleteExpired(),
+      stores.sharingProposals.deleteExpired(),
       stores.eventSubscriptions.deleteExpired(),
       purgeAfterRetention(stores.dioramas, config.deletedRetention).then(
         throwAny("Purging dioramas failed"),

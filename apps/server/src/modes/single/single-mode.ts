@@ -14,6 +14,7 @@ export const createSingleMode = async (
 
   return {
     signUp: { type: "members-only", orgName: org.name },
+    sharesWith: "members",
     useExtendsAccess: false,
     accountDeletion: "not-offered",
     decideAdmission: async (user, during) => {

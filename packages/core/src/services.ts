@@ -19,6 +19,8 @@ import type { EventSubscriptionStore } from "./events/subscription-store.ts";
 import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-deliveries.ts";
 import { createInvitationService, type SendInvitation } from "./sharing/invitation-service.ts";
 import type { InvitationStore } from "./sharing/invitation-store.ts";
+import { createAgentProposalService } from "./sharing/proposal-service.ts";
+import type { SharingProposalStore } from "./sharing/proposal-store.ts";
 import { createSharingService } from "./sharing/sharing-service.ts";
 import type { SharingStore } from "./sharing/sharing-store.ts";
 
@@ -30,6 +32,7 @@ export const createServices = ({
   changes,
   content,
   sharing,
+  sharingProposals: proposals,
   invitations,
   data,
   commentEvents,
@@ -46,6 +49,7 @@ export const createServices = ({
   changes: ChangeFeed;
   content: ContentStore;
   sharing: SharingStore;
+  sharingProposals: SharingProposalStore;
   invitations: InvitationStore;
   data: DataStore;
   commentEvents: CommentEventStore;
@@ -62,6 +66,9 @@ export const createServices = ({
     scheduler: deliveryScheduler,
     webhooks,
   });
+  const invitationsFor =
+    sendInvitation &&
+    createInvitationService({ dioramas, invitations, proposals, sharing, sendInvitation });
   const dioramasFor = createDioramaService({ dioramas, files, drafts, comments, changes });
   return {
     dioramasFor,
@@ -77,9 +84,15 @@ export const createServices = ({
       webhooks,
     }),
     webhookDeliveries,
-    sharingFor: createSharingService({ dioramas, sharing }),
-    invitationsFor:
-      sendInvitation && createInvitationService({ dioramas, invitations, sendInvitation }),
+    sharingFor: createSharingService({ dioramas, sharing, proposals }),
+    proposalsFor: createAgentProposalService({
+      dioramas,
+      proposals,
+      sharing,
+      changes,
+      invitationsFor,
+    }),
+    invitationsFor,
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

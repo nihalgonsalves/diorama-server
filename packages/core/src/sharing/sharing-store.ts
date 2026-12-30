@@ -49,10 +49,17 @@ export type FindPeopleOutcome =
   | { outcome: "found"; matches: { email: string; people: FoundPerson[] }[] }
   | { outcome: "rate-limited" };
 
+export type SharingToSave = {
+  baseVersion: number;
+  entries: readonly AccessEntry[];
+  approvesProposalId?: string | undefined;
+};
+
 export type SaveSharingOutcome =
   | ({ outcome: "saved" } & DioramaSharing)
   | { outcome: "conflict"; current: DioramaSharing }
   | { outcome: "not-members"; userIds: string[] }
+  | { outcome: "proposal-ended" }
   | Refusal;
 
 export type ChangeGuestOutcome =
@@ -67,7 +74,7 @@ export type SharingStore = {
   /** Replaces the entries if `baseVersion` is still current. Entries that stay the same keep who granted them, and when. */
   saveSharing: (
     access: DioramaAccess<"share">,
-    sharing: { baseVersion: number; entries: readonly AccessEntry[] },
+    sharing: SharingToSave,
   ) => Promise<SaveSharingOutcome>;
   /** Ignores letter case. Several people can have the same email. */
   findOrgMembersByEmail: (

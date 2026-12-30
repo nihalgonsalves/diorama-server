@@ -33,7 +33,7 @@ import {
   isLive,
 } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
-import { existsIn, isTrue, now } from "./expressions.ts";
+import { existsIn, isAnyTrue, isTrue, now } from "./expressions.ts";
 import { orgMemberOf } from "./org-members.ts";
 import {
   accessTokens,
@@ -152,9 +152,11 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
     const saved = await commitIf(
       db,
       hasAccessSince(authorization),
-      db
-        .insert(authorizationCodes)
-        .values({ codeHash, ...authorizationColumns(authorization, ttl) }),
+      db.insert(authorizationCodes).values({
+        codeHash,
+        ...authorizationColumns(authorization, ttl),
+        sharesFromChat: authorization.sharesFromChat,
+      }),
     );
     return saved.type === "committed" ? "saved" : "access-ended-since-sign-in";
   },
@@ -163,7 +165,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
       .delete(authorizationCodes)
       .where(and(eq(authorizationCodes.codeHash, codeHash), isLive(authorizationCodes.expiresAt)))
       .returning();
-    return row && authorizationFromRow(row);
+    return row && { ...authorizationFromRow(row), sharesFromChat: row.sharesFromChat };
   },
 
   createGrant: async ({ limits, maxGrantsPerUser, ...grant }, tokens) => {
@@ -316,6 +318,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         grants: count(),
         firstConnectedAt: sql`${min(grants.createdAt)}`.mapWith(grants.createdAt),
         lastRefreshedAt,
+        sharesFromChat: isAnyTrue(grants.sharesFromChat),
       })
       .from(grants)
       .where(and(eq(grants.userId, userId), isLive(grants.expiresAt)))
@@ -342,6 +345,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         grantId: grants.id,
         clientId: grants.clientId,
         resource: grants.resource,
+        sharesFromChat: grants.sharesFromChat,
         member: orgMemberOf(grants),
       })
       .from(accessTokens)

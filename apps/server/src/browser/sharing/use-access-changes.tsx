@@ -74,7 +74,7 @@ const savedText = (attempt: Attempt, sharing: DioramaSharing) => {
   return texts[kind];
 };
 
-const notMembersText = (people: readonly Person[], orgName: string): ReactNode => {
+export const notMembersText = (people: readonly Person[], orgName: string): ReactNode => {
   const emails = people.flatMap(({ name, email }) => email ?? name ?? []);
   if (emails.length === 0) return `Someone left ${orgName}, so nothing changed.`;
   return (

@@ -181,6 +181,7 @@ const signInToMcp = async (principal: OrgMember, maxGrantsPerUser = 10) => {
       resource: "https://localhost:4000/mcp",
       connectionHash: hashSecret(generateSecret()),
       limits: { lifetime: ttl, startsAgainAt: "provider-confirmation" },
+      sharesFromChat: false,
       maxGrantsPerUser,
     },
     {

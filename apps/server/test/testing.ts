@@ -432,11 +432,12 @@ export const answerConsent = async (
   browse: ReturnType<typeof createBrowser>,
   consentId: string,
   decision: "approve" | "deny" = "approve",
+  fields: Record<string, string> = {},
 ) =>
   browse(new URL("/oauth/consent", config.publicUrl), {
     method: "POST",
     headers: { "sec-fetch-site": "same-origin" },
-    body: new URLSearchParams({ consent_id: consentId, decision }),
+    body: new URLSearchParams({ consent_id: consentId, decision, ...fields }),
   });
 
 export const approveConsent = async (
@@ -444,8 +445,9 @@ export const approveConsent = async (
   browse: ReturnType<typeof createBrowser>,
   oauthClient: ReturnType<typeof createTestOAuthClient>,
   consentId: string,
+  fields: Record<string, string> = {},
 ) => {
-  const callback = await answerConsent(browse, consentId);
+  const callback = await answerConsent(browse, consentId, "approve", fields);
   expect(callback.url.href.startsWith(clientRedirectUrl)).toBe(true);
   await createTransport(oauthClient, appFetch).finishAuth(callback.url.searchParams);
 };
@@ -455,12 +457,13 @@ export const signInToMcp = async (
   oauthClient: ReturnType<typeof createTestOAuthClient>,
   login: string,
   beforeConsenting: () => Promise<void> = async () => undefined,
+  consentFields: Record<string, string> = {},
 ) => {
   const { browse, landing } = await beginMcpSignIn(appFetch, oauthClient, login);
   const consent = await consentIn(landing.response);
   expect(consent.principal.email).toBe(login);
   await beforeConsenting();
-  await approveConsent(appFetch, browse, oauthClient, consent.consentId);
+  await approveConsent(appFetch, browse, oauthClient, consent.consentId, consentFields);
 
   return {
     consent,

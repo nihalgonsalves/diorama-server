@@ -105,6 +105,7 @@ const signInChoiceUrl = (
 const consentFormSchema = z.object({
   consent_id: z.string().min(1),
   decision: z.enum(["approve", "deny"]),
+  shares_from_chat: z.literal("on").optional(),
 });
 
 const otherAccountSchema = consentFormSchema.pick({ consent_id: true });
@@ -462,15 +463,22 @@ export const createAuthorizationServer = ({
   const answerConsent = async (
     c: Context,
     authorization: UserAuthorization,
-    decision: z.infer<typeof consentFormSchema>["decision"],
+    form: z.infer<typeof consentFormSchema>,
   ) => {
     const { request } = authorization;
-    if (decision === "deny") {
+    if (form.decision === "deny") {
       return leaveFormForClient(c, request, { error: OAuthErrorCode.AccessDenied });
     }
 
     const code = generateSecret();
-    const codeSaving = await store.saveAuthorizationCode(hashSecret(code), authorization, codeTtl);
+    const codeSaving = await store.saveAuthorizationCode(
+      hashSecret(code),
+      {
+        ...authorization,
+        sharesFromChat: form.shares_from_chat === "on",
+      },
+      codeTtl,
+    );
     switch (codeSaving) {
       case "access-ended-since-sign-in":
         return signInExpired(c);
@@ -652,7 +660,7 @@ export const createAuthorizationServer = ({
     async (c) => {
       const form = c.req.valid("form");
       return withPendingConsent(c, form.consent_id, async (authorization) =>
-        answerConsent(c, authorization, form.decision),
+        answerConsent(c, authorization, form),
       );
     },
   );

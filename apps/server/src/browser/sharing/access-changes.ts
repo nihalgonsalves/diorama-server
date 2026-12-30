@@ -54,12 +54,14 @@ export const saveChanges = async (
   dioramaId: TypeId<"dio">,
   shown: DioramaSharing,
   changes: readonly RoleChange[],
+  proposalId?: TypeId<"spr">,
 ): Promise<SaveResult> => {
   const { error, data } = await safe(
     apiClient.sharing.save({
       diorama_id: dioramaId,
       base_version: shown.version,
       entries: withChanges(shown, changes).entries,
+      proposal_id: proposalId,
     }),
   );
   if (data) return { outcome: "saved", sharing: data };

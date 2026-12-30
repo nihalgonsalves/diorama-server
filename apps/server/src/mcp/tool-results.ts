@@ -3,6 +3,7 @@ import { forbiddenMessage } from "@diorama-server/core/auth/refusal-messages";
 import { inToolSpan, markSpanFailed } from "@diorama-server/telemetry/spans";
 import {
   type CallToolResult,
+  type InputRequiredResult,
   ProtocolError,
   ProtocolErrorCode,
   type StandardSchemaWithJSON,
@@ -66,8 +67,11 @@ const unexpectedFailure =
 
 /** Unexpected errors are logged rather than shown: their messages can hold queries or internals. */
 export const guarded =
-  <Args extends unknown[]>(name: string, handler: (...args: Args) => Promise<CallToolResult>) =>
-  async (...args: Args): Promise<CallToolResult> =>
+  <Args extends unknown[], Result extends CallToolResult | InputRequiredResult>(
+    name: string,
+    handler: (...args: Args) => Promise<Result>,
+  ) =>
+  async (...args: Args): Promise<Result | CallToolResult> =>
     inToolSpan(name, dioramaAttributes(args[0]), async () => {
       try {
         return await handler(...args);

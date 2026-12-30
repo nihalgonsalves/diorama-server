@@ -1,5 +1,7 @@
 import type { AccessEntry, AccessSubject } from "./sharing-store.ts";
 
+export const maxSharingEntries = 500;
+
 type SharingState = {
   version: number;
   entries: readonly AccessEntry[];

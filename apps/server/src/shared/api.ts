@@ -28,11 +28,13 @@ import {
   acceptedInvitationSchema,
   acceptInvitationInputSchema,
   invitationInputSchema,
+  approveInvitationsInputSchema,
   inviteInputSchema,
   inviteResultSchema,
 } from "./invitations.ts";
 import { memberSummarySchema } from "./member.ts";
 import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
+import { proposalIdInputSchema, sharingProposalSchema } from "./sharing-proposals.ts";
 import {
   dioramaSharingSchema,
   findPeopleInputSchema,
@@ -260,6 +262,7 @@ export const apiContract = {
         BAD_REQUEST: {},
         CONFLICT: { data: dioramaSharingSchema },
         NOT_MEMBERS: { status: 422, data: notMembersDataSchema },
+        PROPOSAL_ENDED: { status: 410 },
       })
       .input(saveSharingInputSchema)
       .output(dioramaSharingSchema),
@@ -280,6 +283,19 @@ export const apiContract = {
         successStatus: 204,
       })
       .input(dioramaIdInputSchema),
+    getProposal: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/sharing/proposals/{proposal_id}" })
+      .errors({ PROPOSAL_ENDED: { status: 410 } })
+      .input(proposalIdInputSchema)
+      .output(sharingProposalSchema),
+    denyProposal: procedure
+      .route({
+        method: "DELETE",
+        path: "/dioramas/{diorama_id}/sharing/proposals/{proposal_id}",
+        successStatus: 204,
+      })
+      .errors({ PROPOSAL_ENDED: { status: 410 } })
+      .input(proposalIdInputSchema),
     /** A POST, so that the emails stay out of URLs and logs. */
     findPeople: procedure
       .route({ method: "POST", path: "/dioramas/{diorama_id}/sharing/find-people" })
@@ -291,6 +307,14 @@ export const apiContract = {
     send: procedure
       .route({ method: "POST", path: "/dioramas/{diorama_id}/invitations" })
       .input(inviteInputSchema)
+      .output(inviteResultSchema),
+    approveProposal: procedure
+      .route({
+        method: "POST",
+        path: "/dioramas/{diorama_id}/sharing/proposals/{proposal_id}/invitations",
+      })
+      .errors({ PROPOSAL_ENDED: { status: 410 } })
+      .input(approveInvitationsInputSchema)
       .output(inviteResultSchema),
     remove: procedure
       .route({

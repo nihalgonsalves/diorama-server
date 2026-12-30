@@ -45,6 +45,7 @@ services:
         condition: service_healthy
     develop:
       watch:
+        # Rebuilding this also recreates the services that wait for it, so they watch the same path.
         - action: rebuild
           path: ./packages/storage-postgres/migrations
 
@@ -199,6 +200,10 @@ services:
           path: ./package.json
         - action: rebuild
           path: ./apps/server/package.json
+        - action: rebuild
+          path: ./packages/storage-postgres/migrations
+        - action: rebuild
+          path: ./packages/storage-sqlite/migrations
 
   # A login for the content server with only the privileges the migrations grant diorama_content.
   content-database-login:
@@ -280,6 +285,10 @@ services:
           path: ./package.json
         - action: rebuild
           path: ./apps/content/package.json
+        - action: rebuild
+          path: ./packages/storage-postgres/migrations
+        - action: rebuild
+          path: ./packages/storage-sqlite/migrations
 
   migrate-hosted:
     extends: migrate

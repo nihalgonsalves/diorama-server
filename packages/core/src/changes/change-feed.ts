@@ -5,6 +5,8 @@ export type DioramaChanges = {
   versions: Record<string, never>;
   /** The end of a membership doesn't send this. */
   access: Record<string, never>;
+  /** A proposal that expires doesn't send this. */
+  proposals: Record<string, never>;
 };
 
 export type ChangeTopic = keyof DioramaChanges;

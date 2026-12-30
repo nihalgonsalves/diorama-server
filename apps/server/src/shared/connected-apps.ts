@@ -1,9 +1,13 @@
 import { inQuotes } from "@diorama-server/core/auth/display-names";
+import { z } from "zod";
 
-export type ClientName =
-  | { type: "verified-host"; name: string }
-  | { type: "self-chosen"; name: string }
-  | { type: "unnamed" };
+export const clientNameSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("verified-host"), name: z.string() }),
+  z.object({ type: z.literal("self-chosen"), name: z.string() }),
+  z.object({ type: z.literal("unnamed") }),
+]);
+
+export type ClientName = z.infer<typeof clientNameSchema>;
 
 export const clientLabel = (client: ClientName) => {
   switch (client.type) {
@@ -22,6 +26,7 @@ export type ConnectedApp = {
   clientId: string;
   name: ClientName;
   connections: number;
+  sharesFromChat: boolean;
   firstConnectedAt: string;
   lastRefreshedAt: string;
 };

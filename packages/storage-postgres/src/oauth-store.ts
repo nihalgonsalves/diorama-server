@@ -33,7 +33,7 @@ import {
   sameMembership,
 } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
-import { falseIfNull, now } from "./expressions.ts";
+import { falseIfNull, isAnyTrue, now } from "./expressions.ts";
 import {
   accessTokens,
   accounts,
@@ -142,9 +142,11 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
     db.transaction(async (tx) => {
       const access = await holdAccessUntilTransactionEnds(tx, authorization);
       if (access !== "held") return access;
-      await tx
-        .insert(authorizationCodes)
-        .values({ codeHash, ...authorizationColumns(authorization, ttl) });
+      await tx.insert(authorizationCodes).values({
+        codeHash,
+        ...authorizationColumns(authorization, ttl),
+        sharesFromChat: authorization.sharesFromChat,
+      });
       return "saved";
     }),
   takeAuthorizationCode: async (codeHash) => {
@@ -152,7 +154,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
       .delete(authorizationCodes)
       .where(and(eq(authorizationCodes.codeHash, codeHash), isLive(authorizationCodes.expiresAt)))
       .returning();
-    return row && authorizationFromRow(row);
+    return row && { ...authorizationFromRow(row), sharesFromChat: row.sharesFromChat };
   },
 
   createGrant: async ({ limits, maxGrantsPerUser, ...grant }, tokens) =>
@@ -300,6 +302,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         grants: count(),
         firstConnectedAt: sql`${min(grants.createdAt)}`.mapWith(grants.createdAt),
         lastRefreshedAt,
+        sharesFromChat: isAnyTrue(grants.sharesFromChat),
       })
       .from(grants)
       .where(and(eq(grants.userId, userId), isLive(grants.expiresAt)))
@@ -326,6 +329,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         grantId: grants.id,
         clientId: grants.clientId,
         resource: grants.resource,
+        sharesFromChat: grants.sharesFromChat,
         principal: orgMemberColumns(grants),
       })
       .from(accessTokens)

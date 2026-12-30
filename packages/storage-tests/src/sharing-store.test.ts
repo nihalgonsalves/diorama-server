@@ -1,9 +1,13 @@
+import { setTimeout } from "node:timers/promises";
+
 import { authorize } from "@diorama-server/core/auth/authorization";
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
+import { proposalRateLimit } from "@diorama-server/core/sharing/proposal-service";
 import { personSearchLimit } from "@diorama-server/core/sharing/sharing-service";
 import {
   accessTo,
+  createTestGrant,
   createTestOrg,
   createTestServices,
   nextMillisecond,
@@ -551,6 +555,137 @@ describe("a write whose access was checked before a revocation is refused after 
           { writes: [{ op: "set", path: "votes/bob", data, ifVersion: null }] },
         ),
       ).resolves.toStrictEqual(notFound);
+    },
+  );
+});
+
+const setUpProposal = async () => {
+  const setting = await setUpOrg();
+  const { owner, diorama } = setting;
+  const grantId = await createTestGrant(storage(), owner);
+  const proposals = createTestServices(storage()).proposalsFor(owner, {
+    id: grantId,
+    sharesFromChat: false,
+  });
+  await storage().rows.update(
+    "sharingProposals",
+    { proposedBy: owner.id },
+    { createdAt: Temporal.Now.instant().subtract({ minutes: 2 }) },
+  );
+  const proposed = await proposals.propose(diorama.id, [
+    { to: { kind: "everyone" }, role: "viewer" },
+  ]);
+  if (proposed.outcome !== "proposed") throw new Error(proposed.outcome);
+  const approve = async (baseVersion: number) =>
+    sharingAs(owner).save(diorama.id, {
+      baseVersion,
+      approvesProposalId: proposed.id,
+      entries: [everyoneWith("viewer")],
+    });
+  const status = async () => proposals.statusOf(diorama.id, proposed.id);
+  return { ...setting, grantId, proposals, id: proposed.id, approve, status };
+};
+
+describe("sharing proposals", () => {
+  it.each([
+    ["approves", "approved"],
+    ["denies", "denied"],
+    ["gets another proposal", "ended"],
+  ] as const)("a wait ends as soon as the owner %s", async (answer, status) => {
+    const { diorama, proposals, id, approve } = await setUpProposal();
+    const waiting = proposals.waitForDecision(diorama.id, id, new AbortController().signal);
+    await expect(Promise.race([waiting, setTimeout(500, "waiting")])).resolves.toBe("waiting");
+
+    if (answer === "approves") await approve(0);
+    else if (answer === "denies") await proposals.deny(diorama.id, id);
+    else await proposals.propose(diorama.id, [{ to: { kind: "everyone" }, role: "commenter" }]);
+    await expect(waiting).resolves.toStrictEqual({ outcome: "read", status });
+  });
+
+  it("a wait that is given up says that the proposal is still pending", async () => {
+    const { diorama, proposals, id } = await setUpProposal();
+    await expect(
+      proposals.waitForDecision(diorama.id, id, AbortSignal.timeout(300)),
+    ).resolves.toStrictEqual({ outcome: "read", status: "pending" });
+  });
+
+  it("a decision can still be read after the proposal would have expired", async () => {
+    const { id, approve, status } = await setUpProposal();
+    await approve(0);
+    const [stored] = await storage().rows.find("sharingProposals", { id });
+    const later = Temporal.Now.instant().add({ hours: 23 });
+    expect(Temporal.Instant.compare(String(stored?.["expiresAt"]), later)).toBe(1);
+    await expect(status()).resolves.toMatchObject({ status: "approved" });
+  });
+
+  it("a proposal ends no later than its app's access", async () => {
+    const { diorama, grantId, proposals } = await setUpProposal();
+    const grantEnds = Temporal.Now.instant().add({ minutes: 5 }).round("millisecond");
+    await storage().rows.update("grants", { id: grantId }, { expiresAt: grantEnds });
+    const proposed = await proposals.propose(diorama.id, [
+      { to: { kind: "everyone" }, role: "viewer" },
+    ]);
+    if (proposed.outcome !== "proposed") throw new Error(proposed.outcome);
+    const [stored] = await storage().rows.find("sharingProposals", { id: proposed.id });
+    expect(String(stored?.["expiresAt"])).toBe(String(grantEnds));
+  });
+
+  it("a person's apps can only propose so often", async () => {
+    const { diorama, proposals, id, status } = await setUpProposal();
+    const again = async () =>
+      proposals.propose(diorama.id, [{ to: { kind: "everyone" }, role: "viewer" }]);
+    for (let count = 1; count < proposalRateLimit.count; count += 1) {
+      await expect(again()).resolves.toMatchObject({ outcome: "proposed" });
+    }
+    await expect(again()).resolves.toStrictEqual({ outcome: "rate-limited" });
+    await expect(status()).resolves.toMatchObject({ status: "ended" });
+    const past = Temporal.Now.instant().subtract({ minutes: 2 });
+    await storage().rows.update("sharingProposals", { id }, { createdAt: past });
+    await expect(again()).resolves.toMatchObject({ outcome: "proposed" });
+  });
+
+  it("one of several simultaneous answers wins", async () => {
+    const { owner, diorama, id, approve, status } = await setUpProposal();
+    const answers = await Promise.all([
+      approve(0),
+      approve(0),
+      sharingAs(owner).denyProposal(diorama.id, id),
+    ]);
+    const won = answers.filter(({ outcome }) => outcome === "saved" || outcome === "decided");
+    expect(won).toHaveLength(1);
+    await expect(status()).resolves.toStrictEqual({
+      outcome: "read",
+      status: won[0]?.outcome === "saved" ? "approved" : "denied",
+    });
+  });
+
+  it("approving access that is already there still answers the proposal", async () => {
+    const { owner, diorama, approve, status } = await setUpProposal();
+    await shareDiorama(storage(), owner, diorama.id, [everyoneWith("viewer")]);
+    await expect(approve(1)).resolves.toMatchObject({ outcome: "saved", version: 1 });
+    await expect(status()).resolves.toMatchObject({ status: "approved" });
+  });
+
+  it.each(["expires", "loses its app", "is another diorama's"] as const)(
+    "a proposal that %s can't be approved",
+    async (end) => {
+      const { owner, diorama, grantId, id, approve, status } = await setUpProposal();
+      if (end === "expires") {
+        const past = Temporal.Now.instant().subtract({ minutes: 1 });
+        await storage().rows.update("sharingProposals", { id }, { expiresAt: past });
+      } else if (end === "loses its app") {
+        await storage().rows.delete("grants", { id: grantId });
+      } else {
+        const other = await publishTestPage(storage(), owner);
+        await storage().rows.update("sharingProposals", { id }, { dioramaId: other.id });
+      }
+      await expect(approve(0)).resolves.toStrictEqual({ outcome: "proposal-ended" });
+      await expect(status()).resolves.toMatchObject({ status: "ended" });
+      await expect(sharingAs(owner).get(diorama.id)).resolves.toMatchObject({ entries: [] });
+      await storage().sharingProposals.deleteExpired();
+      await expect(storage().rows.find("sharingProposals", { id })).resolves.toHaveLength(
+        end === "is another diorama's" ? 1 : 0,
+      );
     },
   );
 });

@@ -101,15 +101,17 @@ export const usePersonSearch = () =>
 
 const emailsOf = (matches: EmailMatch[] = []) => matches.map(({ email }) => email);
 
-const PersonChoice = ({
+export const PersonChoice = ({
   match: { email, people },
   sharing,
   disabled,
+  canPickListed = false,
   onPick,
 }: {
   match: EmailMatch;
   sharing: DioramaSharing;
   disabled: boolean;
+  canPickListed?: boolean;
   onPick: (person: Person) => void;
 }) => (
   <div className={styles.choice} data-raised="">
@@ -127,7 +129,7 @@ const PersonChoice = ({
     </p>
     <ul className={styles.people}>
       {people.map((person) => {
-        const taken = takenRole(sharing, person);
+        const taken = canPickListed ? undefined : takenRole(sharing, person);
         const joined = `Joined ${Temporal.Instant.from(person.member_since).toLocaleString(locale, { dateStyle: "long" })}`;
         const addLabel = person.email_verified ? "Add" : "Add anyway";
         return (

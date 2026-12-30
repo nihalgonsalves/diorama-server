@@ -102,6 +102,7 @@ export const ConnectedApps = ({
                   {app.connections > 1 && (
                     <span className={pillStyle}>{app.connections} connections</span>
                   )}
+                  {app.sharesFromChat && <span className={pillStyle}>Can share from chat</span>}
                 </>
               }
               activity={activityOf(app, shownAt, timeZone)}

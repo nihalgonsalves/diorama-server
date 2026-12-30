@@ -14,6 +14,7 @@ import { createSqliteInvitationStore } from "./invitation-store.ts";
 import { createSqliteMemberStore } from "./member-store.ts";
 import { createSqliteOAuthStore } from "./oauth-store.ts";
 import { createSqliteOrgStore } from "./org-store.ts";
+import { createSqliteSharingProposalStore } from "./proposal-store.ts";
 import { createSqliteProviderCheckStore } from "./provider-check-store.ts";
 import { createSqliteSessionStore } from "./session-store.ts";
 import { createSqliteSharingStore } from "./sharing-store.ts";
@@ -37,5 +38,6 @@ export const createSqliteStores = (
   providerChecks: createSqliteProviderCheckStore(db),
   sessions: createSqliteSessionStore(db),
   sharing: createSqliteSharingStore(db),
+  sharingProposals: createSqliteSharingProposalStore(db),
   drafts: createSqliteDraftStore(db),
 });
