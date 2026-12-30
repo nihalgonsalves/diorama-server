@@ -206,6 +206,7 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
           .where(isPendingProposal(current, approvesProposalId))
           .returning({ id: sharingProposals.id });
         if (approved.length === 0) return { outcome: "proposal-ended" };
+        await notifyChange(tx, dioramaId, "proposals", {});
       }
       if (decision.outcome === "unchanged") {
         return { outcome: "saved", ...(await readSharing(tx, dioramaId)) };
@@ -244,18 +245,16 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
     }),
 
   findOrgMembersByEmail: async ({ principal }, emails, limit) => {
-    if (limit !== "already-counted") {
-      if (emails.length > limit.count) return { outcome: "rate-limited" };
-      const counted = await db
-        .insert(personSearches)
-        .values({ userId: principal.id, count: emails.length })
-        .onConflictDoUpdate({
-          target: personSearches.userId,
-          ...countInWindow(personSearches, limit, emails.length),
-        })
-        .returning({ userId: personSearches.userId });
-      if (counted.length === 0) return { outcome: "rate-limited" };
-    }
+    if (emails.length > limit.count) return { outcome: "rate-limited" };
+    const counted = await db
+      .insert(personSearches)
+      .values({ userId: principal.id, count: emails.length })
+      .onConflictDoUpdate({
+        target: personSearches.userId,
+        ...countInWindow(personSearches, limit, emails.length),
+      })
+      .returning({ userId: personSearches.userId });
+    if (counted.length === 0) return { outcome: "rate-limited" };
     const found = await db
       .select({
         searchedEmail: sql<string>`searched.email`,

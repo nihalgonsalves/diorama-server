@@ -1,5 +1,3 @@
-import { setTimeout } from "node:timers/promises";
-
 import { authorLabel, inQuotes } from "@diorama-server/core/auth/display-names";
 import type { Services } from "@diorama-server/core/services";
 import type { ProposedAccess } from "@diorama-server/core/sharing/proposal-store";
@@ -23,7 +21,6 @@ const approveKey = "approve";
 
 /** Clients commonly stop waiting for a tool after a minute. */
 const longestWait = Temporal.Duration.from({ seconds: 45 });
-const checkEvery = Temporal.Duration.from({ seconds: 1 });
 
 const messages = {
   pending:
@@ -68,14 +65,8 @@ export const registerSharingProposalTools = (
       signal,
       AbortSignal.timeout(longestWait.total("milliseconds")),
     ]);
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop -- polls until the user decides
-      const read = await proposals.statusOf(dioramaId, id);
-      if (read.outcome !== "read") return refused(read);
-      if (read.status !== "pending" || deadline.aborted) return resultOf(id, read.status);
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      await setTimeout(checkEvery.total("milliseconds"));
-    }
+    const read = await proposals.waitForDecision(dioramaId, id, deadline);
+    return read.outcome === "read" ? resultOf(id, read.status) : refused(read);
   };
 
   const supportedPrompts = () => {

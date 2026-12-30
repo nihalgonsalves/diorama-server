@@ -6,6 +6,7 @@ import {
 import { and, eq, gt } from "drizzle-orm";
 
 import { recheckAccess } from "./access.ts";
+import { recordChange } from "./changes.ts";
 import { ago, expiresIn, expiresWithinGrant, isExpired, isLive } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { existsIn } from "./expressions.ts";
@@ -48,6 +49,7 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
           proposedBy: principal.id,
           expiresAt: expiresWithinGrant(proposal.grantId, lifetime),
         }),
+        recordChange(db, { dioramaId, topic: "proposals", change: {} }),
       );
       return saved.type === "refused" ? "stale" : { outcome: "saved" };
     }),
@@ -81,6 +83,7 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
           .update(sharingProposals)
           .set({ status: "denied", expiresAt: expiresIn(keepDecisionsFor) })
           .where(isPending),
+        recordChange(db, { dioramaId: current.dioramaId, topic: "proposals", change: {} }),
       );
       return denied.type === "refused" ? "stale" : { outcome: "denied" };
     }),

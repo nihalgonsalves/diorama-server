@@ -1,6 +1,9 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
 import type { Principal } from "../auth/principal.ts";
 import { hasRole } from "../auth/roles.ts";
+import type { ChangeFeed } from "../changes/change-feed.ts";
+import { latest } from "../changes/latest.ts";
+import { watchChanges } from "../changes/watch.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
@@ -19,13 +22,12 @@ const entriesFor = async (
   sharing: SharingStore,
   access: DioramaAccess<"share">,
   additions: readonly ProposedAccess[],
-  limit: Parameters<SharingStore["findOrgMembersByEmail"]>[2],
 ): Promise<{ type: "certain"; entries: AccessEntry[] } | { type: "uncertain" }> => {
   const emails = additions.flatMap(({ to }) => (to.kind === "email" ? [to.email] : []));
   const found =
     emails.length === 0
       ? { outcome: "found" as const, matches: [] }
-      : await sharing.findOrgMembersByEmail(access, emails, limit);
+      : await sharing.findOrgMembersByEmail(access, emails, personSearchLimit);
   if (found.outcome !== "found") return { type: "uncertain" };
   const peopleByEmail = new Map(found.matches.map(({ email, people }) => [email, people]));
 
@@ -47,10 +49,12 @@ export const createAgentProposalService =
     dioramas,
     proposals,
     sharing,
+    changes,
   }: {
     dioramas: DioramaStore;
     proposals: SharingProposalStore;
     sharing: SharingStore;
+    changes: ChangeFeed;
   }) =>
   (principal: Principal, grant: ProposingGrant) => {
     const getAllowed = dioramaAuthorizer(dioramas, principal);
@@ -65,6 +69,11 @@ export const createAgentProposalService =
     const readStatus = async (...args: Parameters<typeof find>) => {
       const { status } = await find(...args);
       return { outcome: "read" as const, status };
+    };
+
+    const statusOf = async (dioramaId: string, proposalId: string) => {
+      const access = await getAllowed(dioramaId, "propose_sharing");
+      return access.outcome === "allowed" ? readStatus(access, proposalId) : access;
     };
 
     return {
@@ -82,10 +91,27 @@ export const createAgentProposalService =
           : saved;
       },
 
-      statusOf: async (dioramaId: string, proposalId: string) => {
-        const access = await getAllowed(dioramaId, "propose_sharing");
-        if (access.outcome !== "allowed") return access;
-        return readStatus(access, proposalId);
+      statusOf,
+
+      /** Also returns when `signal` aborts, with the status at that time. */
+      waitForDecision: async (dioramaId: string, proposalId: string, signal: AbortSignal) => {
+        const statuses = latest<Awaited<ReturnType<typeof statusOf>>>(
+          ({ send, fail }) =>
+            watchChanges({
+              changes,
+              dioramaId,
+              topic: "proposals",
+              refresh: async () => {
+                send(await statusOf(dioramaId, proposalId));
+              },
+              onError: fail,
+            }),
+          signal,
+        );
+        for await (const read of statuses) {
+          if (read.outcome !== "read" || read.status !== "pending") return read;
+        }
+        return statusOf(dioramaId, proposalId);
       },
 
       prepareChatPrompt: async (dioramaId: string, additions: readonly ProposedAccess[]) => {
@@ -93,7 +119,7 @@ export const createAgentProposalService =
         if (!grant.sharesFromChat) return needsBrowser;
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return needsBrowser;
-        const added = await entriesFor(sharing, access, additions, personSearchLimit);
+        const added = await entriesFor(sharing, access, additions);
         if (added.type === "uncertain") return needsBrowser;
         const { orgName } = await sharing.getSharing(access);
         return { type: "ready" as const, orgName };
@@ -107,7 +133,7 @@ export const createAgentProposalService =
         if (status !== "pending") return { outcome: "read" as const, status };
         const needsBrowser = { outcome: "needs-browser" as const, diorama };
         if (!grant.sharesFromChat) return needsBrowser;
-        const added = await entriesFor(sharing, access, additions, "already-counted");
+        const added = await entriesFor(sharing, access, additions);
         if (added.type === "uncertain") return needsBrowser;
 
         const { version, entries: current } = await sharing.getSharing(access);

@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { authorize } from "@diorama-server/core/auth/authorization";
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
@@ -253,13 +255,6 @@ describe("finding people by email", () => {
     await expect(outcomeOf(3)).resolves.toBe("rate-limited");
     await expect(outcomeOf(2)).resolves.toBe("found");
     await expect(outcomeOf(1)).resolves.toBe("rate-limited");
-    await expect(
-      storage().sharing.findOrgMembersByEmail(
-        accessTo(owner, "share", diorama),
-        ["nobody@example.com"],
-        "already-counted",
-      ),
-    ).resolves.toMatchObject({ outcome: "found" });
   });
 });
 
@@ -592,6 +587,28 @@ const setUpProposal = async () => {
 };
 
 describe("sharing proposals", () => {
+  it.each([
+    ["approves", "approved"],
+    ["denies", "denied"],
+    ["gets another proposal", "ended"],
+  ] as const)("a wait ends as soon as the owner %s", async (answer, status) => {
+    const { diorama, proposals, id, approve } = await setUpProposal();
+    const waiting = proposals.waitForDecision(diorama.id, id, new AbortController().signal);
+    await expect(Promise.race([waiting, setTimeout(500, "waiting")])).resolves.toBe("waiting");
+
+    if (answer === "approves") await approve(0);
+    else if (answer === "denies") await proposals.deny(diorama.id, id);
+    else await proposals.propose(diorama.id, [{ to: { kind: "everyone" }, role: "commenter" }]);
+    await expect(waiting).resolves.toStrictEqual({ outcome: "read", status });
+  });
+
+  it("a wait that is given up says that the proposal is still pending", async () => {
+    const { diorama, proposals, id } = await setUpProposal();
+    await expect(
+      proposals.waitForDecision(diorama.id, id, AbortSignal.timeout(300)),
+    ).resolves.toStrictEqual({ outcome: "read", status: "pending" });
+  });
+
   it("a decision can still be read after the proposal would have expired", async () => {
     const { id, approve, status } = await setUpProposal();
     await approve(0);

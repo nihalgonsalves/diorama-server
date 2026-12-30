@@ -82,7 +82,7 @@ export const createServices = ({
     }),
     webhookDeliveries,
     sharingFor: createSharingService({ dioramas, sharing, proposals }),
-    proposalsFor: createAgentProposalService({ dioramas, proposals, sharing }),
+    proposalsFor: createAgentProposalService({ dioramas, proposals, sharing, changes }),
     invitationsFor:
       sendInvitation && createInvitationService({ dioramas, invitations, sendInvitation }),
     dataFor: createDataService({ dioramas, data }),
