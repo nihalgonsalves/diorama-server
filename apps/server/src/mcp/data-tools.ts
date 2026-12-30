@@ -64,7 +64,7 @@ const whyNotWritten = (
   if (result.outcome === "too-large")
     return `${result.path} would be larger than a document may be.`;
   if (result.outcome === "quota-exceeded")
-    return "The diorama's data is full, you last wrote as much of it as one person may, or the limit for all data in a personal organization is reached.";
+    return "The diorama's data is full, you last wrote as much of it as one person may, or the limit for all data in a personal organisation is reached.";
   return "Too many writes: try again in a minute.";
 };
 

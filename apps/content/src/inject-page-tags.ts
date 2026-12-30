@@ -6,7 +6,7 @@ import { parentOriginAttribute } from "@diorama-server/protocol/runtime";
 const manifestLink = `<link rel="manifest" href="${contentEndpoints.webAppManifest}" crossorigin="use-credentials">`;
 
 /**
- * Origins are URL-serialized and the paths are our own path and query, so none carries characters
+ * Origins are URL-serialised and the paths are our own path and query, so none carries characters
  * to escape in an attribute.
  *
  * Pages get the newest runtime and theme. Once there is a second major version, the injected one

@@ -85,7 +85,7 @@ it("stops invitations to an address from its mail app, after it accepted one", a
   expect(emails).toHaveLength(2);
 });
 
-it("offers no invitations with one organization", async () => {
+it("offers no invitations with one organisation", async () => {
   await getDb().$client.query("truncate users, orgs cascade");
   const singleFetch = await startServer(getDb, singleConfig);
   const { principal, post } = await signIn(singleFetch, "alice@example.com");

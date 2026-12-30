@@ -252,7 +252,7 @@ export const registerSharingProposalTools = (
       {
         ...proposeConfig,
         description:
-          "Ask the user to share a diorama they own with people in their organization, or with everyone in it, as viewers or commenters. Call it only when the user asks to share. Nothing is shared until the user approves it, in their browser or in a prompt that this tool shows. It can only add access. To make someone an editor or remove access, give the user share_url from the diorama instead.",
+          "Ask the user to share a diorama they own with people in their organisation, or with everyone in it, as viewers or commenters. Call it only when the user asks to share. Nothing is shared until the user approves it, in their browser or in a prompt that this tool shows. It can only add access. To make someone an editor or remove access, give the user share_url from the diorama instead.",
         inputSchema: proposeSharingInputSchema,
       },
       propose,

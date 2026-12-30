@@ -131,7 +131,7 @@ export const listDioramasInputSchema = z.object({
   scope: listScopeSchema
     .optional()
     .describe(
-      "direct (the default): what is yours and what is shared with you directly. owned: only yours. shared: only what is shared with you directly. everyone: other dioramas that everyone in the organization can open, which no other scope lists.",
+      "direct (the default): what is yours and what is shared with you directly. owned: only yours. shared: only what is shared with you directly. everyone: other dioramas that everyone in the organisation can open, which no other scope lists.",
     ),
   archived: z
     .boolean()
@@ -210,7 +210,7 @@ export const dioramaSummarySchema = z.object({
   visibility: z
     .enum(visibilities)
     .describe(
-      "private: only the owner can open it. people: shared with people directly. everyone: shared with everyone in its organization, and perhaps with people directly too.",
+      "private: only the owner can open it. people: shared with people directly. everyone: shared with everyone in its organisation, and perhaps with people directly too.",
     ),
   shared_with_you: z
     .literal(true)
@@ -625,7 +625,7 @@ export const startDraftOutputSchema = draftSummarySchema.extend({
   authorization: z.string().describe("The Authorization header value for every request."),
   expires_at: z
     .string()
-    .describe("When authorization expires. The draft stays: call start_draft with draft_id."),
+    .describe("When authorisation expires. The draft stays: call start_draft with draft_id."),
   limits: z.object({
     max_files: z.number().int(),
     max_file_bytes: z.number().int(),

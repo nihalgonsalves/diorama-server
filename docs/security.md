@@ -93,7 +93,7 @@ SQLite and [Workers](workers.md) rely on application-level enforcement.
 guarantee this.
 
 - Storage and publishing are unlimited in `single`. In `hosted`, one person can create multiple
-  accounts to exceed personal organization limits.
+  accounts to exceed personal organisation limits.
 - Each non-owner can fill only part of a diorama's page data. Several people together can fill it.
   The owner can clear an individual's data.
 - Workers count simultaneous requests and open pages per instance, so users can exceed those limits.

@@ -8,7 +8,7 @@ const kinds = {
   cmt: "a comment id",
   dft: "a draft id",
   usr: "a user id",
-  org: "an organization id",
+  org: "an organisation id",
   inv: "an invitation id",
   spr: "a sharing proposal id",
 } as const;

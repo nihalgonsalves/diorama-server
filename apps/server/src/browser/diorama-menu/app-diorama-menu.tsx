@@ -209,7 +209,7 @@ export const AppDioramaMenu = ({
                 mutation: leaving,
                 note:
                   visibility === "everyone" && orgSlug === homeOrgSlug
-                    ? "You lose the role that the owner gave you directly. You keep the access that everyone in your organization has."
+                    ? "You lose the role that the owner gave you directly. You keep the access that everyone in your organisation has."
                     : "You can’t open it any more, unless its owner shares it with you again.",
               }
             : undefined

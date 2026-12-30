@@ -36,25 +36,25 @@ domain, which in turn frames the version. This gives the host one fixed origin t
 [how MCP Apps display dioramas](docs/frame-architecture.md) and the
 [security model](docs/security.md).
 
-## Organizations
+## Organisations
 
-All organizations share one app host and one MCP endpoint, `/mcp`. The app determines the
-organization from the URL path or the requested resource. A session has no current organization, so
-opening a guest link in one tab can't switch the organization in another.
+All organisations share one app host and one MCP endpoint, `/mcp`. The app determines the
+organisation from the URL path or the requested resource. A session has no current organisation, so
+opening a guest link in one tab can't switch the organisation in another.
 
-Each diorama belongs to one organization and counts against its storage quota where one applies.
-Groups and admin rights apply only within that organization. Guests need a separate grant for each
+Each diorama belongs to one organisation and counts against its storage quota where one applies.
+Groups and admin rights apply only within that organisation. Guests need a separate grant for each
 diorama. The app has no global administrator role that grants access to everyone's content.
 
-Links and connector configurations can outlive an account, so organization slugs are permanent and
-must never be reassigned. Personal organizations get random slugs to keep names and email addresses
+Links and connector configurations can outlive an account, so organisation slugs are permanent and
+must never be reassigned. Personal organisations get random slugs to keep names and email addresses
 out of URLs.
 
 ## Where code belongs
 
 - `packages/protocol` defines contracts that cross deployables or origins, including messages
   between the page runtime, relay and app.
-- `packages/core` owns domain rules, authorization and storage interfaces. Both servers use it.
+- `packages/core` owns domain rules, authorisation and storage interfaces. Both servers use it.
 - `apps/server` serves MCP, the web app and its oRPC API. Server components read through services.
   Browser writes go through the API. Contracts shared only within the app live in `src/shared`.
 - `apps/content` serves diorama files and page data. Its `browser` directory contains the runtime

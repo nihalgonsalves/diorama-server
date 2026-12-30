@@ -47,7 +47,7 @@ several settings.
 | `LEGAL_NOTICE_URL`            | Optional                                           | Link to your legal notice (Impressum), shown in the app.                                            |
 | `MCP_GRANT_MAX_DAYS`          | Optional                                           | Maximum days before an MCP client must sign in again (1–3650).                                      |
 | `OAUTH_RATE_LIMIT_PER_MINUTE` | `300`                                              | OAuth requests per client address per app instance. Zero disables the limit.                        |
-| `ORG_MODE`                    | `single`                                           | Organization model. Fixed for the lifetime of the database.                                         |
+| `ORG_MODE`                    | `single`                                           | Organisation model. Fixed for the lifetime of the database.                                         |
 | `PRIVACY_URL`                 | Optional                                           | Link to your privacy policy, shown in the app, in invitation emails and before connecting an agent. |
 | `SOURCE_URL`                  | `https://github.com/nihalgonsalves/diorama-server` | Source code link in the app. If you run a modified version, link to its source.                     |
 | `TERMS_URL`                   | Optional                                           | Link to your terms of service, shown in the app.                                                    |
@@ -55,14 +55,14 @@ several settings.
 ## Single-organisation mode
 
 These settings apply to the app server when `ORG_MODE=single` (the default). Exactly one
-[admission rule](deployment.md#single-organization) is required.
+[admission rule](deployment.md#single-organisation) is required.
 
 | Variable                   | If unset | Purpose                                                                                       |
 | -------------------------- | -------- | --------------------------------------------------------------------------------------------- |
 | `OIDC_CLIENT_ID`           | Required | OIDC client ID.                                                                               |
 | `OIDC_CLIENT_SECRET`       | Required | OIDC client secret.                                                                           |
 | `OIDC_ISSUER`              | Required | OIDC issuer URL.                                                                              |
-| `ORG_NAME`                 | Required | Organization display name.                                                                    |
+| `ORG_NAME`                 | Required | Organisation display name.                                                                    |
 | `ORG_SLUG`                 | Required | Permanent URL slug. Up to 40 lowercase letters and digits with single hyphens between groups. |
 | `OIDC_ALLOW_INSECURE_HTTP` | `false`  | Allow HTTP for development only.                                                              |
 | `OIDC_PROVIDER_NAME`       | Optional | Sign-in button label. Defaults to `ORG_NAME`.                                                 |
@@ -72,10 +72,10 @@ These settings apply to the app server when `ORG_MODE=single` (the default). Exa
 | `ORG_GROUP`                | Optional | Required value in the `groups` claim.                                                         |
 | `ORG_TRUST_ALL_USERS`      | `false`  | Admit everyone the provider authenticates.                                                    |
 
-## Hosted multitenant mode
+## Hosted mode
 
 These settings apply to the app server when `ORG_MODE=hosted`. Each person gets a
-[personal organisation](deployment.md#hosted-organizations).
+[personal organisation](deployment.md#hosted-organisations).
 
 | Variable                 | If unset | Purpose                                                           |
 | ------------------------ | -------- | ----------------------------------------------------------------- |

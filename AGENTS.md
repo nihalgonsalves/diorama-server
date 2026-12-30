@@ -27,7 +27,7 @@ behaviour; anything better represented by more descriptive variable names, types
 (and similar) should be done that way instead. Delete comments that say what a field, limit or
 schema option means; don't reword them.
 
-Use “org” or “organization” for the group that owns a diorama. Avoid “tenant” in code, UI and docs.
+Use “org” or “organisation” for the group that owns a diorama. Avoid “tenant” in code, UI and docs.
 
 ## Code style
 

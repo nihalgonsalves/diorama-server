@@ -22,7 +22,7 @@ it("replicas starting together create one org, and a restart finds it and update
   });
   await expect(store.getOrg(id ?? "")).resolves.toMatchObject({ name: "Acme Inc" });
   await expect(store.ensureSingleOrg({ slug: "other", name: "Other" })).rejects.toThrow(
-    /belongs to the organization "acme"/,
+    /belongs to the organisation "acme"/,
   );
 });
 

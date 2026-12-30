@@ -190,7 +190,7 @@ const listedWhat: Record<ListScope, string> = {
   direct: "dioramas, theirs and those shared with them",
   owned: "dioramas that they own",
   shared: "dioramas shared with them directly",
-  everyone: "dioramas shared with everyone in their organization",
+  everyone: "dioramas shared with everyone in their organisation",
 };
 
 export const listSummary = ({

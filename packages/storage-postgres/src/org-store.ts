@@ -17,12 +17,12 @@ export const createPostgresOrgStore = (db: Database): OrgStore => ({
         .limit(1);
       if (other?.kind === "personal") {
         throw new Error(
-          "The database has personal organizations, so it belongs to a deployment with ORG_MODE=hosted. Use another database for ORG_MODE=single.",
+          "The database has personal organisations, so it belongs to a deployment with ORG_MODE=hosted. Use another database for ORG_MODE=single.",
         );
       }
       if (other) {
         throw new Error(
-          `The database belongs to the organization "${other.slug}", not "${slug}". An organization's slug can't change.`,
+          `The database belongs to the organisation "${other.slug}", not "${slug}". An organisation's slug can't change.`,
         );
       }
 
@@ -43,7 +43,7 @@ export const createPostgresOrgStore = (db: Database): OrgStore => ({
       .limit(1);
     if (team) {
       throw new Error(
-        `The database belongs to the organization "${team.slug}" of a deployment with ORG_MODE=single. Use another database for ORG_MODE=hosted.`,
+        `The database belongs to the organisation "${team.slug}" of a deployment with ORG_MODE=single. Use another database for ORG_MODE=hosted.`,
       );
     }
   },
