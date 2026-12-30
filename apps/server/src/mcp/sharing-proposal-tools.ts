@@ -128,7 +128,9 @@ export const registerSharingProposalTools = (
       : proposals.deny(dioramaId, id));
     switch (answered.outcome) {
       case "read":
-        return resultOf(id, answered.status);
+        return answered.status === "approved"
+          ? resultOf(id, "approved", "The user approved this.")
+          : resultOf(id, answered.status);
       case "needs-browser":
         return askInBrowser(id, answered.diorama, "not-shared-from-chat");
       case "too-many-people":
