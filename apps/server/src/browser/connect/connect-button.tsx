@@ -4,8 +4,7 @@ import { type ReactNode, useState } from "react";
 
 import type { McpServerInfo, SupportedApp } from "../../shared/supported-apps.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
-
-import { ConnectSteps } from "./connect-steps.tsx";
+import { StepsDialog } from "../steps-dialog.tsx";
 
 export const ConnectButton = ({
   app: { name, connect },
@@ -43,8 +42,8 @@ export const ConnectButton = ({
         {children}
       </button>
       {isOpen && (
-        <ConnectSteps
-          name={name}
+        <StepsDialog
+          title={`Connect ${name}`}
           steps={connect.stepsFor(server)}
           onClose={() => {
             setIsOpen(false);

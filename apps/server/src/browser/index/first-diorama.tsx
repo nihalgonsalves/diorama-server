@@ -17,8 +17,8 @@ import { type McpServerInfo, supportedApps } from "../../shared/supported-apps.t
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConnectButton } from "../connect/connect-button.tsx";
-import { stepNumberStyle } from "../connect/step-number.ts";
 import { CopyField } from "../copy-field.tsx";
+import { stepNumberStyle } from "../step-number.ts";
 import { useRefresh } from "../use-refresh.ts";
 
 const checkEvery = Temporal.Duration.from({ seconds: 4 });

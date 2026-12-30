@@ -4,7 +4,7 @@ import type { Config } from "../config.ts";
 import type { SignUp } from "../modes/mode.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
 import {
-  type ConnectStep,
+  type InstructionStep,
   type McpServerInfo,
   type SupportedApp,
   supportedApps,
@@ -21,7 +21,7 @@ const accountsText = (signUp: SignUp) => {
   }
 };
 
-const stepText = ({ heading, text, copy, open }: ConnectStep) =>
+const stepText = ({ heading, text, copy, open }: InstructionStep) =>
   [`${heading}.`, text, copy !== undefined && `\`${copy}\``, open && `<${open.url}>`]
     .filter(Boolean)
     .join(" ");

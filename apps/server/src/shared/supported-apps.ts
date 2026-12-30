@@ -6,7 +6,7 @@ import vsCodeDrawing from "../assets/apps/vs-code.svg?inline";
 
 export type McpServerInfo = { appName: string; mcpUrl: string };
 
-export type ConnectStep = {
+export type InstructionStep = {
   heading: string;
   text?: string;
   copy?: string;
@@ -20,7 +20,7 @@ export type SupportedApp = {
   shows: { type: "in-chat"; drawing: string } | { type: "as-link" };
   connect:
     | { type: "link"; urlFor: (server: McpServerInfo) => string }
-    | { type: "steps"; stepsFor: (server: McpServerInfo) => ConnectStep[] };
+    | { type: "steps"; stepsFor: (server: McpServerInfo) => InstructionStep[] };
 };
 
 const serverIdOf = (appName: string) =>

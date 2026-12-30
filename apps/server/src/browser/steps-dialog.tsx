@@ -5,11 +5,11 @@ import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
-import { dialogStyles } from "../../shared/dialog.ts";
-import { iconStyle } from "../../shared/icon.ts";
-import type { ConnectStep } from "../../shared/supported-apps.ts";
-import { CopyField } from "../copy-field.tsx";
+import { dialogStyles } from "../shared/dialog.ts";
+import { iconStyle } from "../shared/icon.ts";
+import type { InstructionStep } from "../shared/supported-apps.ts";
 
+import { CopyField } from "./copy-field.tsx";
 import { stepNumberStyle } from "./step-number.ts";
 
 const styles = {
@@ -27,13 +27,13 @@ const styles = {
   text: css({ margin: "0", color: "text-secondary" }),
 };
 
-export const ConnectSteps = ({
-  name,
+export const StepsDialog = ({
+  title,
   steps,
   onClose,
 }: {
-  name: string;
-  steps: ConnectStep[];
+  title: string;
+  steps: InstructionStep[];
   onClose: () => void;
 }) => (
   <Dialog.Root
@@ -45,7 +45,7 @@ export const ConnectSteps = ({
     <Dialog.Portal>
       <Dialog.Backdrop className={dialogStyles.backdrop} />
       <Dialog.Popup className={dialogStyles.wideDialog}>
-        <Dialog.Title className={styles.title}>Connect {name}</Dialog.Title>
+        <Dialog.Title className={styles.title}>{title}</Dialog.Title>
         <ol className={styles.steps}>
           {steps.map(({ heading, text, copy, open }, index) => (
             <li key={heading} className={styles.step}>
