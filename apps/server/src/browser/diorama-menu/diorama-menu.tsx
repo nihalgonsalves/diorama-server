@@ -25,7 +25,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { type KeyboardEvent, use, useId, useState } from "react";
+import { type KeyboardEvent, use, useEffect, useEffectEvent, useId, useState } from "react";
 import type { z } from "zod";
 
 import { css, cx } from "#styled-system/css";
@@ -336,6 +336,8 @@ export const DioramaMenu = ({
   openCurrentVersion,
   installation,
   versionChoice,
+  isCallerDialogOpen = false,
+  onMenuOrDialogOpenChange,
 }: {
   role: Role;
   owner: string;
@@ -357,11 +359,25 @@ export const DioramaMenu = ({
   openCurrentVersion: { href: string } | { open: () => void } | undefined;
   installation?: { onClick: () => void; isPending: boolean } | undefined;
   versionChoice?: VersionChoice | undefined;
+  isCallerDialogOpen?: boolean;
+  onMenuOrDialogOpenChange?: ((isOpen: boolean) => void) | undefined;
 }) => {
   const isHydrated = useIsHydrated();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState<"delete" | "leave">();
   const [detailing, setDetailing] = useState<keyof typeof detailsActions>();
+  const isOpen =
+    menuOpen || confirming !== undefined || detailing !== undefined || isCallerDialogOpen;
+  const reportOpen = useEffectEvent((nowOpen: boolean) => {
+    onMenuOrDialogOpenChange?.(nowOpen);
+  });
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    reportOpen(true);
+    return () => {
+      reportOpen(false);
+    };
+  }, [isOpen]);
   const behindLatest = versionChoice !== undefined && isBehindLatest(versionChoice);
   const mayEdit = roleAllows(role, "publish");
   const mayArchive = roleAllows(role, "archive");

@@ -1,7 +1,7 @@
 import type { AccountDeletionStore } from "@diorama-server/core/auth/account-deletion-store";
 import { and, asc, eq, inArray, isNull, lte, not, sql } from "drizzle-orm";
 
-import { recordChangeOfEach } from "./changes.ts";
+import { recordAccountChange, recordChangeOfEachDiorama, recordLibraryChange } from "./changes.ts";
 import { ago } from "./columns.ts";
 import { commitIf, type Database } from "./database.ts";
 import { purgeIf } from "./diorama-store.ts";
@@ -26,7 +26,6 @@ export const createSqliteAccountDeletionStore = (db: Database): AccountDeletionS
   request: async (userId) => {
     const live = and(eq(dioramas.ownerId, userId), isNull(dioramas.deletedAt));
     const liveIds = db.select({ id: dioramas.id }).from(dioramas).where(live);
-    const watched = (await liveIds).map(({ id }) => id);
     const [user] = await db
       .select({ email: users.email, emailVerified: users.emailVerified })
       .from(users)
@@ -35,10 +34,12 @@ export const createSqliteAccountDeletionStore = (db: Database): AccountDeletionS
       db,
       not(existsIn(accountDeletions, isDeletionOf(userId))),
       db.insert(accountDeletions).values({ userId }),
+      recordAccountChange(db, accounts, eq(accounts.userId, userId)),
       db.delete(accounts).where(eq(accounts.userId, userId)),
       db.delete(invitations).where(inArray(invitations.dioramaId, liveIds)),
-      recordChangeOfEach(db, { dioramaIds: watched, topic: "comments", change: {} }),
-      recordChangeOfEach(db, { dioramaIds: watched, topic: "versions", change: {} }),
+      recordChangeOfEachDiorama(db, "comments", live),
+      recordChangeOfEachDiorama(db, "versions", live),
+      ...recordLibraryChange(db, live),
       db.update(dioramas).set({ deletedAt: now }).where(live),
     );
     if (requested.type === "refused") return { outcome: "already-requested" };

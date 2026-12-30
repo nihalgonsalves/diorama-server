@@ -41,7 +41,7 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
     data.connectedApps(principal),
     data.signedInBrowsers(principal, sessionIdHash),
   ]);
-  const now = Temporal.Now.instant().toString();
+  const at = Temporal.Now.instant().toString();
   return (
     <OrgPage
       title="Account"
@@ -79,8 +79,8 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
           )}
         </CardRows>
       </Section>
-      <ConnectedApps appName={appName} apps={apps} mcpUrl={mcpUrl.href} now={now} />
-      <SignedInBrowsers appName={appName} browsers={browsers} now={now} />
+      <ConnectedApps appName={appName} rendered={{ data: apps, at }} mcpUrl={mcpUrl.href} />
+      <SignedInBrowsers appName={appName} rendered={{ data: browsers, at }} />
       {accountDeletion === "offered" && (
         <DeleteAccount
           hasConfirmedAnotherAccount={

@@ -22,14 +22,16 @@ export const clientLabel = (client: ClientName) => {
   }
 };
 
-export type ConnectedApp = {
-  clientId: string;
-  name: ClientName;
-  connections: number;
-  sharesFromChat: boolean;
-  firstConnectedAt: string;
-  lastRefreshedAt: string;
-};
+export const connectedAppSchema = z.object({
+  client_id: z.string(),
+  name: clientNameSchema,
+  connections: z.int(),
+  shares_from_chat: z.boolean(),
+  first_connected_at: z.string(),
+  last_refreshed_at: z.string(),
+});
+
+export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 
 export const connectedAppNames = (apps: Pick<ConnectedApp, "name">[]) => [
   ...new Set(apps.map(({ name }) => clientLabel(name))),

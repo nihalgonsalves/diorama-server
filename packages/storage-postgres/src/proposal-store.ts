@@ -7,7 +7,7 @@ import {
 import { and, eq, gt } from "drizzle-orm";
 
 import { recheckAccess } from "./access.ts";
-import { notifyChange } from "./change-feed.ts";
+import { notifyChanges } from "./change-feed.ts";
 import { ago, expiresIn, expiresWithinGrant, isExpired, isLive } from "./columns.ts";
 import type { Database } from "./database.ts";
 import { grants, sharingProposals } from "./schema.ts";
@@ -53,7 +53,7 @@ export const createPostgresSharingProposalStore = (db: Database): SharingProposa
         proposedBy: principal.id,
         expiresAt: expiresWithinGrant(proposal.grantId, lifetime),
       });
-      await notifyChange(tx, dioramaId, "proposals", {});
+      await notifyChanges(tx, [{ subjectId: dioramaId, topic: "proposals" }]);
       return { outcome: "saved" };
     }),
 
@@ -81,7 +81,7 @@ export const createPostgresSharingProposalStore = (db: Database): SharingProposa
         .where(isPendingProposal(current, proposalId))
         .returning({ id: sharingProposals.id });
       if (decided.length === 0) return { outcome: "proposal-ended" };
-      await notifyChange(tx, current.dioramaId, "proposals", {});
+      await notifyChanges(tx, [{ subjectId: current.dioramaId, topic: "proposals" }]);
       return { outcome: "decided" };
     }),
 

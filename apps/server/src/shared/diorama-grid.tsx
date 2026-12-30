@@ -3,8 +3,6 @@ import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
 import { css, cx } from "#styled-system/css";
-import { flex } from "#styled-system/patterns";
-import { button } from "#styled-system/recipes";
 
 import type { dioramaSummarySchema } from "./diorama-tools.ts";
 import { focusRing } from "./focus-ring.ts";
@@ -12,17 +10,12 @@ import { iconStyle } from "./icon.ts";
 import { timeAgo } from "./time-ago.ts";
 import { TitleCard } from "./title-card.tsx";
 
-type DioramaCard = z.infer<typeof dioramaSummarySchema>;
-
-export type GridLink = { diorama: DioramaCard } | { cursor: string };
-
-export const nextPageHref = (cursor: string) => `?cursor=${encodeURIComponent(cursor)}` as const;
+export type DioramaCard = z.infer<typeof dioramaSummarySchema>;
 
 export type ThumbnailProps = { diorama: DioramaCard; className: string };
 
 export type GridLinkProps = {
-  to: GridLink;
-  href: string;
+  diorama: DioramaCard;
   className: string;
   children: ReactNode;
 };
@@ -173,7 +166,6 @@ const styles = {
       _narrow: { display: "none" },
     },
   }),
-  more: flex({ justify: "center", marginTop: "4" }),
   pinned: css({ marginBottom: "6" }),
   heading: css({
     marginTop: "0",
@@ -190,7 +182,6 @@ export const DioramaGrid = ({
   pinned,
   markPinned = false,
   empty,
-  nextCursor,
   now,
   renderLink,
   renderMenu,
@@ -200,14 +191,13 @@ export const DioramaGrid = ({
   pinned?: DioramaCard[] | undefined;
   markPinned?: boolean;
   empty: ReactNode;
-  nextCursor: string | undefined;
   now: Temporal.Instant;
   renderLink: (props: GridLinkProps) => ReactNode;
   renderMenu?: ((diorama: DioramaCard) => ReactNode) | undefined;
   Thumbnail: ComponentType<ThumbnailProps>;
 }) => {
   const hasPinned = pinned !== undefined && pinned.length > 0;
-  if (dioramas.length === 0 && !hasPinned && nextCursor === undefined) {
+  if (dioramas.length === 0 && !hasPinned) {
     return <>{empty}</>;
   }
   const grid = (cards: DioramaCard[]) => (
@@ -215,8 +205,7 @@ export const DioramaGrid = ({
       {cards.map((diorama) => (
         <li key={diorama.id} className={styles.cell}>
           {renderLink({
-            to: { diorama },
-            href: diorama.url,
+            diorama,
             className: styles.card,
             children: (
               <>
@@ -262,16 +251,6 @@ export const DioramaGrid = ({
       )}
       {hasPinned && dioramas.length > 0 && <h2 className={styles.heading}>Recently updated</h2>}
       {dioramas.length > 0 && grid(dioramas)}
-      {nextCursor !== undefined && (
-        <div className={styles.more}>
-          {renderLink({
-            to: { cursor: nextCursor },
-            href: nextPageHref(nextCursor),
-            className: button(),
-            children: "More",
-          })}
-        </div>
-      )}
     </>
   );
 };

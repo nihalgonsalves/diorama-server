@@ -91,7 +91,7 @@ export const resolveThreads = (
   return [
     recordChange(
       db,
-      { dioramaId, topic: "comments", change: {} },
+      { subjectId: dioramaId, topic: "comments", change: {} },
       existsIn(comments, isUnresolved),
     ),
     db.update(comments).set({ resolvedAt: now, resolvedBy: principal.id }).where(isUnresolved),
@@ -106,7 +106,11 @@ const reopenThread = (db: Database, dioramaId: string, id: string) => {
     isNotNull(comments.resolvedAt),
   );
   return [
-    recordChange(db, { dioramaId, topic: "comments", change: {} }, existsIn(comments, isResolved)),
+    recordChange(
+      db,
+      { subjectId: dioramaId, topic: "comments", change: {} },
+      existsIn(comments, isResolved),
+    ),
     db.update(comments).set({ resolvedAt: null, resolvedBy: null }).where(isResolved),
   ] as const;
 };
@@ -138,7 +142,7 @@ const deleteOwn = (
   return [
     recordChange(
       db,
-      { dioramaId, topic: "comments", change: {} },
+      { subjectId: dioramaId, topic: "comments", change: {} },
       existsIn(comments, isOwnComment),
     ),
     db
@@ -252,7 +256,7 @@ export const createSqliteCommentStore = (db: Database): CommentStore => ({
           body,
           anchor,
         }),
-        recordChange(db, { dioramaId, topic: "comments", change: {} }),
+        recordChange(db, { subjectId: dioramaId, topic: "comments", change: {} }),
       );
       return created.type === "refused" ? "stale" : { outcome: "created" as const, id };
     }),

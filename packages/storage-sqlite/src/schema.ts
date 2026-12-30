@@ -54,7 +54,7 @@ export const guards = table("guards", { holds: integer().notNull() }, (row) => [
 
 export const changes = table("changes", {
   id: integer().primaryKey({ autoIncrement: true }),
-  dioramaId: uuid().notNull(),
+  subjectId: uuid().notNull(),
   topic: text().$type<ChangeTopic>().notNull(),
   change: json().notNull(),
 });

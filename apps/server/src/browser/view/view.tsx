@@ -3,8 +3,10 @@ import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { type MouseEvent, useEffect, useRef, useState, useTransition } from "react";
 
 import { css } from "#styled-system/css";
+import { flex } from "#styled-system/patterns";
+import { button } from "#styled-system/recipes";
 
-import { DioramaGrid, type GridLink } from "../../shared/diorama-grid.tsx";
+import { type DioramaCard, DioramaGrid } from "../../shared/diorama-grid.tsx";
 import { DioramaListControls } from "../../shared/diorama-list-controls.tsx";
 import { EmptyList } from "../../shared/empty-list.tsx";
 import { opensElsewhere } from "../../shared/links.ts";
@@ -49,6 +51,7 @@ const styles = {
     padding: "3",
     [fixedHeight]: { flex: "1", minHeight: "0", overflow: "auto", ...stableScrollbar },
   }),
+  more: flex({ justify: "center", marginTop: "4" }),
 };
 
 // A view that grows has room below, but one shorter than its menu has none above.
@@ -133,15 +136,12 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   };
 
   /** Here, links open in the view, or through the host when asked to open elsewhere: the view's frame mustn't navigate. */
-  const follow = (to: GridLink, event: MouseEvent) => {
+  const follow = (diorama: DioramaCard, event: MouseEvent) => {
     event.preventDefault();
-    if ("cursor" in to) {
-      listedHere.current = true;
-      listing.fetchNextPage().catch(console.error);
-    } else if (opensElsewhere(event)) {
-      if (capabilities?.openLinks) openThroughHost(to.diorama.url);
+    if (opensElsewhere(event)) {
+      if (capabilities?.openLinks) openThroughHost(diorama.url);
     } else {
-      setScreen({ kind: "diorama", diorama: shownDiorama(to.diorama, "person") });
+      setScreen({ kind: "diorama", diorama: shownDiorama(diorama, "person") });
     }
   };
 
@@ -196,16 +196,20 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   )}
                 />
               }
-              nextCursor={page ? undefined : listed.next_cursor}
               now={Temporal.Instant.fromEpochMilliseconds(
                 Math.max(shownAt.epochMilliseconds, listing.dataUpdatedAt),
               )}
-              renderLink={({ to, href, className, children }) => {
+              renderLink={({ diorama, className, children }) => {
                 const onClick = (event: MouseEvent) => {
-                  follow(to, event);
+                  follow(diorama, event);
                 };
                 return (
-                  <a href={href} className={className} onClick={onClick} onAuxClick={onClick}>
+                  <a
+                    href={diorama.url}
+                    className={className}
+                    onClick={onClick}
+                    onAuxClick={onClick}
+                  >
                     {children}
                   </a>
                 );
@@ -226,6 +230,21 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
               )}
               Thumbnail={Thumbnail}
             />
+            {!page && listed.next_cursor !== undefined && (
+              <div className={styles.more}>
+                <button
+                  type="button"
+                  className={button()}
+                  aria-busy={listing.isFetchingNextPage}
+                  onClick={() => {
+                    listedHere.current = true;
+                    listing.fetchNextPage().catch(console.error);
+                  }}
+                >
+                  More
+                </button>
+              </div>
+            )}
             {page && (page.previous ?? page.next) !== undefined && (
               <Pager
                 page={page}

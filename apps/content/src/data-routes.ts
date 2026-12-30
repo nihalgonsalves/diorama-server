@@ -1,5 +1,5 @@
 import type { ChangeFeed } from "@diorama-server/core/changes/change-feed";
-import { watchChanges } from "@diorama-server/core/changes/watch";
+import { watchChanges, whileAccessible } from "@diorama-server/core/changes/watch";
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
 import type { ContentReader } from "@diorama-server/core/content/content-access";
 import { type DataAccess, dataReaderOf } from "@diorama-server/core/data/data-rules";
@@ -168,12 +168,10 @@ export const addDataRoutes = (
         // A new version can change the rules, and the diorama's owner can end access.
         const rechecking = watchChanges({
           changes,
-          dioramaId: c.env.dioramaId,
-          topic: "versions",
+          ...whileAccessible(c.env.dioramaId, "versions"),
           refresh: async () => {
             if ((await confirmAccess()) === "changed") end();
           },
-          followsAccess: true,
           onError: fail,
         });
         const stopping = new AsyncDisposableStack();

@@ -1,4 +1,7 @@
-import { deleteDioramaOutputSchema } from "@diorama-server/server/shared/diorama-tools";
+import {
+  deleteDioramaOutputSchema,
+  restoreDioramaOutputSchema,
+} from "@diorama-server/server/shared/diorama-tools";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Page } from "@playwright/test";
 
@@ -114,4 +117,23 @@ test("the deleted page restores dioramas, or deletes them permanently, for their
     .click();
   await expect(page).toHaveURL(homeUrl);
   await expect(page.getByRole("link", { name: `Restored ${marker}` })).toBeVisible();
+});
+
+test("the open deleted page follows what is deleted and restored elsewhere", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const title = `Elsewhere ${crypto.randomUUID()}`;
+  const diorama = await publish(client, "<h1>Elsewhere</h1>", title);
+  await openSignedIn(page, deletedUrl, alice);
+  await expect(page.getByRole("heading", { name: "Deleted" })).toBeVisible();
+  await expect(deletedRow(page, title)).toBeHidden();
+
+  await deleteOverMcp(client, diorama.id);
+  await expect(deletedRow(page, title)).toBeVisible();
+  await callTool(client, restoreDioramaOutputSchema, "restore_diorama", {
+    diorama_id: diorama.id,
+  });
+  await expect(deletedRow(page, title)).toBeHidden();
 });

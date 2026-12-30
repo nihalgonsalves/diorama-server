@@ -98,6 +98,7 @@ export const createAppDependencies = async ({
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    changes: stores.changes,
     accountDeletions: stores.accountDeletions,
     sendAccountDeleted: sendEmail && createAccountDeletedSender({ config, sendEmail }),
     invitations: stores.invitations,

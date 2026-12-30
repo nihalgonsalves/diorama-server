@@ -6,11 +6,10 @@ import { createContext, use } from "react";
 
 import type { ShellConfig } from "../../shared/shell.ts";
 import { isUnauthorized, orpc } from "../api-client.ts";
+import { liveQueryRules } from "../live-query.ts";
 import { linkedVersionId } from "../versions.ts";
 
 import type { Viewer } from "./create-viewer.ts";
-
-const versionsRetryDelay = Temporal.Duration.from({ seconds: 5 });
 
 export const ViewerContext = createContext<{ viewer: Viewer; config: ShellConfig } | undefined>(
   undefined,
@@ -31,14 +30,7 @@ export const useWatchedDiorama = () => {
     ...orpc.dioramas.watchVersions.experimental_liveOptions({
       input: { diorama_id: config.dioramaId },
     }),
-    retry: (_, error) =>
-      !(isUnauthorized(error) || (error instanceof ORPCError && error.code === "NOT_FOUND")),
-    retryDelay: versionsRetryDelay.total("milliseconds"),
-    refetchOnWindowFocus: ({ state }) => !isUnauthorized(state.error),
-    refetchOnReconnect: ({ state }) => !isUnauthorized(state.error),
-    // A stream that ends without an error counts as a finished query, which nothing would retry.
-    refetchInterval: ({ state }) =>
-      state.status === "error" ? false : versionsRetryDelay.total("milliseconds"),
+    ...liveQueryRules,
   });
   const versions = watched.data?.versions ?? config.versions;
   const shownVersion = { versions, shownId: config.shownVersionId };

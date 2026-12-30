@@ -1,16 +1,18 @@
 import type {
-  DioramaChanges,
   ChangeFeed,
+  Changes,
+  ChangeSource,
   ChangeTopic,
 } from "@diorama-server/core/changes/change-feed";
 import { changeSchemas, changeTopicSchema } from "@diorama-server/core/changes/change-schemas";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { getLogger } from "@logtape/logtape";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import type { PoolClient } from "pg";
 import * as z from "zod/mini";
 
 import type { Database, Transaction } from "./database.ts";
+import { dioramas, guestAccess } from "./schema.ts";
 
 const logger = getLogger(["diorama", "storage"]);
 
@@ -21,19 +23,9 @@ const payloadLimitBytes = 8000;
 
 const reconnectDelay = Temporal.Duration.from({ seconds: 1 });
 
-const shortened: {
-  [Topic in ChangeTopic]: (change: DioramaChanges[Topic]) => DioramaChanges[Topic];
-} = {
-  data: (change) => ({ ...change, paths: null }),
-  comments: (change) => change,
-  versions: (change) => change,
-  access: (change) => change,
-  proposals: (change) => change,
-};
-
 const payloadJson = jsonCodec(
   z.object({
-    dioramaId: z.string(),
+    subjectId: z.string(),
     topic: changeTopicSchema,
     change: z.unknown(),
   }),
@@ -45,18 +37,62 @@ const decode = (text: string) => payloadJson.safeParse(text).data;
 const encoder = new TextEncoder();
 
 /** Sent with the change's transaction, so listeners hear of it only once it commits. */
-export const notifyChange = async <Topic extends ChangeTopic>(
+const notify = async (tx: Transaction, payloads: string[]) => {
+  await tx.execute(
+    sql`SELECT pg_notify(${channel}, payload) FROM unnest(${sql.param(payloads)}::text[]) AS sent (payload)`,
+  );
+};
+
+export const notifyDataChange = async (
   tx: Transaction,
   dioramaId: string,
-  topic: Topic,
-  change: DioramaChanges[Topic],
+  change: Changes["data"],
 ) => {
-  const encode = (sent: DioramaChanges[Topic]) =>
-    payloadJson.encode({ dioramaId, topic, change: sent });
+  const encode = (sent: Changes["data"]) =>
+    payloadJson.encode({ subjectId: dioramaId, topic: "data", change: sent });
   const whole = encode(change);
-  const payload =
-    encoder.encode(whole).byteLength < payloadLimitBytes ? whole : encode(shortened[topic](change));
-  await tx.execute(sql`SELECT pg_notify(${channel}, ${payload})`);
+  const fits = encoder.encode(whole).byteLength < payloadLimitBytes;
+  await notify(tx, [fits ? whole : encode({ ...change, paths: null })]);
+};
+
+type LookAgainSource = ChangeSource<Exclude<ChangeTopic, "data">>;
+
+/** Postgres sends equal notifications of one transaction once, so sources can repeat. */
+export const notifyChanges = async (tx: Transaction, sources: readonly LookAgainSource[]) => {
+  if (sources.length === 0) return;
+  await notify(
+    tx,
+    sources.map((source) => payloadJson.encode({ ...source, change: {} })),
+  );
+};
+
+export const personLibraryOf = ({ userId }: { userId: string }): LookAgainSource => ({
+  subjectId: userId,
+  topic: "person-library",
+});
+
+export const accountOf = ({ userId }: { userId: string }): LookAgainSource => ({
+  subjectId: userId,
+  topic: "account",
+});
+
+/** A guest whose row is gone isn't among them. */
+export const librariesWith = async (
+  tx: Transaction,
+  dioramaIds: string[],
+): Promise<LookAgainSource[]> => {
+  const inOrgs = await tx
+    .selectDistinct({ orgId: dioramas.orgId })
+    .from(dioramas)
+    .where(inArray(dioramas.id, dioramaIds));
+  const guests = await tx
+    .selectDistinct({ userId: guestAccess.userId })
+    .from(guestAccess)
+    .where(inArray(guestAccess.dioramaId, dioramaIds));
+  return [
+    ...inOrgs.map(({ orgId }) => ({ subjectId: orgId, topic: "org-library" as const })),
+    ...guests.map(personLibraryOf),
+  ];
 };
 
 type Listener = { onChange: (change: unknown) => void; onOpen: () => void };
@@ -72,7 +108,7 @@ export const createPostgresChangeFeed = (db: Database): ChangeFeed => {
   const onNotification = ({ payload = "" }: { payload?: string | undefined }) => {
     const decoded = decode(payload);
     if (!decoded) return;
-    for (const listener of listeners.get(`${decoded.topic} ${decoded.dioramaId}`) ?? []) {
+    for (const listener of listeners.get(`${decoded.topic} ${decoded.subjectId}`) ?? []) {
       listener.onChange(decoded.change);
     }
   };
@@ -119,8 +155,8 @@ export const createPostgresChangeFeed = (db: Database): ChangeFeed => {
   };
 
   return {
-    subscribe: (dioramaId, topic, listener) => {
-      const key = `${topic} ${dioramaId}`;
+    subscribe: ({ subjectId, topic }, listener) => {
+      const key = `${topic} ${subjectId}`;
       const set = listeners.get(key) ?? new Set();
       const schema = changeSchemas[topic];
       const entry: Listener = {

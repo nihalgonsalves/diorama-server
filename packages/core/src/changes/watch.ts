@@ -1,6 +1,13 @@
-import type { DioramaChanges, ChangeFeed, ChangeTopic, Subscription } from "./change-feed.ts";
+import type {
+  ChangeFeed,
+  Changes,
+  ChangeSource,
+  ChangeTopic,
+  Subscription,
+} from "./change-feed.ts";
 
-const accessRecheckInterval = Temporal.Duration.from({ minutes: 1 });
+/** Bounds how long access that ended without telling the feed stays in use. */
+export const accessRecheckInterval = Temporal.Duration.from({ minutes: 1 });
 
 /**
  * Runs `refresh` now, when the feed opens, and after each accepted change. It runs one refresh at a
@@ -9,22 +16,25 @@ const accessRecheckInterval = Temporal.Duration.from({ minutes: 1 });
  */
 export const watchChanges = <Topic extends ChangeTopic>({
   changes,
-  dioramaId,
-  topic,
+  source,
+  alsoFollows = [],
+  recheckEvery,
+  refreshAtMostEvery,
   refresh,
   needsRefresh = () => true,
-  followsAccess = false,
   onError,
 }: {
   changes: ChangeFeed;
-  dioramaId: string;
-  topic: Topic;
+  source: ChangeSource<Topic>;
+  /** `needsRefresh` isn't asked about their changes. */
+  alsoFollows?: readonly ChangeSource[];
+  /** For what changes without telling the feed. */
+  recheckEvery?: Temporal.Duration;
+  refreshAtMostEvery?: Temporal.Duration;
   /** `signal` aborts when the watch is disposed. */
   refresh: (signal: AbortSignal) => Promise<void>;
   /** Runs in order with refreshes, so it sees what the last one read. */
-  needsRefresh?: (change: DioramaChanges[Topic]) => boolean;
-  /** Also refreshes at an interval, as some access ends without telling the feed. */
-  followsAccess?: boolean;
+  needsRefresh?: (change: Changes[Topic]) => boolean;
   onError: (error: unknown) => void;
 }): Subscription => {
   let queue = Promise.resolve();
@@ -36,29 +46,38 @@ export const watchChanges = <Topic extends ChangeTopic>({
       })
       .catch(onError);
   };
+  const minimumGap = refreshAtMostEvery?.total("milliseconds") ?? 0;
   let refreshQueued = false;
+  let nextRefreshAt = 0;
+  let delayedRefresh: ReturnType<typeof setTimeout> | undefined;
+  const refreshInTurn = () => {
+    serially(async () => {
+      refreshQueued = false;
+      nextRefreshAt = performance.now() + minimumGap;
+      await refresh(disposed.signal);
+    });
+  };
   const queueRefresh = () => {
     if (refreshQueued) return;
     refreshQueued = true;
-    serially(async () => {
-      refreshQueued = false;
-      await refresh(disposed.signal);
-    });
+    const wait = nextRefreshAt - performance.now();
+    if (wait > 0) delayedRefresh = setTimeout(refreshInTurn, wait);
+    else refreshInTurn();
   };
 
   queueRefresh();
   const subscription = new AsyncDisposableStack();
-  if (followsAccess) {
-    const periodic = setInterval(queueRefresh, accessRecheckInterval.total("milliseconds"));
+  if (recheckEvery) {
+    const periodic = setInterval(queueRefresh, recheckEvery.total("milliseconds"));
     subscription.defer(() => {
       clearInterval(periodic);
     });
-    subscription.use(
-      changes.subscribe(dioramaId, "access", { onOpen: queueRefresh, onChange: queueRefresh }),
-    );
+  }
+  for (const followed of alsoFollows) {
+    subscription.use(changes.subscribe(followed, { onOpen: queueRefresh, onChange: queueRefresh }));
   }
   subscription.use(
-    changes.subscribe(dioramaId, topic, {
+    changes.subscribe(source, {
       onOpen: queueRefresh,
       onChange: (change) => {
         // A queued refresh hasn't read yet, so it covers this change too.
@@ -71,7 +90,15 @@ export const watchChanges = <Topic extends ChangeTopic>({
   );
   subscription.defer(async () => {
     disposed.abort();
+    clearTimeout(delayedRefresh);
     await queue;
   });
   return subscription;
 };
+
+/** Follows a diorama's topic and its access. */
+export const whileAccessible = <Topic extends ChangeTopic>(dioramaId: string, topic: Topic) => ({
+  source: { subjectId: dioramaId, topic },
+  alsoFollows: [{ subjectId: dioramaId, topic: "access" as const }],
+  recheckEvery: accessRecheckInterval,
+});

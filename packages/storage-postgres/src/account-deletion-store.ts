@@ -1,7 +1,7 @@
 import type { AccountDeletionStore } from "@diorama-server/core/auth/account-deletion-store";
 import { and, asc, eq, inArray, isNull, lte, not, sql } from "drizzle-orm";
 
-import { notifyChange } from "./change-feed.ts";
+import { accountOf, librariesWith, notifyChanges } from "./change-feed.ts";
 import { ago } from "./columns.ts";
 import type { Database } from "./database.ts";
 import { purgeIf } from "./diorama-store.ts";
@@ -48,12 +48,14 @@ export const createPostgresAccountDeletionStore = (db: Database): AccountDeletio
         .returning({ id: dioramas.id });
       const ids = deleted.map(({ id }) => id);
       if (ids.length > 0) await tx.delete(invitations).where(inArray(invitations.dioramaId, ids));
-      for (const id of ids) {
-        // oxlint-disable-next-line no-await-in-loop -- one connection
-        await notifyChange(tx, id, "comments", {});
-        // oxlint-disable-next-line no-await-in-loop -- one connection
-        await notifyChange(tx, id, "versions", {});
-      }
+      await notifyChanges(tx, [
+        accountOf(requested),
+        ...ids.flatMap((id) => [
+          { subjectId: id, topic: "comments" as const },
+          { subjectId: id, topic: "versions" as const },
+        ]),
+        ...(await librariesWith(tx, ids)),
+      ]);
       const [user] = await tx
         .select({ email: users.email, emailVerified: users.emailVerified })
         .from(users)

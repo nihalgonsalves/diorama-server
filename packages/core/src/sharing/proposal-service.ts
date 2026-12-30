@@ -102,8 +102,7 @@ export const createAgentProposalService =
           ({ send, fail }) =>
             watchChanges({
               changes,
-              dioramaId,
-              topic: "proposals",
+              source: { subjectId: dioramaId, topic: "proposals" },
               refresh: async () => {
                 send(await statusOf(dioramaId, proposalId));
               },

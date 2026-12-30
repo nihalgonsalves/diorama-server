@@ -5,7 +5,7 @@ import type { DioramaAction } from "../auth/diorama-actions.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Role } from "../auth/roles.ts";
 import type { ChangeFeed } from "../changes/change-feed.ts";
-import { watchChanges } from "../changes/watch.ts";
+import { watchChanges, whileAccessible } from "../changes/watch.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaForMember, DioramaStore, Contributor } from "../dioramas/diorama-store.ts";
 import type { DeliveryScheduler } from "../events/delivery-scheduler.ts";
@@ -156,9 +156,7 @@ export const createCommentService =
       ) =>
         watchChanges({
           changes,
-          dioramaId,
-          topic: "comments",
-          followsAccess: true,
+          ...whileAccessible(dioramaId, "comments"),
           refresh: async () => {
             onComments(await list(dioramaId, { unresolvedOnly: false }));
           },

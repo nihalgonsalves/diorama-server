@@ -1,6 +1,6 @@
 import { authorize, notFound } from "@diorama-server/core/auth/authorization";
 import type { Principal } from "@diorama-server/core/auth/principal";
-import type { ChangeTopic, DioramaChanges } from "@diorama-server/core/changes/change-feed";
+import type { Changes, ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
 import { queryLimits } from "@diorama-server/core/data/data-quotas";
 import { accessAllowsData } from "@diorama-server/core/data/data-rules";
@@ -60,6 +60,7 @@ const noData = {
 /** About 1 s. A query can't be interrupted here, and the object answers nothing else meanwhile. */
 const maxArrayElements = 4_000_000;
 
+/** Those named after an org or a person only relay changes, and never have tables. */
 export class Diorama extends DurableObject<Env> {
   /** Grows when access may have changed. A restart can reset it, because it also ends the writes in flight. */
   #epoch = 0;
@@ -288,7 +289,7 @@ export class Diorama extends DurableObject<Env> {
     );
   }
 
-  #broadcast<Topic extends ChangeTopic>(message: { topic: Topic; change: DioramaChanges[Topic] }) {
+  #broadcast<Topic extends ChangeTopic>(message: { topic: Topic; change: Changes[Topic] }) {
     const text = notice.encode(message);
     for (const socket of this.ctx.getWebSockets()) {
       try {

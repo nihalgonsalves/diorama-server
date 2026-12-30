@@ -1,6 +1,7 @@
 import type { D1Database, DurableObjectLocationHint } from "@cloudflare/workers-types";
+import type { ChangeSource } from "@diorama-server/core/changes/change-feed";
 import type { Stores } from "@diorama-server/core/stores";
-import { announceChanges, type RecordedChange } from "@diorama-server/storage-sqlite/changes";
+import { announceChanges } from "@diorama-server/storage-sqlite/changes";
 import { createD1Client } from "@diorama-server/storage-sqlite/d1";
 import { createDatabase } from "@diorama-server/storage-sqlite/database";
 import { createSqliteStores } from "@diorama-server/storage-sqlite/stores";
@@ -22,21 +23,17 @@ export type StorageBindings = {
 
 const attempts = 3;
 
-const tellObject = async (
-  objects: DioramaObjects,
-  dioramaId: string,
-  changes: RecordedChange[],
-) => {
-  const topics = changes.map(({ topic }) => topic);
+const tellObject = async (objects: DioramaObjects, subjectId: string, sources: ChangeSource[]) => {
+  const topics = sources.map(({ topic }) => topic);
   for (let attempt = 1; ; attempt += 1) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- each attempt follows the last
-      await objects.changed(dioramaId, topics);
+      await objects.changed(subjectId, topics);
       return;
     } catch (error) {
       if (attempt < attempts) continue;
       // The change is committed, so its caller must not hear of a failure.
-      logger.error("Telling a diorama's object of a change failed", { dioramaId, topics, error });
+      logger.error("Telling an object of a change failed", { subjectId, topics, error });
       return;
     }
   }
@@ -48,11 +45,11 @@ export const createCloudflareStores = ({
   DIORAMA_LOCATION,
 }: StorageBindings): Stores => {
   const objects = createDioramaObjects(DIORAMAS, DIORAMA_LOCATION);
-  const db = announceChanges(createDatabase(createD1Client(DB)), async (changes) => {
-    const byDiorama = Map.groupBy(changes, ({ dioramaId }) => dioramaId);
+  const db = announceChanges(createDatabase(createD1Client(DB)), async (sources) => {
+    const bySubject = Map.groupBy(sources, ({ subjectId }) => subjectId);
     await Promise.all(
-      Array.from(byDiorama, async ([dioramaId, changed]) =>
-        tellObject(objects, dioramaId, changed),
+      Array.from(bySubject, async ([subjectId, ofSubject]) =>
+        tellObject(objects, subjectId, ofSubject),
       ),
     );
   });

@@ -11,9 +11,9 @@ const pingInterval = 20_000;
 
 /** One socket for each subscription: on Workers, a request can't use a socket that another one opened. */
 export const createSocketChangeFeed = (
-  openSocket: (dioramaId: string) => Promise<Socket>,
+  openSocket: (subjectId: string) => Promise<Socket>,
 ): ChangeFeed => ({
-  subscribe: (dioramaId, topic, { onChange, onOpen }) => {
+  subscribe: ({ subjectId, topic }, { onChange, onOpen }) => {
     const changeSchema = changeSchemas[topic];
     let socket: Socket | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +59,7 @@ export const createSocketChangeFeed = (
 
     const open = async () => {
       try {
-        const opened = await openSocket(dioramaId);
+        const opened = await openSocket(subjectId);
         if (isStopped) {
           opened.close();
           return;

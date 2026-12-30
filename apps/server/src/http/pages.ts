@@ -64,6 +64,7 @@ export type PageContext = {
   termsUrl: string | undefined;
   legalNoticeUrl: string | undefined;
   version: string | undefined;
+  deletedRetention: Temporal.Duration;
   signedIn: SignedIn;
   accountDeletion: Mode["accountDeletion"];
   data: {
@@ -188,6 +189,7 @@ export const createPages = ({
       termsUrl: config.termsUrl,
       legalNoticeUrl: config.legalNoticeUrl,
       version: config.telemetry.serviceVersion,
+      deletedRetention: config.deletedRetention,
       signedIn,
       accountDeletion: mode.accountDeletion,
       data: loggableData,

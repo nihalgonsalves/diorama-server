@@ -216,19 +216,22 @@ describe("pages", () => {
     const newer = await alice.publish("Newer page");
     const bobs = await bob.publish("Bob's page");
 
-    const listed = await listIndex(alice.principal, "");
+    const listed = await listIndex(alice.principal, {});
     if (listed.outcome !== "listed") throw new Error(`Listing failed: ${listed.outcome}`);
-    const ids = listed.dioramas.map((diorama) => diorama.id);
+    const ids = listed.library.dioramas.map((diorama) => diorama.id);
     expect(ids).toContain(typeId("dio", newer.id));
     expect(ids.indexOf(typeId("dio", newer.id))).toBeLessThan(ids.indexOf(typeId("dio", older.id)));
     expect(ids).not.toContain(typeId("dio", bobs.id));
 
-    const searched = await listIndex(alice.principal, "q=NEWER+page");
+    const searched = await listIndex(alice.principal, { q: "NEWER page" });
     expect(searched).toMatchObject({
-      query: "NEWER page",
-      dioramas: [{ id: typeId("dio", newer.id) }],
+      library: { query: "NEWER page", dioramas: [{ id: typeId("dio", newer.id) }] },
     });
-    await expect(listIndex(alice.principal, "q=+")).resolves.toMatchObject({ query: undefined });
+    const blank = await listIndex(alice.principal, { q: " " });
+    expect(blank).not.toHaveProperty("library.query");
+    const beyond = await listIndex(alice.principal, { page: 2 });
+    expect(beyond).toMatchObject({ library: { dioramas: [], has_next: false } });
+    expect(beyond).not.toHaveProperty("library.pinned_dioramas");
   });
 
   it("thumbnails answer only image requests from someone who may read the diorama", async () => {

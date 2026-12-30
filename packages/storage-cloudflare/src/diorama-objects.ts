@@ -5,7 +5,7 @@ import { ask, openSocket, type Target } from "./operations.ts";
 import { objectOperations } from "./wire.ts";
 
 export type DioramaNamespace = {
-  getByName: (dioramaId: string, options?: { locationHint?: DurableObjectLocationHint }) => Target;
+  getByName: (subjectId: string, options?: { locationHint?: DurableObjectLocationHint }) => Target;
 };
 
 type Operations = typeof objectOperations;
@@ -17,8 +17,8 @@ export const createDioramaObjects = (
   dioramas: DioramaNamespace,
   location?: DurableObjectLocationHint,
 ) => {
-  const objectOf = (dioramaId: string) =>
-    dioramas.getByName(dioramaId, location && { locationHint: location });
+  const objectOf = (subjectId: string) =>
+    dioramas.getByName(subjectId, location && { locationHint: location });
   const {
     get,
     query,
@@ -42,10 +42,10 @@ export const createDioramaObjects = (
       ask(objectOf(dioramaId), clearPrivateArea, request),
     erasePrivateArea: async (dioramaId: string, request: RequestTo<"erasePrivateArea">) =>
       ask(objectOf(dioramaId), erasePrivateArea, request),
-    changed: async (dioramaId: string, topics: ChangeTopic[]) =>
-      ask(objectOf(dioramaId), changed, { topics }),
+    changed: async (subjectId: string, topics: ChangeTopic[]) =>
+      ask(objectOf(subjectId), changed, { topics }),
     purge: async (dioramaId: string) => ask(objectOf(dioramaId), purge, null),
-    openChanges: async (dioramaId: string) => openSocket(objectOf(dioramaId), "changes"),
+    openChanges: async (subjectId: string) => openSocket(objectOf(subjectId), "changes"),
   };
 };
 

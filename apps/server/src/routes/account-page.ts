@@ -11,12 +11,12 @@ export const createConnectedAppsData =
   async ({ id }: Principal): Promise<ConnectedApp[]> =>
     Promise.all(
       (await store.connectedClients(id)).map(async (client) => ({
-        clientId: client.clientId,
+        client_id: client.clientId,
         name: await clientNames(client.clientId),
         connections: client.grants,
-        sharesFromChat: client.sharesFromChat,
-        firstConnectedAt: client.firstConnectedAt.toString(),
-        lastRefreshedAt: client.lastRefreshedAt.toString(),
+        shares_from_chat: client.sharesFromChat,
+        first_connected_at: client.firstConnectedAt.toString(),
+        last_refreshed_at: client.lastRefreshedAt.toString(),
       })),
     );
 
@@ -28,8 +28,8 @@ export const createSignedInBrowsersData =
     (await sessions.listSessions(id, sessionIdHash)).map((session) => ({
       id: session.publicId,
       label: session.browser,
-      isCurrent: session.isCurrent,
-      signedInAt: session.signedInAt.toString(),
+      is_current: session.isCurrent,
+      signed_in_at: session.signedInAt.toString(),
     }));
 
 export type SignedInBrowsersData = ReturnType<typeof createSignedInBrowsersData>;

@@ -14,6 +14,8 @@ export const isUnauthorized = (error: unknown) =>
 export const apiClient: ContractRouterClient<typeof apiContract> = createORPCClient(
   new OpenAPILink(apiContract, {
     url: () => new URL(apiPrefix, window.location.origin),
+    // Otherwise Firefox holds a stream back while another tab has the same one open.
+    fetch: async (request, init) => fetch(request, { ...init, cache: "no-store" }),
     plugins: [new ResponseValidationPlugin(apiContract)],
     interceptors: [
       onError((error) => {

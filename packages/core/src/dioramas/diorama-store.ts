@@ -112,6 +112,7 @@ export type DioramaStore = {
     page: {
       limit: number;
       after?: DioramaPageCursor | undefined;
+      offset?: number;
       terms: readonly string[];
       archived: boolean;
       scope: ListScope;
@@ -172,7 +173,11 @@ export type DioramaStore = {
   /** The owner's deleted dioramas, most recently deleted first. */
   listDeletedBy: (
     principal: Principal,
-    page: { limit: number; after?: Pick<DeletedDiorama, "id" | "deletedAt"> | undefined },
+    page: {
+      limit: number;
+      after?: Pick<DeletedDiorama, "id" | "deletedAt"> | undefined;
+      offset?: number;
+    },
   ) => Promise<DeletedDiorama[]>;
   restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | NotFound>;
   purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | NotFound>;

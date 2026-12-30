@@ -1,21 +1,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { css, cx } from "#styled-system/css";
-import { flex } from "#styled-system/patterns";
-import { button } from "#styled-system/recipes";
-
 import { iconStyle } from "../../shared/icon.ts";
+import { pagerStyles as styles } from "../../shared/pager.ts";
 
 import type { ListPage } from "./list-page.ts";
-
-const styles = {
-  pager: flex({ align: "center", justify: "space-between", gap: "3", marginTop: "4" }),
-  step: cx(
-    button(),
-    css({ "&[aria-disabled=true]": { color: "text-disabled", cursor: "not-allowed" } }),
-  ),
-  range: css({ color: "text-secondary", fontSize: "text-sm", lineHeight: "text-sm" }),
-};
 
 export const Pager = ({
   page: { start, end, total, previous, next },

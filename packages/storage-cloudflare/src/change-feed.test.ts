@@ -33,13 +33,16 @@ const setup = async () => {
   return { dioramaId, owner, bob, access, write };
 };
 
-const listen = async (dioramaId: string, topic: ChangeTopic) => {
+const listen = async (subjectId: string, topic: ChangeTopic) => {
   const heard: unknown[] = [];
   let opened = 0;
-  const subscription = storage().changes.subscribe(dioramaId, topic, {
-    onChange: (change) => heard.push(change),
-    onOpen: () => (opened += 1),
-  });
+  const subscription = storage().changes.subscribe(
+    { subjectId, topic },
+    {
+      onChange: (change) => heard.push(change),
+      onOpen: () => (opened += 1),
+    },
+  );
   onTestFinished(async () => subscription[Symbol.asyncDispose]());
   await vi.waitFor(() => {
     expect(opened).toBe(1);

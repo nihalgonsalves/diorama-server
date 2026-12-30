@@ -96,7 +96,7 @@ describe("a person who disconnects apps in their browser", () => {
 
     await expect(disconnect(first)).resolves.toBe(204);
     await expect(connectedOf(apps)).resolves.toStrictEqual([false, false, true, true]);
-    await expect(listed(principal)).resolves.toMatchObject([{ clientId: other.clientId }]);
+    await expect(listed(principal)).resolves.toMatchObject([{ client_id: other.clientId }]);
 
     await expect(disconnectAll()).resolves.toBe(204);
     await expect(connectedOf(apps)).resolves.toStrictEqual([false, false, false, true]);

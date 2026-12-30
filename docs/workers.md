@@ -4,9 +4,10 @@ See the [deployment guide](../deploy/cloudflare) for setup and releases. Workers
 experimental.
 
 The app and content Workers share D1 for metadata and R2 for files. A separate storage Worker runs
-one Durable Object per diorama for page data and live updates. It has no public route. The content
-Worker only reads files, but its bindings allow writes to both R2 and D1.
-[Access checks](security.md#what-depends-on-the-deployment) run in application code.
+one Durable Object per diorama for page data and live updates, and one per org and person for live
+updates only. It has no public route. The content Worker only reads files, but its bindings allow
+writes to both R2 and D1. [Access checks](security.md#what-depends-on-the-deployment) run in
+application code.
 
 ## Operational limits
 

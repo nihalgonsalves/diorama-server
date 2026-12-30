@@ -1,5 +1,5 @@
 import type { ChangeFeed } from "@diorama-server/core/changes/change-feed";
-import { watchChanges } from "@diorama-server/core/changes/watch";
+import { watchChanges, whileAccessible } from "@diorama-server/core/changes/watch";
 import type { ContentReader } from "@diorama-server/core/content/content-access";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { typeId } from "@diorama-server/core/type-ids";
@@ -54,9 +54,7 @@ export const addVersionsRoute = (
       ({ send, end, fail }) =>
         watchChanges({
           changes,
-          dioramaId: c.env.dioramaId,
-          topic: "versions",
-          followsAccess: true,
+          ...whileAccessible(c.env.dioramaId, "versions"),
           refresh: async () => {
             const current = await reader.currentVersionId(grant, c.env);
             if (current === undefined) end();

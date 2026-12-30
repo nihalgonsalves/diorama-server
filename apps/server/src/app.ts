@@ -3,6 +3,7 @@ import type { MemberStore } from "@diorama-server/core/auth/member-store";
 import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
 import type { ProviderCheckStore } from "@diorama-server/core/auth/provider-check-store";
 import type { SessionStore } from "@diorama-server/core/auth/session-store";
+import type { ChangeFeed } from "@diorama-server/core/changes/change-feed";
 import type { HealthChecks } from "@diorama-server/core/http/health-checks";
 import { orgPath } from "@diorama-server/core/orgs/org-paths";
 import type { OrgStore } from "@diorama-server/core/orgs/org-store";
@@ -53,7 +54,6 @@ import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
-import { createFirstDioramaProgress } from "./routes/first-diorama.ts";
 import { createIndexData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
@@ -81,6 +81,7 @@ export const createApp = ({
   members,
   providerCheckStore,
   sessions,
+  changes,
   accountDeletions,
   sendAccountDeleted,
   draftAccess,
@@ -106,6 +107,7 @@ export const createApp = ({
   members: MemberStore;
   providerCheckStore: ProviderCheckStore;
   sessions: SessionStore;
+  changes: ChangeFeed;
   accountDeletions: AccountDeletionStore;
   sendAccountDeleted: SendAccountDeleted | undefined;
   invitations: InvitationStore;
@@ -153,17 +155,20 @@ export const createApp = ({
   );
 
   const unsubscribeLinks = createUnsubscribeLinks(config);
-  const connectedApps = createConnectedAppsData({ store, clientNames });
+  const libraryData = createIndexData({ config, dioramasFor });
+  const deletedData = createDeletedData({ dioramasFor });
+  const connectedAppsData = createConnectedAppsData({ store, clientNames });
+  const signedInBrowsersData = createSignedInBrowsersData({ sessions });
   const pages = createPages({
     config,
     mode,
     renderer: pageRenderer,
     data: {
-      index: createIndexData({ config, dioramasFor }),
+      index: libraryData,
       shell: createShellData({ config, dioramasFor }),
-      deleted: createDeletedData({ config, dioramasFor }),
-      connectedApps,
-      signedInBrowsers: createSignedInBrowsersData({ sessions }),
+      deleted: deletedData,
+      connectedApps: connectedAppsData,
+      signedInBrowsers: signedInBrowsersData,
       invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
       unsubscribingEmail: unsubscribeLinks.emailIn,
       orgOf: async ({ orgId }) => orgs.getOrg(orgId),
@@ -293,7 +298,11 @@ export const createApp = ({
       sharingFor,
       invitationsFor,
       dataFor,
-      firstDioramaProgress: createFirstDioramaProgress({ dioramasFor, connectedApps }),
+      libraryData,
+      deletedData,
+      connectedAppsData,
+      signedInBrowsersData,
+      changes,
       oauthStore: store,
       sessionStore: sessions,
       viewRouter,

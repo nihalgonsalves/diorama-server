@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plug } from "lucide-react";
 import { useState } from "react";
 
@@ -13,8 +13,8 @@ import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
 import { ConnectApp } from "../connect/connect-app.tsx";
 import { dayOf } from "../day.ts";
+import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { notify } from "../toasts.tsx";
-import { useRefresh } from "../use-refresh.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
 
@@ -26,24 +26,26 @@ const disconnectedLabel = (which: Disconnecting) =>
   which === "all" ? "all apps" : clientLabel(which.name);
 
 const activityOf = (app: ConnectedApp, now: Temporal.Instant, timeZone: string) => {
-  const lastRefreshedAt = Temporal.Instant.from(app.lastRefreshedAt);
+  const lastRefreshedAt = Temporal.Instant.from(app.last_refreshed_at);
   if (now.since(lastRefreshedAt).total("hours") <= 1) return "Active in the last hour";
-  const connectedAt = Temporal.Instant.from(app.firstConnectedAt);
+  const connectedAt = Temporal.Instant.from(app.first_connected_at);
   return `Last active ${dayOf(lastRefreshedAt, now, timeZone)} · Connected ${dayOf(connectedAt, now, timeZone)}`;
 };
 
 export const ConnectedApps = ({
   appName,
-  apps,
+  rendered,
   mcpUrl,
-  now,
 }: {
   appName: string;
-  apps: ConnectedApp[];
+  rendered: Rendered<ConnectedApp[]>;
   mcpUrl: string;
-  now: string;
 }) => {
-  const refresh = useRefresh();
+  const queryClient = useQueryClient();
+  const { data: apps = rendered.data, now } = useLiveQuery(
+    orpc.connectedApps.watch.experimental_liveOptions(),
+    rendered,
+  );
   const timeZone = useTimeZone();
   const guard = useStolenClickGuard();
   const isHydrated = useIsHydrated();
@@ -52,10 +54,10 @@ export const ConnectedApps = ({
     mutationFn: async (which: Disconnecting) =>
       which === "all"
         ? orpc.connectedApps.disconnectAll.call()
-        : orpc.connectedApps.disconnect.call({ client_id: which.clientId }),
+        : orpc.connectedApps.disconnect.call({ client_id: which.client_id }),
     onSuccess: (_, which) => {
       setDisconnecting(undefined);
-      void refresh();
+      void queryClient.invalidateQueries({ queryKey: orpc.connectedApps.watch.key() });
       notify(`Disconnected ${disconnectedLabel(which)}.`);
     },
   });
@@ -64,7 +66,6 @@ export const ConnectedApps = ({
     setDisconnecting(which);
   };
 
-  const shownAt = Temporal.Instant.from(now);
   return (
     <Section
       heading="Connected apps"
@@ -91,7 +92,7 @@ export const ConnectedApps = ({
         <CardRows>
           {apps.map((app) => (
             <AccountRow
-              key={app.clientId}
+              key={app.client_id}
               icon={Plug}
               name={clientLabel(app.name)}
               tags={
@@ -102,10 +103,10 @@ export const ConnectedApps = ({
                   {app.connections > 1 && (
                     <span className={pillStyle}>{app.connections} connections</span>
                   )}
-                  {app.sharesFromChat && <span className={pillStyle}>Can share from chat</span>}
+                  {app.shares_from_chat && <span className={pillStyle}>Can share from chat</span>}
                 </>
               }
-              activity={activityOf(app, shownAt, timeZone)}
+              activity={activityOf(app, now, timeZone)}
               action={
                 <button
                   type="button"
