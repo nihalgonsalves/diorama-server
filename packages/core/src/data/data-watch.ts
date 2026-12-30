@@ -10,6 +10,9 @@ export type DataTarget = { path: string } | { query: Query };
 
 export type DataSnapshot = DocumentRead | QueryRead;
 
+/** Catches a feed that silently stopped. Long, as each recheck reads the data again. */
+const dataRecheckInterval = Temporal.Duration.from({ minutes: 5 });
+
 /**
  * Sends a snapshot, then another after each write that changes it. It also reads again after a gap
  * in change numbers or a reconnect.
@@ -38,8 +41,8 @@ export const watchData = (
 
   return watchChanges({
     changes,
-    dioramaId: access.dioramaId,
-    topic: "data",
+    source: { subjectId: access.dioramaId, topic: "data" },
+    recheckEvery: dataRecheckInterval,
     refresh: async (signal) => {
       const snapshot =
         "path" in target

@@ -1,54 +1,44 @@
 import type { PageProps } from "waku/router";
-import { Link } from "waku/router/client";
+import { z } from "zod";
 
 import { css } from "#styled-system/css";
-import { flex } from "#styled-system/patterns";
-import { button } from "#styled-system/recipes";
 
 import { DeletedList } from "../../../browser/deleted/deleted-list.tsx";
 import { HomeCrumbs } from "../../../browser/shell/home-crumbs.tsx";
 import { OrgPage } from "../../../components/org-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
-import { nextPageHref } from "../../../shared/diorama-grid.tsx";
-import { emptyListStyle } from "../../../shared/empty-list.tsx";
+import { deletedInputSchema } from "../../../shared/library.ts";
+import { daysOf } from "../../../shared/locale.ts";
 import { statusStyle } from "../../../shared/status.ts";
 
-const styles = {
-  note: css({ marginTop: "0", marginBottom: "4", color: "text-secondary" }),
-  more: flex({ justify: "center", marginTop: "4" }),
-};
+const noteStyle = css({ marginTop: "0", marginBottom: "4", color: "text-secondary" });
 
 export default async function DeletedPage({ query }: PageProps<"/org/[slug]/deleted">) {
-  const { appName, principal, data, respondWith } = signedInPageContext();
-  const listed = await data.deleted(principal, query);
-  if (listed.outcome === "invalid") respondWith(400);
+  const { appName, principal, data, deletedRetention, respondWith } = signedInPageContext();
+  const { data: input } = deletedInputSchema.safeParse(
+    Object.fromEntries(new URLSearchParams(query)),
+  );
+  const listed = input && (await data.deleted(principal, input));
+  if (listed?.outcome !== "listed") respondWith(400);
   return (
     <OrgPage
       title="Deleted"
       breadcrumb={<HomeCrumbs appName={appName} orgSlug={principal.orgSlug} title="Deleted" />}
     >
-      {listed.outcome === "invalid" ? (
-        <p className={statusStyle}>Invalid page.</p>
-      ) : (
+      {input && listed?.outcome === "listed" ? (
         <>
-          <p className={styles.note}>
-            Dioramas are deleted permanently {listed.retention} after you delete them.
+          <p className={noteStyle}>
+            Dioramas are deleted permanently {daysOf(deletedRetention)} after you delete them.
           </p>
-          {listed.dioramas.length === 0 ? (
-            <p className={emptyListStyle}>
-              {listed.isFirstPage ? "Nothing deleted." : "Nothing else deleted."}
-            </p>
-          ) : (
-            <DeletedList dioramas={listed.dioramas} now={Temporal.Now.instant().toString()} />
-          )}
-          {listed.nextCursor !== undefined && (
-            <div className={styles.more}>
-              <Link to={nextPageHref(listed.nextCursor)} className={button()}>
-                More
-              </Link>
-            </div>
-          )}
+          <DeletedList
+            orgSlug={principal.orgSlug}
+            page={input.page ?? 1}
+            input={z.encode(deletedInputSchema, input)}
+            rendered={{ data: listed.deleted, at: Temporal.Now.instant().toString() }}
+          />
         </>
+      ) : (
+        <p className={statusStyle}>Invalid page.</p>
       )}
     </OrgPage>
   );

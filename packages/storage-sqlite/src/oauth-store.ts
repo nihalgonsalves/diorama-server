@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 
 import { hasAccessSince, ofAccount } from "./accounts.ts";
+import { recordAccountChange, recordChange } from "./changes.ts";
 import {
   after,
   ago,
@@ -188,6 +189,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
       }),
       issueAccessToken(db, id, tokens),
       db.delete(grants).where(inArray(grants.id, evicted)),
+      recordChange(db, { subjectId: grant.userId, topic: "account", change: {} }),
     );
     return created.type === "committed"
       ? { type: "created", accessTokenExpiresAt: issuedAt(created.results[1]) }
@@ -287,12 +289,16 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
           ? { type: "issued", accessTokenExpiresAt: reused.accessTokenExpiresAt }
           : { type: "refused" };
       }
-      await db.delete(grants).where(eq(grants.id, reused.id));
+      const isReused = eq(grants.id, reused.id);
+      await db.batch([
+        recordAccountChange(db, grants, isReused),
+        db.delete(grants).where(isReused),
+      ]);
       return { type: "refused" };
     }),
 
   revokeGrant: async (clientId, of) => {
-    const isRevoked =
+    const isOfConnection =
       "connectionHash" in of
         ? eq(grants.connectionHash, of.connectionHash)
         : inArray(
@@ -304,7 +310,11 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
                 and(eq(accessTokens.tokenHash, of.accessTokenHash), isLive(accessTokens.expiresAt)),
               ),
           );
-    await db.delete(grants).where(and(eq(grants.clientId, clientId), isRevoked));
+    const isRevoked = and(eq(grants.clientId, clientId), isOfConnection);
+    await db.batch([
+      recordAccountChange(db, grants, isRevoked),
+      db.delete(grants).where(isRevoked),
+    ]);
   },
 
   connectedClients: async (userId) => {
@@ -334,6 +344,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
       );
     await db.batch([
       db.delete(authorizationCodes).where(isDisconnected(authorizationCodes)),
+      recordAccountChange(db, grants, isDisconnected(grants)),
       db.delete(grants).where(isDisconnected(grants)),
     ]);
   },

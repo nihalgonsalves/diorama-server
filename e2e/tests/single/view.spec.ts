@@ -4,6 +4,7 @@ import type { ContentHostMessage } from "@diorama-server/protocol/content-host";
 import { scriptJson } from "@diorama-server/protocol/shell";
 import { writeDataOutputSchema } from "@diorama-server/server/shared/data-tools";
 import {
+  archivedStateSchema,
   dioramaViewInputSchema,
   dioramaWithFilesSchema,
   deleteDioramaOutputSchema,
@@ -21,6 +22,7 @@ import {
 } from "../../src/fixtures.ts";
 import { hostStyles, showInHost } from "../../src/host.ts";
 import { callTool, connectMcp, publish, publishVersion } from "../../src/mcp.ts";
+import { chooseFromMenu } from "../../src/menus.ts";
 import {
   clipboardPage,
   hostStylesPage,
@@ -131,6 +133,114 @@ test("dioramas and thumbnails show in hosts that drop structured content", async
   await expect(view.locator('img[src^="data:image/svg+xml"]')).toBeAttached();
   await view.getByRole("link", { name: title }).click();
   await expect(diorama.getByRole("heading", { name: "Hello" })).toBeVisible();
+});
+
+test("the list shows a new diorama by itself, without telling the model", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const title = `Arrives ${crypto.randomUUID()}`;
+  await publish(client, "<h1>First</h1>", `${title} first`);
+  await page.clock.install();
+  const { view, events } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    capabilities: { updateModelContext: { text: {} } },
+  });
+  await expect(view.getByRole("link", { name: `${title} first` })).toBeVisible();
+
+  await publish(client, "<h1>Second</h1>", `${title} second`);
+  await page.clock.runFor("00:25");
+
+  await expect(view.getByRole("link", { name: `${title} second` })).toBeVisible();
+  expect(events.filter(({ type }) => type === "update-model-context")).toEqual([]);
+});
+
+test("the list stops refreshing by itself once the host refuses", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const title = `Refuses ${crypto.randomUUID()}`;
+  await publish(client, "<h1>First</h1>", title);
+  await page.clock.install();
+  const { view, toolCalls } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    rewriteToolCall: (params) => {
+      if (params.name === "list_dioramas") throw new Error("The person refused");
+      return params;
+    },
+  });
+  await expect(view.getByRole("link", { name: title })).toBeVisible();
+
+  await page.clock.runFor("00:25");
+  await expect(view.getByRole("alert")).toHaveText("Your library couldn't be refreshed.");
+  await page.clock.runFor("02:00");
+  await view.locator("body").evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await page.clock.runFor("00:05");
+
+  expect(toolCalls.filter((name) => name === "list_dioramas")).toHaveLength(1);
+  await expect(view.getByRole("link", { name: title })).toBeVisible();
+});
+
+test("the list refreshes at once when it comes back on screen", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  await publish(client, "<h1>First</h1>", `First ${marker}`);
+  await page.clock.install();
+  const { view } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: marker },
+  });
+  await expect(view.getByRole("link", { name: `First ${marker}` })).toBeVisible();
+  const later = view.getByRole("link", { name: `Later ${marker}` });
+
+  await page.locator("#view").evaluate((frame) => {
+    frame.style.marginTop = "300vh";
+  });
+  await view.getByRole("region", { name: "Library" }).evaluate(async (list) => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting === false) resolve(undefined);
+    });
+    observer.observe(list);
+    await promise;
+    observer.disconnect();
+  });
+  await publish(client, "<h1>Later</h1>", `Later ${marker}`);
+  await page.clock.runFor("00:45");
+  await expect(later).toHaveCount(0);
+
+  await page.locator("#view").scrollIntoViewIfNeeded();
+  await expect(later).toBeVisible();
+});
+
+test("an edit in the list keeps its text while the list changes behind it", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  const edited = await publish(client, "<h1>Edited</h1>", `Edited ${marker}`);
+  await page.clock.install();
+  const { view, toolCalls } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: marker },
+  });
+  await chooseFromMenu(view, `Edited ${marker}`, "Edit details…");
+  const dialog = view.getByRole("dialog", { name: "Edit details" });
+  await dialog.getByRole("textbox", { name: "Description" }).fill("Not saved yet");
+
+  await callTool(client, archivedStateSchema, "archive_diorama", { diorama_id: edited.id });
+  await publish(client, "<h1>Later</h1>", `Later ${marker}`);
+  // The second refresh starts only once the first has arrived.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor("00:10");
+      return toolCalls.filter((name) => name === "list_dioramas").length;
+    })
+    .toBeGreaterThan(1);
+  await expect(dialog.getByRole("textbox", { name: "Description" })).toHaveValue("Not saved yet");
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(view.getByRole("link", { name: `Later ${marker}` })).toBeVisible();
+  await expect(view.getByRole("link", { name: `Edited ${marker}` })).toBeHidden();
 });
 
 const hostActionsMessage = "Hello from the host actions page. This is a test message.";

@@ -1,0 +1,1 @@
+ALTER TABLE `changes` RENAME COLUMN `diorama_id` TO `subject_id`;

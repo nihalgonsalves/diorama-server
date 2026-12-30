@@ -49,7 +49,7 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
           proposedBy: principal.id,
           expiresAt: expiresWithinGrant(proposal.grantId, lifetime),
         }),
-        recordChange(db, { dioramaId, topic: "proposals", change: {} }),
+        recordChange(db, { subjectId: dioramaId, topic: "proposals", change: {} }),
       );
       return saved.type === "refused" ? "stale" : { outcome: "saved" };
     }),
@@ -83,7 +83,7 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
           .update(sharingProposals)
           .set({ status: decision, expiresAt: expiresIn(keepDecisionsFor) })
           .where(isPending),
-        recordChange(db, { dioramaId: current.dioramaId, topic: "proposals", change: {} }),
+        recordChange(db, { subjectId: current.dioramaId, topic: "proposals", change: {} }),
       );
       return decided.type === "refused" ? "stale" : { outcome: "decided" };
     }),

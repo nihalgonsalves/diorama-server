@@ -52,30 +52,29 @@ test("a new person's library follows them from connecting an app to their first 
   expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
 });
 
-test("a library that can't check for progress stays as it is, and recovers", async ({
+test("a library that can't follow changes stays as it is, and recovers", async ({
   page,
   browser,
 }) => {
+  const streams = "**/api/connected-apps/events";
+  let refusals = 0;
+  await page.route(streams, async (route) => {
+    refusals += 1;
+    await route.fulfill({ status: 500 });
+  });
   const person = `person-${crypto.randomUUID()}`;
   await openLibrary(page, person);
   const steps = page.getByRole("region", { name: "Make a diorama" });
   await steps.getByRole("button", { name: "Claude Code" }).click();
   const instructions = page.getByRole("dialog", { name: "Connect Claude Code" });
   await expect(instructions).toBeVisible();
-
-  const checks = "**/api/first-diorama?**";
-  let refusals = 0;
-  await page.route(checks, async (route) => {
-    refusals += 1;
-    await route.fulfill({ status: 500 });
-  });
   await expect.poll(() => refusals, { timeout: 15_000 }).toBeGreaterThan(1);
   await expect(instructions).toBeVisible();
-  await page.unroute(checks);
+  await page.unroute(streams);
 
   const { client } = await connectMcp(browser, person, { target });
   await client.close();
-  await expect(page.getByText(/” is connected$/)).toBeVisible();
+  await expect(page.getByText(/” is connected$/)).toBeVisible({ timeout: 10_000 });
   await expect(instructions).toBeVisible();
 });
 

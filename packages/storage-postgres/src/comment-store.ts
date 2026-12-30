@@ -23,7 +23,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 
 import { holdDioramaUntilTransactionEnds, recheckAccess } from "./access.ts";
-import { notifyChange } from "./change-feed.ts";
+import { notifyChanges } from "./change-feed.ts";
 import { emailWithin, versionOf } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
 import { existsIn, now, valueFor } from "./expressions.ts";
@@ -105,7 +105,7 @@ export const resolveThreads = async (
       ),
     )
     .returning({ id: comments.id });
-  if (changed.length > 0) await notifyChange(tx, dioramaId, "comments", {});
+  if (changed.length > 0) await notifyChanges(tx, [{ subjectId: dioramaId, topic: "comments" }]);
 };
 
 const nextSeq = async (tx: Transaction, dioramaId: string) => {
@@ -198,7 +198,7 @@ const deleteOwn = async (
         not(existsIn(replies, eq(replies.threadId, threadId))),
       ),
     );
-  await notifyChange(tx, dioramaId, "comments", {});
+  await notifyChanges(tx, [{ subjectId: dioramaId, topic: "comments" }]);
   return { outcome: "deleted" as const };
 };
 
@@ -254,7 +254,7 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
             .where(versionOf(dioramaId, versionId)),
         )
         .returning({ id: comments.id });
-      if (inserted) await notifyChange(tx, dioramaId, "comments", {});
+      if (inserted) await notifyChanges(tx, [{ subjectId: dioramaId, topic: "comments" }]);
       return inserted ? { outcome: "created" as const, id: inserted.id } : notFound;
     }),
 
@@ -281,7 +281,7 @@ export const createPostgresCommentStore = (db: Database): CommentStore => ({
           ),
         )
         .returning({ id: comments.id });
-      if (changed) await notifyChange(tx, dioramaId, "comments", {});
+      if (changed) await notifyChanges(tx, [{ subjectId: dioramaId, topic: "comments" }]);
       return { outcome: "changed" as const };
     }),
 

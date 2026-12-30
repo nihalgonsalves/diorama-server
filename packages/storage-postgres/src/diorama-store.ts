@@ -50,7 +50,7 @@ import {
   readDataRules,
   recheckAccess,
 } from "./access.ts";
-import { notifyChange } from "./change-feed.ts";
+import { librariesWith, notifyChanges, personLibraryOf } from "./change-feed.ts";
 import { ago, countInWindow, nameOfUser, sameMembership, slugOfOrg, expiresIn } from "./columns.ts";
 import { resolveThreads } from "./comment-store.ts";
 import {
@@ -344,12 +344,14 @@ export const purgeIf = async (
   condition: SQL | undefined,
 ) =>
   db.transaction(async (tx) => {
+    const libraries = await librariesWith(tx, [dioramaId]);
     const purged = await tx
       .delete(dioramas)
       .where(and(eq(dioramas.id, dioramaId), condition))
       .returning({ id: dioramas.id });
     if (purged.length === 0) return notFound;
     await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
+    await notifyChanges(tx, libraries);
     return { outcome: "purged" as const };
   });
 
@@ -364,7 +366,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, { limit, after }) => {
+  listDeletedBy: async (principal, { limit, after, offset = 0 }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
@@ -375,7 +377,8 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       ),
     )
       .orderBy(desc(dioramas.deletedAt), desc(dioramas.id))
-      .limit(limit);
+      .limit(limit)
+      .offset(offset);
     return deletedFromRows(rows);
   },
 
@@ -384,7 +387,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   listContributors: async ({ dioramaId, principal }) =>
     listContributors(db, dioramaId, principal.orgId),
 
-  listVisibleTo: async (principal, { limit, after, terms, archived, scope }) => {
+  listVisibleTo: async (principal, { limit, after, offset = 0, terms, archived, scope }) => {
     const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
     const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
       direct: [ownership, ownEntry, guest],
@@ -400,11 +403,12 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
         ...terms.map((term) => ilike(sql`${searchableText}`, containing(term))),
       ),
-      limit,
+      offset + limit,
     );
     const rows = await selectDioramas(db, principal, sql`${dioramas.id} in (${page})`)
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
-      .limit(limit);
+      .limit(limit)
+      .offset(offset);
     return rows.map(dioramaForMember);
   },
 
@@ -420,23 +424,35 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   },
 
   setPinned: async ({ dioramaId, principal: { id: userId } }, pinned) => {
-    await (pinned
-      ? db.insert(dioramaPins).values({ userId, dioramaId }).onConflictDoNothing()
-      : db
-          .delete(dioramaPins)
-          .where(and(eq(dioramaPins.userId, userId), eq(dioramaPins.dioramaId, dioramaId))));
+    await db.transaction(async (tx) => {
+      const changed = await (pinned
+        ? tx
+            .insert(dioramaPins)
+            .values({ userId, dioramaId })
+            .onConflictDoNothing()
+            .returning({ userId: dioramaPins.userId })
+        : tx
+            .delete(dioramaPins)
+            .where(and(eq(dioramaPins.userId, userId), eq(dioramaPins.dioramaId, dioramaId)))
+            .returning({ userId: dioramaPins.userId }));
+      await notifyChanges(tx, changed.map(personLibraryOf));
+    });
   },
 
   setArchived: async ({ dioramaId }, archived) => {
-    await db
-      .update(dioramas)
-      .set({ archivedAt: archived ? now : null })
-      .where(
-        and(
-          liveDiorama(dioramaId),
-          archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
-        ),
-      );
+    await db.transaction(async (tx) => {
+      const changed = await tx
+        .update(dioramas)
+        .set({ archivedAt: archived ? now : null })
+        .where(
+          and(
+            liveDiorama(dioramaId),
+            archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
+          ),
+        )
+        .returning({ id: dioramas.id });
+      if (changed.length > 0) await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
+    });
   },
 
   getVersion: async ({ dioramaId, principal }, versionId) => {
@@ -530,6 +546,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         orgId,
       );
       if (draft) await deleteDraft(tx, draft);
+      await notifyChanges(tx, await librariesWith(tx, [id]));
       return { outcome: "created", diorama: dioramaFromRows(diorama, version) };
     }),
 
@@ -580,7 +597,10 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
 
       if (resolves) await resolveThreads(tx, resolves.access, resolves.threadIds);
       if (draft) await deleteDraft(tx, draft);
-      await notifyChange(tx, dioramaId, "versions", {});
+      await notifyChanges(tx, [
+        { subjectId: dioramaId, topic: "versions" },
+        ...(await librariesWith(tx, [dioramaId])),
+      ]);
       const { unarchived, ...row } = diorama;
       return {
         outcome: "published" as const,
@@ -589,14 +609,17 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       };
     }),
 
-  restoreDiorama: async ({ dioramaId }) => {
-    const restored = await db
-      .update(dioramas)
-      .set({ deletedAt: null })
-      .where(deletedDiorama(dioramaId))
-      .returning({ id: dioramas.id });
-    return restored.length === 0 ? notFound : { outcome: "restored" };
-  },
+  restoreDiorama: async ({ dioramaId }) =>
+    db.transaction(async (tx) => {
+      const restored = await tx
+        .update(dioramas)
+        .set({ deletedAt: null })
+        .where(deletedDiorama(dioramaId))
+        .returning({ id: dioramas.id });
+      if (restored.length === 0) return notFound;
+      await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
+      return { outcome: "restored" };
+    }),
 
   purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
     purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
@@ -708,8 +731,11 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       if (deleted.length === 0) return notFound;
       await tx.delete(invitations).where(eq(invitations.dioramaId, dioramaId));
       // Watchers read again, and find it missing.
-      await notifyChange(tx, dioramaId, "comments", {});
-      await notifyChange(tx, dioramaId, "versions", {});
+      await notifyChanges(tx, [
+        { subjectId: dioramaId, topic: "comments" },
+        { subjectId: dioramaId, topic: "versions" },
+        ...(await librariesWith(tx, [dioramaId])),
+      ]);
       return { outcome: "deleted" };
     }),
 });

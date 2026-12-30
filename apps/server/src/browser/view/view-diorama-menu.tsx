@@ -41,6 +41,7 @@ export const ViewDioramaMenu = ({
   pinned,
   archived,
   versionChoice,
+  onMenuOrDialogOpenChange,
 }: {
   id: TypeId<"dio">;
   role: Role;
@@ -53,6 +54,7 @@ export const ViewDioramaMenu = ({
   pinned: boolean;
   archived: boolean;
   versionChoice?: VersionChoice | undefined;
+  onMenuOrDialogOpenChange?: ((isOpen: boolean) => void) | undefined;
 }) => {
   const queryClient = useQueryClient();
   const canOpenLinks = useAtomValue(hostCapabilitiesAtom)?.openLinks !== undefined;
@@ -171,6 +173,7 @@ export const ViewDioramaMenu = ({
       duplication={duplication}
       pinning={pinning}
       versionChoice={versionChoice}
+      onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
       share={
         canOpenLinks
           ? {

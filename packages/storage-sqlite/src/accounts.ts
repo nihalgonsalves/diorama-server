@@ -2,6 +2,7 @@ import type { ProviderAccount, SignIn } from "@diorama-server/core/auth/principa
 import { and, eq, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
+import { recordAccountChange } from "./changes.ts";
 import { instantOf } from "./columns.ts";
 import type { Database } from "./database.ts";
 import { existsIn, now } from "./expressions.ts";
@@ -46,6 +47,7 @@ export const endAccess = (
       ofSignInsUntil === "now" ? undefined : lte(table.signedInAt, ofSignInsUntil),
     );
   return [
+    recordAccountChange(db, accounts, ofAccount(accounts, account)),
     db
       .update(accounts)
       .set({

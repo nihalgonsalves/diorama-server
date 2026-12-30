@@ -138,7 +138,7 @@ it("the content server can't use up or replace the numbers of changes", async ()
   const content = open({ authorizer: authorizeContent });
   const insert = (id: string, conflict = "") => {
     content.connection.exec(
-      `insert ${conflict} into changes (id, diorama_id, topic, change) values (${id}, 'x', 'data', '{}')`,
+      `insert ${conflict} into changes (id, subject_id, topic, change) values (${id}, 'x', 'data', '{}')`,
     );
   };
   insert("null");

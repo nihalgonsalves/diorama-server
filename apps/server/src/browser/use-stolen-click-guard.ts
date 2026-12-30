@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 
 const undisturbedTime = Temporal.Duration.from({ seconds: 1 });
 
-/** A window that closes, or a control that appears, just before a click can get that click. */
-export const useStolenClickGuard = () => {
-  const [state, setState] = useState<"waiting" | "ready">("waiting");
+/**
+ * A window that closes, or a control that appears or moves, just before a click can get that click.
+ * `arrangement` changes when the controls move.
+ */
+export const useStolenClickGuard = (arrangement?: string) => {
+  const [readyFor, setReadyFor] = useState<{ arrangement: string | undefined }>();
 
   useEffect(() => {
     const listeners = new AbortController();
@@ -13,13 +16,13 @@ export const useStolenClickGuard = () => {
     const reset = () => {
       clearTimeout(timer);
       timer = undefined;
-      setState("waiting");
+      setReadyFor(undefined);
     };
     const startWaiting = () => {
       reset();
       timer = setTimeout(() => {
         timer = undefined;
-        setState("ready");
+        setReadyFor({ arrangement });
       }, undisturbedTime.total("milliseconds"));
     };
     const restartIfWaiting = () => {
@@ -47,7 +50,7 @@ export const useStolenClickGuard = () => {
       listeners.abort();
       clearTimeout(timer);
     };
-  }, []);
+  }, [arrangement]);
 
-  return state;
+  return readyFor && readyFor.arrangement === arrangement ? "ready" : "waiting";
 };

@@ -1,7 +1,7 @@
 import { notFound } from "../../auth/authorization.ts";
 import type { Role } from "../../auth/roles.ts";
 import type { ChangeFeed } from "../../changes/change-feed.ts";
-import { watchChanges } from "../../changes/watch.ts";
+import { watchChanges, whileAccessible } from "../../changes/watch.ts";
 import { type FileStore, locationOf, streamStored } from "../../content/file-store.ts";
 import { storedVersionArchive } from "../../content/version-archive.ts";
 import type { DioramaStore, DioramaVersion } from "../diorama-store.ts";
@@ -103,9 +103,7 @@ export const createReading = ({
     ) =>
       watchChanges({
         changes,
-        dioramaId: id,
-        topic: "versions",
-        followsAccess: true,
+        ...whileAccessible(id, "versions"),
         refresh: async () => {
           onVersions(await view(id));
         },

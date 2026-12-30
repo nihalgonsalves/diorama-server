@@ -18,7 +18,7 @@ import { and, count, eq, gt, gte, inArray, lt, lte, type SQL, sql } from "drizzl
 
 import { holdDioramaUntilTransactionEnds, readDataRules, recheckAccess } from "./access.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
-import { notifyChange } from "./change-feed.ts";
+import { notifyDataChange } from "./change-feed.ts";
 import { ago, emailForOwnerOf } from "./columns.ts";
 import { recordContributor } from "./contributors.ts";
 import { documentColumns, selectQuery } from "./data-queries.ts";
@@ -141,7 +141,7 @@ const deletePrivateDocuments = async (tx: Transaction, dioramaId: string, userId
       bytes: state.bytes - cleared.bytes,
     })
     .where(eq(pageData.dioramaId, dioramaId));
-  await notifyChange(tx, dioramaId, "data", { seq, paths: null });
+  await notifyDataChange(tx, dioramaId, { seq, paths: null });
 };
 
 const clearPrivateArea = async (
@@ -323,7 +323,7 @@ export const createPostgresDataStore = (db: Database): DataStore => {
               lte(pageDataWrites.at, ago(dataQuotas.writes.per)),
             ),
           );
-        await notifyChange(tx, dioramaId, "data", {
+        await notifyDataChange(tx, dioramaId, {
           seq: version,
           paths: changes.map(({ path }) => path),
         });

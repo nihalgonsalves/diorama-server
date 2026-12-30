@@ -10,6 +10,7 @@ import {
   newCommentSchema,
   resolveCommentInputSchema,
 } from "./comments.ts";
+import { connectedAppSchema } from "./connected-apps.ts";
 import {
   dioramaIdInputSchema,
   dioramaSummarySchema,
@@ -32,6 +33,12 @@ import {
   inviteInputSchema,
   inviteResultSchema,
 } from "./invitations.ts";
+import {
+  deletedInputSchema,
+  deletedListSchema,
+  libraryInputSchema,
+  librarySchema,
+} from "./library.ts";
 import { memberSummarySchema } from "./member.ts";
 import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
 import { proposalIdInputSchema, sharingProposalSchema } from "./sharing-proposals.ts";
@@ -44,6 +51,7 @@ import {
   notMembersDataSchema,
   saveSharingInputSchema,
 } from "./sharing.ts";
+import { signedInBrowserSchema } from "./signed-in-browsers.ts";
 import { authorshipSchema } from "./untrusted.ts";
 
 export const apiPrefix = "/api";
@@ -51,13 +59,6 @@ export const apiPrefix = "/api";
 export const bootstrapResultSchema = z.object({
   url: z.url({ protocol: /^https?$/ }),
   title: z.string(),
-});
-
-export const firstDioramaScopeSchema = z.enum(["direct", "owned"]);
-
-export const firstDioramaProgressSchema = z.object({
-  connected_apps: z.array(z.string()),
-  has_dioramas: z.boolean(),
 });
 
 const procedure = oc.errors({ UNAUTHORIZED: {}, NOT_FOUND: {}, FORBIDDEN: {} });
@@ -342,14 +343,25 @@ export const apiContract = {
       })
       .input(clearPrivateAreaInputSchema),
   },
-  firstDiorama: {
-    progress: procedure
-      .route({ method: "GET", path: "/first-diorama" })
-      .input(z.object({ scope: firstDioramaScopeSchema }))
-      .output(firstDioramaProgressSchema),
+  /** Not for views, which list through MCP tools. */
+  library: {
+    watch: procedure
+      .route({ method: "GET", path: "/library/events" })
+      .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
+      .input(libraryInputSchema)
+      .output(eventIterator(librarySchema)),
+    watchDeleted: procedure
+      .route({ method: "GET", path: "/library/deleted/events" })
+      .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
+      .input(deletedInputSchema)
+      .output(eventIterator(deletedListSchema)),
   },
   /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
   connectedApps: {
+    watch: procedure
+      .route({ method: "GET", path: "/connected-apps/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .output(eventIterator(z.array(connectedAppSchema))),
     disconnect: procedure
       .route({ method: "POST", path: "/connected-apps/disconnect", successStatus: 204 })
       .input(z.object({ client_id: z.string().min(1) })),
@@ -361,6 +373,10 @@ export const apiContract = {
   },
   /** Not for views either: only a person in their browser signs out others. */
   signedInBrowsers: {
+    watch: procedure
+      .route({ method: "GET", path: "/signed-in-browsers/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .output(eventIterator(z.array(signedInBrowserSchema))),
     signOut: procedure
       .route({ method: "POST", path: "/signed-in-browsers/sign-out", successStatus: 204 })
       .input(z.object({ id: z.uuid() })),

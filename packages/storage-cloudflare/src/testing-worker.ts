@@ -1,6 +1,6 @@
 import { Diorama } from "./diorama-object.ts";
 
-export { default } from "./worker.ts";
+export { ChangeRelay, default } from "./worker.ts";
 
 /** Lets a test stop a write between its access read and its commit. */
 export class TestDiorama extends Diorama {

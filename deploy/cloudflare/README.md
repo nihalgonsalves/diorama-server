@@ -57,7 +57,10 @@ Omit `--with-secrets` on later releases to retain existing values. For
 
 The deploy command applies D1 migrations, then deploys storage before content and app. It doesn't
 check that the app works, and a new domain can take a few minutes. Migrations must work with the
-previous release. Rolling back code leaves the data in place.
+previous release. Rolling back code leaves the data in place. Don't roll back past a release that
+adds a Durable Object class: Cloudflare
+[refuses that](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/),
+so fix the problem in a new release.
 
 The [Worker definitions](../../apps/workers/src/workers.ts) own routes, bindings, schedules and the
 queue consumer. [Cloudflare CLI](https://developers.cloudflare.com/cf/projects/) runs with

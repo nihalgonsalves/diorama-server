@@ -47,7 +47,7 @@ import {
   readDataRules,
   recheckAccess,
 } from "./access.ts";
-import { recordChange } from "./changes.ts";
+import { recordChange, recordLibraryChange } from "./changes.ts";
 import {
   ago,
   countInWindow,
@@ -361,6 +361,7 @@ export const purgeIf = async (
   const purged = await commitIf(
     db,
     existsIn(dioramas, and(eq(dioramas.id, dioramaId), condition)),
+    ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
     db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
     db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
   );
@@ -378,7 +379,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, { limit, after }) => {
+  listDeletedBy: async (principal, { limit, after, offset = 0 }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
@@ -389,7 +390,8 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       ),
     )
       .orderBy(desc(dioramas.deletedAt), desc(dioramas.id))
-      .limit(limit);
+      .limit(limit)
+      .offset(offset);
     return deletedFromRows(rows);
   },
 
@@ -398,7 +400,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   listContributors: async ({ dioramaId, principal }) =>
     listContributors(db, dioramaId, principal.orgId),
 
-  listVisibleTo: async (principal, { limit, after, terms, archived, scope }) => {
+  listVisibleTo: async (principal, { limit, after, offset = 0, terms, archived, scope }) => {
     const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
     const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
       direct: [ownership, ownEntry, guest],
@@ -414,11 +416,12 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
         after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
         ...terms.map(contains),
       ),
-      limit,
+      offset + limit,
     );
     const rows = await selectDioramas(db, principal, sql`${dioramas.id} in (${page})`)
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
-      .limit(limit);
+      .limit(limit)
+      .offset(offset);
     return rows.map(dioramaForMember);
   },
 
@@ -434,23 +437,32 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   },
 
   setPinned: async ({ dioramaId, principal: { id: userId } }, pinned) => {
-    await (pinned
-      ? db.insert(dioramaPins).values({ userId, dioramaId }).onConflictDoNothing()
-      : db
-          .delete(dioramaPins)
-          .where(and(eq(dioramaPins.userId, userId), eq(dioramaPins.dioramaId, dioramaId))));
+    const isPin = and(eq(dioramaPins.userId, userId), eq(dioramaPins.dioramaId, dioramaId));
+    const isPinned = existsIn(dioramaPins, isPin);
+    await db.batch([
+      recordChange(
+        db,
+        { subjectId: userId, topic: "person-library", change: {} },
+        pinned ? not(isPinned) : isPinned,
+      ),
+      pinned
+        ? db.insert(dioramaPins).values({ userId, dioramaId }).onConflictDoNothing()
+        : db.delete(dioramaPins).where(isPin),
+    ]);
   },
 
   setArchived: async ({ dioramaId }, archived) => {
-    await db
-      .update(dioramas)
-      .set({ archivedAt: archived ? now : null })
-      .where(
-        and(
-          liveDiorama(dioramaId),
-          archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
-        ),
-      );
+    const isChanging = and(
+      liveDiorama(dioramaId),
+      archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
+    );
+    await db.batch([
+      ...recordLibraryChange(db, isChanging),
+      db
+        .update(dioramas)
+        .set({ archivedAt: archived ? now : null })
+        .where(isChanging),
+    ]);
   },
 
   getVersion: async ({ dioramaId, principal }, versionId) => {
@@ -540,6 +552,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
           files,
           orgId,
         ),
+        ...recordLibraryChange(db, eq(dioramas.id, id)),
         ...(draft ? [deleteDraft(db, draft.id)] : []),
       );
       if (created.type === "refused") return "stale";
@@ -609,7 +622,8 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
           files,
           principal.orgId,
         ),
-        recordChange(db, { dioramaId, topic: "versions", change: {} }),
+        recordChange(db, { subjectId: dioramaId, topic: "versions", change: {} }),
+        ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
         ...(resolves ? resolveThreads(db, resolves.access, resolves.threadIds) : []),
         ...(draft ? [deleteDraft(db, draft.id)] : []),
       );
@@ -624,12 +638,13 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     }),
 
   restoreDiorama: async ({ dioramaId }) => {
-    const restored = await db
-      .update(dioramas)
-      .set({ deletedAt: null })
-      .where(deletedDiorama(dioramaId))
-      .returning({ id: dioramas.id });
-    return restored.length === 0 ? notFound : { outcome: "restored" };
+    const restored = await commitIf(
+      db,
+      existsIn(dioramas, deletedDiorama(dioramaId)),
+      db.update(dioramas).set({ deletedAt: null }).where(eq(dioramas.id, dioramaId)),
+      ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
+    );
+    return restored.type === "refused" ? notFound : { outcome: "restored" };
   },
 
   purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
@@ -729,8 +744,9 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       db.update(dioramas).set({ deletedAt: now }).where(eq(dioramas.id, dioramaId)),
       db.delete(invitations).where(eq(invitations.dioramaId, dioramaId)),
       // Watchers read again, and find it missing.
-      recordChange(db, { dioramaId, topic: "comments", change: {} }),
-      recordChange(db, { dioramaId, topic: "versions", change: {} }),
+      recordChange(db, { subjectId: dioramaId, topic: "comments", change: {} }),
+      recordChange(db, { subjectId: dioramaId, topic: "versions", change: {} }),
+      ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
     );
     return deleted.type === "refused" ? notFound : { outcome: "deleted" };
   },

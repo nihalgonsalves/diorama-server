@@ -20,6 +20,7 @@ import {
 } from "drizzle-orm";
 
 import { holdAccessUntilTransactionEnds, ofAccount } from "./accounts.ts";
+import { accountOf, notifyChanges } from "./change-feed.ts";
 import {
   ago,
   expiresIn,
@@ -107,6 +108,11 @@ const grantExpiry = (
   return fromSignIn ? sql`least(${expiry}, ${afterSignIn(signIn, fromSignIn)})` : expiry;
 };
 
+const endGrantsWhere = async (tx: Transaction, isEnding: SQL | undefined) => {
+  const ended = await tx.delete(grants).where(isEnding).returning({ userId: grants.userId });
+  await notifyChanges(tx, ended.map(accountOf));
+};
+
 export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
   savePendingConsent: async ({ idHash, sessionIdHash }, authorization, { ttl, maxPerUser }) =>
     db.transaction(async (tx) => {
@@ -179,6 +185,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         .orderBy(desc(grants.createdAt))
         .offset(maxGrantsPerUser);
       await tx.delete(grants).where(inArray(grants.id, evicted));
+      await notifyChanges(tx, [accountOf(grant)]);
       return { type: "created", accessTokenExpiresAt };
     }),
 
@@ -271,7 +278,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
           ? { type: "issued", accessTokenExpiresAt: reused.accessTokenExpiresAt }
           : { type: "refused" };
       }
-      await tx.delete(grants).where(eq(grants.id, reused.id));
+      await endGrantsWhere(tx, eq(grants.id, reused.id));
       return { type: "refused" };
     }),
 
@@ -288,7 +295,9 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
                 and(eq(accessTokens.tokenHash, of.accessTokenHash), isLive(accessTokens.expiresAt)),
               ),
           );
-    await db.delete(grants).where(and(eq(grants.clientId, clientId), isRevoked));
+    await db.transaction(async (tx) =>
+      endGrantsWhere(tx, and(eq(grants.clientId, clientId), isRevoked)),
+    );
   },
 
   connectedClients: async (userId) => {
@@ -318,7 +327,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
       );
     await db.transaction(async (tx) => {
       await tx.delete(authorizationCodes).where(isDisconnected(authorizationCodes));
-      await tx.delete(grants).where(isDisconnected(grants));
+      await endGrantsWhere(tx, isDisconnected(grants));
     });
   },
 

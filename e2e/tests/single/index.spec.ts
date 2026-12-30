@@ -15,8 +15,8 @@ import {
 } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { expectHydrated } from "../../src/hydration.ts";
-import { callTool, publish } from "../../src/mcp.ts";
-import { listTab, type Scope, showStatus } from "../../src/menus.ts";
+import { callTool, publish, publishVersion } from "../../src/mcp.ts";
+import { chooseFromMenu, listTab, type Scope, showStatus } from "../../src/menus.ts";
 import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl } from "../../src/stack.ts";
 
@@ -285,10 +285,10 @@ test("in a chat, in full screen, More loads the next page of the list", async ({
   });
   await expect(view.getByRole("link", { name: newer })).toBeVisible();
   await expect(view.getByRole("link", { name: older })).toBeHidden();
-  await view.getByRole("link", { name: "More" }).click();
+  await view.getByRole("button", { name: "More" }).click();
   await expect(view.getByRole("link", { name: older })).toBeVisible();
   await expect(view.getByRole("link", { name: newer })).toBeVisible();
-  await expect(view.getByRole("link", { name: "More" })).toBeHidden();
+  await expect(view.getByRole("button", { name: "More" })).toBeHidden();
   await expect
     .poll(() => JSON.stringify(events.findLast(({ type }) => type === "update-model-context")))
     .toContain(older);
@@ -447,4 +447,92 @@ test("in a chat, tabs keep the search and Archived", async ({ page, mcp, share }
   });
   await expect(listTab(view, "Shared with me")).toHaveAttribute("aria-current", "true");
   await changeTabsAndFilters(view, marker);
+});
+
+test("the open index follows what an agent publishes", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  await openSignedIn(page, `${homeUrl}?q=${marker}`, alice);
+  await expect(page.getByText(`No results for “${marker}”`)).toBeVisible();
+  await markDocument(page);
+
+  const diorama = await publish(client, "<h1>First</h1>", `First ${marker}`);
+  await expect(page.getByRole("link", { name: `First ${marker}` })).toBeVisible();
+  await publishVersion(client, diorama, `<title>Renamed ${marker}</title>`);
+  await expect(page.getByRole("link", { name: `Renamed ${marker}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: `First ${marker}` })).toBeHidden();
+  expect(await isSameDocument(page)).toBe(true);
+});
+
+test("the open index follows what others share, and stop sharing", async ({ page, mcp, share }) => {
+  const marker = crypto.randomUUID();
+  const diorama = await publish(await mcp(alice), "<h1>Shared</h1>", `Shared ${marker}`);
+  await openSignedIn(page, `${homeUrl}?q=${marker}`, bob);
+  await expect(page.getByText(`No results for “${marker}”`)).toBeVisible();
+
+  await share(diorama.id, { people: { [bob]: "viewer" } });
+  await expect(page.getByRole("link", { name: `Shared ${marker}` })).toBeVisible();
+  await share(diorama.id, {});
+  await expect(page.getByRole("link", { name: `Shared ${marker}` })).toBeHidden();
+});
+
+test("a dialog opened from a card keeps its text while the index changes, even if its card goes", async ({
+  page,
+  context,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  const edited = `Edited ${marker}`;
+  const later = `Later ${marker}`;
+  const diorama = await publish(client, "<h1>Edited</h1>", edited);
+  await openSignedIn(page, `${homeUrl}?q=${marker}`, alice);
+  await chooseFromMenu(page, edited, "Edit details…");
+  const description = page.getByRole("dialog").getByRole("textbox", { name: "Description" });
+  await description.fill("Not saved yet");
+  const otherTab = await context.newPage();
+  await otherTab.goto(page.url());
+
+  await callTool(client, archivedStateSchema, "archive_diorama", { diorama_id: diorama.id });
+  await publish(client, "<h1>Later</h1>", later);
+  await expect(otherTab.getByRole("link", { name: later })).toBeVisible();
+  await expect(description).toHaveValue("Not saved yet");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("link", { name: later })).toBeVisible();
+  await expect(page.getByRole("link", { name: edited })).toBeHidden();
+});
+
+test("the library's pages lead both ways, and follow changes on the pages before them", async ({
+  page,
+  mcp,
+}) => {
+  test.slow();
+  const client = await mcp(alice);
+  const marker = crypto.randomUUID();
+  const titleOf = (index: number) => `Page ${marker} no. ${index}`;
+  for (let index = 1; index <= 49; index += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- the list orders them by when they were published
+    await publish(client, "<p>Page</p>", titleOf(index));
+  }
+  const cardOf = (index: number) => page.getByRole("link", { name: `${titleOf(index)} Version` });
+  const cards = page.getByRole("link", { name: marker });
+  const pages = page.getByRole("navigation", { name: "Pages" });
+  await openSignedIn(page, `${homeUrl}?q=${marker}`, alice);
+  await expect(cards).toHaveCount(48);
+  await expect(pages.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+  await pages.getByRole("link", { name: "Next" }).click();
+  await expect(cardOf(1)).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await expect(pages.getByRole("button", { name: "Next" })).toBeDisabled();
+  await page.reload();
+  await expect(cardOf(1)).toBeVisible();
+
+  await publish(client, "<p>Page</p>", titleOf(50));
+  await expect(cardOf(2)).toBeVisible();
+  await expect(cards).toHaveCount(2);
+
+  await pages.getByRole("link", { name: "Previous" }).click();
+  await expect(cardOf(50)).toBeVisible();
+  await expect(cards).toHaveCount(48);
 });

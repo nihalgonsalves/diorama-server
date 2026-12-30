@@ -75,9 +75,9 @@ test("unknown paths are not found, signed in or not", async ({ page, mcp }) => {
   await page.goto(new URL("/no-such-page", appUrl).href);
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
 
-  expect(await statusOf(`${homeUrl}?cursor=not-a-cursor`)).toBe(400);
-  expect(await statusOf(`${homeUrl}/deleted?cursor=not-a-cursor`)).toBe(400);
+  expect(await statusOf(`${homeUrl}?page=0`)).toBe(400);
+  expect(await statusOf(`${homeUrl}/deleted?page=0`)).toBe(400);
   expect(await statusOf(`${diorama.url}?path=${"a".repeat(3000)}`)).toBe(400);
-  await page.goto(`${homeUrl}?cursor=not-a-cursor`);
+  await page.goto(`${homeUrl}?page=0`);
   await expect(page.getByText("Invalid search or page.")).toBeVisible();
 });

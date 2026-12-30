@@ -484,12 +484,15 @@ it("clears one person's private area, and tells subscribers", async ({ onTestFin
 
   const heard: { seq: number; paths: readonly string[] | null }[] = [];
   const opened = Promise.withResolvers<undefined>();
-  const subscription = changes.subscribe(dioramaId, "data", {
-    onChange: (change) => heard.push(change),
-    onOpen: () => {
-      opened.resolve(undefined);
+  const subscription = changes.subscribe(
+    { subjectId: dioramaId, topic: "data" },
+    {
+      onChange: (change) => heard.push(change),
+      onOpen: () => {
+        opened.resolve(undefined);
+      },
     },
-  });
+  );
   onTestFinished(async () => subscription[Symbol.asyncDispose]());
   await opened.promise;
 
@@ -633,12 +636,15 @@ it("tells subscribers of every write to their diorama, once it commits", async (
   const other = await setup();
   const heard: { seq: number; paths: readonly string[] | null }[] = [];
   const opened = Promise.withResolvers<undefined>();
-  const subscription = changes.subscribe(dioramaId, "data", {
-    onChange: (change) => heard.push(change),
-    onOpen: () => {
-      opened.resolve(undefined);
+  const subscription = changes.subscribe(
+    { subjectId: dioramaId, topic: "data" },
+    {
+      onChange: (change) => heard.push(change),
+      onOpen: () => {
+        opened.resolve(undefined);
+      },
     },
-  });
+  );
   onTestFinished(async () => subscription[Symbol.asyncDispose]());
   await opened.promise;
 
@@ -763,12 +769,15 @@ it("closes a subscription while another one starts", async () => {
   const { changes, dioramaId } = await setup();
   const subscribe = async () => {
     const opened = Promise.withResolvers<undefined>();
-    const subscription = changes.subscribe(dioramaId, "data", {
-      onChange: () => undefined,
-      onOpen: () => {
-        opened.resolve(undefined);
+    const subscription = changes.subscribe(
+      { subjectId: dioramaId, topic: "data" },
+      {
+        onChange: () => undefined,
+        onOpen: () => {
+          opened.resolve(undefined);
+        },
       },
-    });
+    );
     await opened.promise;
     return subscription;
   };

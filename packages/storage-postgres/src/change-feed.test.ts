@@ -70,12 +70,15 @@ it("leaves out the paths of a write that changed too many for a notification", a
   const diorama = await publishTestPage(storage(), member);
   const heard: unknown[] = [];
   const opened = Promise.withResolvers<undefined>();
-  const subscription = changes.subscribe(diorama.id, "data", {
-    onChange: (change) => heard.push(change),
-    onOpen: () => {
-      opened.resolve(undefined);
+  const subscription = changes.subscribe(
+    { subjectId: diorama.id, topic: "data" },
+    {
+      onChange: (change) => heard.push(change),
+      onOpen: () => {
+        opened.resolve(undefined);
+      },
     },
-  });
+  );
   onTestFinished(async () => subscription[Symbol.asyncDispose]());
   await opened.promise;
   await store.write(accessTo(member, "read", { ...diorama, dataRules: [] }), {

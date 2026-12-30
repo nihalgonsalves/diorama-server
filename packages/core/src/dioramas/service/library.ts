@@ -1,6 +1,8 @@
 import { authorize, notFound } from "../../auth/authorization.ts";
 import type { DioramaAction } from "../../auth/diorama-actions.ts";
 import type { Principal } from "../../auth/principal.ts";
+import type { ChangeFeed } from "../../changes/change-feed.ts";
+import { accessRecheckInterval, watchChanges } from "../../changes/watch.ts";
 import { type FileStore, locationOf } from "../../content/file-store.ts";
 import type { DioramaStore, ListScope } from "../diorama-store.ts";
 import { deletePurgedFiles } from "../file-deletions.ts";
@@ -11,17 +13,22 @@ import { invalid } from "./outcomes.ts";
 
 const pinnedShown = 24;
 
+/** An org's busiest moments would otherwise have every open library read without a pause. */
+const libraryRefreshGap = Temporal.Duration.from({ seconds: 1 });
+
 const searchTerms = (query: string) => [...new Set(query.split(/\s+/).filter(Boolean))];
 
 export const createLibrary = ({
   principal,
   dioramas,
   files,
+  changes,
   accessLookup: { getAllowed, getReadable },
 }: {
   principal: Principal;
   dioramas: DioramaStore;
   files: FileStore;
+  changes: ChangeFeed;
   accessLookup: AccessLookup;
 }) => {
   const getAllowedDeleted = async <Action extends DioramaAction>(id: string, action: Action) =>
@@ -32,12 +39,14 @@ export const createLibrary = ({
     list: async ({
       limit,
       cursor,
+      offset = 0,
       query,
       archived: archivedAsked,
       scope: scopeAsked,
     }: {
       limit: number;
       cursor?: string | undefined;
+      offset?: number | undefined;
       query?: string | undefined;
       archived?: boolean | undefined;
       scope?: ListScope | undefined;
@@ -62,11 +71,12 @@ export const createLibrary = ({
         dioramas.listVisibleTo(principal, {
           limit: limit + 1,
           after,
+          offset,
           terms,
           archived,
           scope,
         }),
-        after === undefined && terms.length === 0 && !archived && scope === "direct"
+        after === undefined && offset === 0 && terms.length === 0 && !archived && scope === "direct"
           ? dioramas.listPinnedBy(principal, pinnedShown)
           : undefined,
       ]);
@@ -86,6 +96,17 @@ export const createLibrary = ({
             : undefined,
       };
     },
+
+    /** Also refreshes for changes that this person may not see, so callers mustn't reveal that it did. */
+    watchLibrary: (listener: { refresh: () => Promise<void>; onError: (error: unknown) => void }) =>
+      watchChanges({
+        changes,
+        source: { subjectId: principal.orgId, topic: "org-library" },
+        alsoFollows: [{ subjectId: principal.id, topic: "person-library" }],
+        recheckEvery: accessRecheckInterval,
+        refreshAtMostEvery: libraryRefreshGap,
+        ...listener,
+      }),
 
     setPinned: async (id: string, pinned: boolean) => {
       const access = await getReadable(id);
@@ -107,10 +128,18 @@ export const createLibrary = ({
       return dioramas.deleteDiorama(access);
     },
 
-    listDeleted: async ({ limit, cursor }: { limit: number; cursor?: string | undefined }) => {
+    listDeleted: async ({
+      limit,
+      cursor,
+      offset = 0,
+    }: {
+      limit: number;
+      cursor?: string | undefined;
+      offset?: number | undefined;
+    }) => {
       const after = cursor === undefined ? undefined : deletedCursor.decode(cursor);
       if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
-      const page = await dioramas.listDeletedBy(principal, { limit: limit + 1, after });
+      const page = await dioramas.listDeletedBy(principal, { limit: limit + 1, after, offset });
       const shown = page.slice(0, limit);
       const last = shown.at(-1);
       return {

@@ -299,6 +299,7 @@ export const startServer = async (
     members: stores.members,
     providerCheckStore: stores.providerChecks,
     sessions: stores.sessions,
+    changes: stores.changes,
     accountDeletions: stores.accountDeletions,
     sendAccountDeleted: sendEmail && createAccountDeletedSender({ config: appConfig, sendEmail }),
     invitations: stores.invitations,

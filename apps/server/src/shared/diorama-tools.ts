@@ -6,7 +6,7 @@ import {
 import { dioramaPathSchema } from "@diorama-server/core/dioramas/diorama-paths";
 import { listScopes, visibilities } from "@diorama-server/core/dioramas/diorama-store";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
-import { type TypeId, typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
+import { typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { httpUrlSchema } from "@diorama-server/core/urls";
 import { frameAncestorsUpTo, maxFrameAncestors } from "@diorama-server/protocol/frame-ancestors";
 import { secretPattern } from "@diorama-server/protocol/shell";
@@ -446,7 +446,13 @@ export const restoreDioramaOutputSchema = z.object({
   restored: z.literal(true),
 });
 
-export type DeletedSummary = { id: TypeId<"dio">; title: string; deleted_at: string };
+export const deletedSummarySchema = z.object({
+  id: dioramaIdSchema,
+  title: z.string(),
+  deleted_at: z.string(),
+});
+
+export type DeletedSummary = z.infer<typeof deletedSummarySchema>;
 
 const maxEdits = 64;
 const maxEditOldTextBytes = 4 * 1024;

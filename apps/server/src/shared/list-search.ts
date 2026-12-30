@@ -31,10 +31,11 @@ export const scopeName = (scope: ListScope, orgName: string | undefined) => {
   return joined(label, detail);
 };
 
-export const listPath = (orgSlug: string, { query, scope, archived }: ListSearch) => {
+export const listPath = (orgSlug: string, { query, scope, archived }: ListSearch, page = 1) => {
   const params = new URLSearchParams();
   if (query !== undefined) params.set("q", query);
   if (scope !== "direct") params.set("scope", scope);
   if (archived) params.set("archived", "true");
+  if (page > 1) params.set("page", String(page));
   return params.size > 0 ? (`${orgPath(orgSlug)}?${params}` as const) : orgPath(orgSlug);
 };

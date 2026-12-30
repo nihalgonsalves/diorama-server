@@ -76,7 +76,7 @@ CREATE INDEX `browser_sessions_user_id_index` ON `browser_sessions` (`user_id`);
 
 CREATE TABLE `changes` (
 	`id` integer PRIMARY KEY AUTOINCREMENT,
-	`diorama_id` text NOT NULL,
+	"subject_id" text NOT NULL,
 	`topic` text NOT NULL,
 	`change` text NOT NULL
 );

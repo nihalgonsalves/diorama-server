@@ -1,8 +1,9 @@
 import type { OAuthStore } from "@diorama-server/core/auth/oauth-store";
 import type { OrgMember } from "@diorama-server/core/auth/principal";
 import type { SessionStore } from "@diorama-server/core/auth/session-store";
-import type { Subscription } from "@diorama-server/core/changes/change-feed";
+import type { ChangeFeed, Subscription } from "@diorama-server/core/changes/change-feed";
 import { latest } from "@diorama-server/core/changes/latest";
+import { accessRecheckInterval, watchChanges } from "@diorama-server/core/changes/watch";
 import type { DioramaComments } from "@diorama-server/core/comments/comment-service";
 import { createConcurrencyLimiter } from "@diorama-server/core/concurrency";
 import type { ContentAccess } from "@diorama-server/core/content/content-access";
@@ -45,7 +46,9 @@ import type { ClientNames } from "../oauth/client-names.ts";
 import { apiContract, apiPrefix } from "../shared/api.ts";
 import { refusalError, type ViewRouter } from "../view-router.ts";
 
-import type { FirstDioramaProgress } from "./first-diorama.ts";
+import type { ConnectedAppsData, SignedInBrowsersData } from "./account-page.ts";
+import type { DeletedData } from "./deleted-page.ts";
+import type { IndexData } from "./index-page.ts";
 
 const historyPageSize = 20;
 
@@ -109,6 +112,8 @@ const changedGuests = (
   throw refusalError(errors, changed);
 };
 
+type RefreshListener = { refresh: () => Promise<void>; onError: (error: unknown) => void };
+
 const createApiRouter = ({
   config,
   clientNames,
@@ -119,7 +124,11 @@ const createApiRouter = ({
   sharingFor,
   invitationsFor,
   dataFor,
-  firstDioramaProgress,
+  libraryData,
+  deletedData,
+  connectedAppsData,
+  signedInBrowsersData,
+  changes,
   oauthStore,
   sessionStore,
   viewRouter,
@@ -133,7 +142,11 @@ const createApiRouter = ({
   sharingFor: Services["sharingFor"];
   invitationsFor: Services["invitationsFor"];
   dataFor: Services["dataFor"];
-  firstDioramaProgress: FirstDioramaProgress;
+  libraryData: IndexData;
+  deletedData: DeletedData;
+  connectedAppsData: ConnectedAppsData;
+  signedInBrowsersData: SignedInBrowsersData;
+  changes: ChangeFeed;
   oauthStore: OAuthStore;
   sessionStore: SessionStore;
   viewRouter: ViewRouter;
@@ -187,6 +200,36 @@ const createApiRouter = ({
       return stopping;
     }, signal);
   };
+
+  /** Leaves out repeats: one would tell the viewer that something they may not see had changed. */
+  const changesOf = async function* changesOf<T>(
+    options: Parameters<typeof whileSignedIn>[0],
+    { read, watch }: { read: () => Promise<T>; watch: (listener: RefreshListener) => Subscription },
+  ): AsyncGenerator<T> {
+    let lastSent: string | undefined;
+    const values = whileSignedIn<T>(options, (onValue, onFailure) =>
+      watch({
+        refresh: async () => {
+          onValue(await read());
+        },
+        onError: onFailure,
+      }),
+    );
+    for await (const value of values) {
+      const encoded = JSON.stringify(value);
+      if (encoded === lastSent) continue;
+      lastSent = encoded;
+      yield value;
+    }
+  };
+
+  const watchAccount = ({ id }: OrgMember, listener: RefreshListener) =>
+    watchChanges({
+      changes,
+      source: { subjectId: id, topic: "account" },
+      recheckEvery: accessRecheckInterval,
+      ...listener,
+    });
 
   return api.router({
     ...viewRouter,
@@ -398,12 +441,38 @@ const createApiRouter = ({
         return { outcome: "accepted", path: viewerPath(orgSlug, typeId("dio", dioramaId)) };
       }),
     },
-    firstDiorama: {
-      progress: api.firstDiorama.progress.handler(async ({ context, input }) =>
-        firstDioramaProgress(context.principal, input.scope),
-      ),
+    library: {
+      watch: api.library.watch.handler(async function* (options) {
+        const { context, input, errors } = options;
+        yield* changesOf(options, {
+          read: async () => {
+            const listed = await libraryData(context.principal, input);
+            if (listed.outcome !== "listed") throw errors.BAD_REQUEST();
+            return listed.library;
+          },
+          watch: dioramasFor(context.principal).watchLibrary,
+        });
+      }),
+      watchDeleted: api.library.watchDeleted.handler(async function* (options) {
+        const { context, input, errors } = options;
+        yield* changesOf(options, {
+          read: async () => {
+            const listed = await deletedData(context.principal, input);
+            if (listed.outcome !== "listed") throw errors.BAD_REQUEST();
+            return listed.deleted;
+          },
+          watch: dioramasFor(context.principal).watchLibrary,
+        });
+      }),
     },
     connectedApps: {
+      watch: api.connectedApps.watch.handler(async function* (options) {
+        const { principal } = options.context;
+        yield* changesOf(options, {
+          read: async () => connectedAppsData(principal),
+          watch: (listener) => watchAccount(principal, listener),
+        });
+      }),
       disconnect: api.connectedApps.disconnect.handler(async ({ context, input }) =>
         oauthStore.disconnectClients(context.principal.id, { clientId: input.client_id }),
       ),
@@ -412,6 +481,13 @@ const createApiRouter = ({
       ),
     },
     signedInBrowsers: {
+      watch: api.signedInBrowsers.watch.handler(async function* (options) {
+        const { principal, sessionIdHash } = options.context;
+        yield* changesOf(options, {
+          read: async () => signedInBrowsersData(principal, sessionIdHash),
+          watch: (listener) => watchAccount(principal, listener),
+        });
+      }),
       signOut: api.signedInBrowsers.signOut.handler(async ({ context, input }) =>
         sessionStore.endSessions(context.principal.id, { publicId: input.id }),
       ),

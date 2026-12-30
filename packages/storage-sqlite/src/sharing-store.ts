@@ -15,7 +15,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { isEntryOf, isEveryoneEntry, recheckAccess } from "./access.ts";
-import { recordChange } from "./changes.ts";
+import { recordChange, recordLibraryChange } from "./changes.ts";
 import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { eachOf, existsIn, foldCase, isAmong, now, selectRows } from "./expressions.ts";
@@ -52,13 +52,15 @@ const personFromRow = (row: { userId: string; name: string | null; email: string
 
 const owners = alias(users, "owners");
 
+/** Run it while a guest whose access changes still has a row. */
 export const entriesChanged = (db: Database, dioramaId: string) =>
   [
     db
       .update(dioramas)
       .set({ accessVersion: sql`${dioramas.accessVersion} + 1` })
       .where(eq(dioramas.id, dioramaId)),
-    recordChange(db, { dioramaId, topic: "access", change: {} }),
+    recordChange(db, { subjectId: dioramaId, topic: "access", change: {} }),
+    ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
   ] as const;
 
 const sortKeyOf = ({ name, email }: Person) => foldCase(name ?? email ?? "");
@@ -185,8 +187,8 @@ const changeGuest = async (
     const changed = await commitIf(
       db,
       and(isUnchanged, existsIn(guestAccess, isGuest)),
-      changeTo(isGuest),
       ...entriesChanged(db, dioramaId),
+      changeTo(isGuest),
     );
     return changed.type === "refused"
       ? "stale"
@@ -243,7 +245,7 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
               .update(sharingProposals)
               .set({ status: "approved", expiresAt: expiresIn(keepDecisionsFor) })
               .where(isPending),
-            recordChange(db, { dioramaId, topic: "proposals", change: {} }),
+            recordChange(db, { subjectId: dioramaId, topic: "proposals", change: {} }),
           ]
         : [];
       if (decision.outcome === "unchanged") {
@@ -353,9 +355,9 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
       const removed = await commitIf(
         db,
         isUnchanged,
+        ...entriesChanged(db, dioramaId),
         db.delete(dioramaAccess).where(isOwnEntry),
         db.delete(guestAccess).where(isGuest),
-        ...entriesChanged(db, dioramaId),
       );
       return removed.type === "refused" ? "stale" : { outcome: "removed" };
     }),

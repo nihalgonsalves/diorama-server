@@ -1,7 +1,7 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
 import { orgUserOf, type Principal } from "../auth/principal.ts";
 import type { ChangeFeed } from "../changes/change-feed.ts";
-import { watchChanges } from "../changes/watch.ts";
+import { watchChanges, whileAccessible } from "../changes/watch.ts";
 import { sha256Hex } from "../crypto/digest.ts";
 import { utf8 } from "../crypto/encoding.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
@@ -126,9 +126,7 @@ export const createCommentEventService = ({
         };
         return watchChanges({
           changes,
-          dioramaId,
-          topic: "comments",
-          followsAccess: true,
+          ...whileAccessible(dioramaId, "comments"),
           refresh: async (signal) => {
             if (ended) return;
             // oxlint-disable-next-line no-await-in-loop -- each page starts after the last

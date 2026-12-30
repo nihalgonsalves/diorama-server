@@ -59,6 +59,7 @@ const bindingsOf = async (miniflare: Miniflare): Promise<StorageBindings> => ({
   // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- Miniflare's proxy
   DB: await miniflare.getD1Database("DB"),
   DIORAMAS: await miniflare.getDurableObjectNamespace("DIORAMAS"),
+  CHANGE_RELAYS: await miniflare.getDurableObjectNamespace("CHANGE_RELAYS"),
 });
 
 export const startStorage = async (closing: AsyncDisposableStack) => {
@@ -67,8 +68,12 @@ export const startStorage = async (closing: AsyncDisposableStack) => {
     env: {
       DB: { type: "d1", id: "diorama" },
       DIORAMAS: { type: "durable-object", worker: "storage", exportName: "TestDiorama" },
+      CHANGE_RELAYS: { type: "durable-object", worker: "storage", exportName: "ChangeRelay" },
     },
-    exports: { TestDiorama: { type: "durable-object", storage: "sqlite" } },
+    exports: {
+      TestDiorama: { type: "durable-object", storage: "sqlite" },
+      ChangeRelay: { type: "durable-object", storage: "sqlite" },
+    },
   });
   const bindings = await bindingsOf(miniflare);
   const migrations = readMigrationFiles({ migrationsFolder });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 
@@ -12,8 +12,8 @@ import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
 import { dayOf } from "../day.ts";
+import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { notify } from "../toasts.tsx";
-import { useRefresh } from "../use-refresh.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
 
@@ -21,8 +21,12 @@ import { AccountRow, quietButton } from "./account-row.tsx";
 
 const labelOf = ({ label }: SignedInBrowser) => label ?? "Unknown browser";
 
-const signInTimeOf = ({ signedInAt }: SignedInBrowser, now: Temporal.Instant, timeZone: string) => {
-  const instant = Temporal.Instant.from(signedInAt);
+const signInTimeOf = (
+  { signed_in_at }: SignedInBrowser,
+  now: Temporal.Instant,
+  timeZone: string,
+) => {
+  const instant = Temporal.Instant.from(signed_in_at);
   const time = instant
     .toZonedDateTimeISO(timeZone)
     .toLocaleString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -31,22 +35,27 @@ const signInTimeOf = ({ signedInAt }: SignedInBrowser, now: Temporal.Instant, ti
 
 export const SignedInBrowsers = ({
   appName,
-  browsers,
-  now,
+  rendered,
 }: {
   appName: string;
-  browsers: SignedInBrowser[];
-  now: string;
+  rendered: Rendered<SignedInBrowser[]>;
 }) => {
-  const refresh = useRefresh();
+  const queryClient = useQueryClient();
+  const { data: browsers = rendered.data, now } = useLiveQuery(
+    orpc.signedInBrowsers.watch.experimental_liveOptions(),
+    rendered,
+  );
+  const reopenList = () => {
+    void queryClient.invalidateQueries({ queryKey: orpc.signedInBrowsers.watch.key() });
+  };
   const timeZone = useTimeZone();
-  const guard = useStolenClickGuard();
+  const guard = useStolenClickGuard(browsers.map(({ id }) => id).join());
   const isHydrated = useIsHydrated();
   const [asksAboutOthers, setAsksAboutOthers] = useState(false);
   const signOut = useMutation({
     mutationFn: async ({ id }: SignedInBrowser) => orpc.signedInBrowsers.signOut.call({ id }),
     onSuccess: (_, browser) => {
-      void refresh();
+      reopenList();
       notify(`Signed out ${labelOf(browser)}.`);
     },
     onError: () => {
@@ -57,13 +66,12 @@ export const SignedInBrowsers = ({
     mutationFn: async () => orpc.signedInBrowsers.signOutOthers.call(),
     onSuccess: () => {
       setAsksAboutOthers(false);
-      void refresh();
+      reopenList();
       notify("Signed out all other browsers.");
     },
   });
 
-  const shownAt = Temporal.Instant.from(now);
-  const hasOthers = browsers.some(({ isCurrent }) => !isCurrent);
+  const hasOthers = browsers.some(({ is_current }) => !is_current);
   return (
     <Section
       heading="Active sessions"
@@ -91,14 +99,14 @@ export const SignedInBrowsers = ({
             key={browser.id}
             icon={Monitor}
             name={labelOf(browser)}
-            tags={browser.isCurrent && <span className={pillStyle}>This browser</span>}
-            activity={`Signed in ${signInTimeOf(browser, shownAt, timeZone)}`}
+            tags={browser.is_current && <span className={pillStyle}>This browser</span>}
+            activity={`Signed in ${signInTimeOf(browser, now, timeZone)}`}
             action={
-              !browser.isCurrent && (
+              !browser.is_current && (
                 <button
                   type="button"
                   className={quietButton}
-                  aria-label={`Sign out ${labelOf(browser)}, signed in ${signInTimeOf(browser, shownAt, timeZone)}`}
+                  aria-label={`Sign out ${labelOf(browser)}, signed in ${signInTimeOf(browser, now, timeZone)}`}
                   disabled={guard === "waiting" || signOut.isPending}
                   onClick={() => {
                     signOut.mutate(browser);

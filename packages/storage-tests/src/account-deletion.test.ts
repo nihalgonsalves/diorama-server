@@ -100,12 +100,15 @@ it("a request ends what the person signed in to and hides their dioramas", async
   await Promise.all(
     (["comments", "versions"] as const).map(async (topic) => {
       const opened = Promise.withResolvers<undefined>();
-      const subscription = changes.subscribe(first.id, topic, {
-        onChange: () => heard.push(topic),
-        onOpen: () => {
-          opened.resolve(undefined);
+      const subscription = changes.subscribe(
+        { subjectId: first.id, topic },
+        {
+          onChange: () => heard.push(topic),
+          onOpen: () => {
+            opened.resolve(undefined);
+          },
         },
-      });
+      );
       onTestFinished(async () => subscription[Symbol.asyncDispose]());
       await opened.promise;
     }),

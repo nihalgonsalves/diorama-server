@@ -65,3 +65,37 @@ test("a person signs out their other browsers on their account page", async ({
   await page.reload();
   await expect(sessions).toBeVisible();
 });
+
+test("the open account page follows browsers and apps that come and go", async ({
+  page,
+  browser,
+  finder,
+}) => {
+  await openSignedIn(page, new URL("/account", appUrl).href, finder);
+  const sessions = page.getByRole("region", { name: "Active sessions" }).getByRole("listitem");
+  await expect(sessions.filter({ hasText: "This browser" })).toBeVisible();
+  const signedInBefore = await sessions.count();
+
+  await using otherContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  const other = await otherContext.newPage();
+  await openSignedIn(other, homeUrl, finder);
+  await expect(sessions).toHaveCount(signedInBefore + 1);
+  await other.getByRole("button", { name: "Account" }).click();
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(sessions).toHaveCount(signedInBefore);
+
+  const { client, clientId, provider } = await connectMcp(browser, finder);
+  await client.close();
+  const app = page
+    .getByRole("region", { name: "Connected apps" })
+    .getByRole("listitem")
+    .filter({ hasText: provider.clientMetadata.client_name ?? "" });
+  await expect(app).toBeVisible();
+  const tokens = await provider.tokens();
+  const revocation = await fetch(new URL("/oauth/revoke", appUrl), {
+    method: "POST",
+    body: new URLSearchParams({ client_id: clientId, token: tokens?.refresh_token ?? "" }),
+  });
+  expect(revocation.status).toBe(200);
+  await expect(app).toBeHidden();
+});

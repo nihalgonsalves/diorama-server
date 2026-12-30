@@ -22,7 +22,7 @@ import { ShareDialog } from "../sharing/share-dialog.tsx";
 import { setShareLink, useLinkedProposal, useShareLink } from "../shell/shell-url.ts";
 import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
-import { useRefresh } from "../use-refresh.ts";
+import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { linkedVersionId, type VersionChoice } from "../versions.ts";
 
 import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
@@ -46,6 +46,7 @@ export const AppDioramaMenu = ({
   archived,
   place,
   onToggled,
+  onMenuOrDialogOpenChange,
   versionChoice,
 }: {
   orgSlug: string;
@@ -63,6 +64,7 @@ export const AppDioramaMenu = ({
   archived: boolean;
   place: "shell" | "index";
   onToggled?: (change: Toggled) => void;
+  onMenuOrDialogOpenChange?: ((isOpen: boolean) => void) | undefined;
   versionChoice?: VersionChoice | undefined;
 }) => {
   const router = useRouter();
@@ -73,7 +75,7 @@ export const AppDioramaMenu = ({
   const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
   const proposalId = inShell ? linkedProposal : undefined;
   const setSharing = inShell ? setShareLink : setSharingHere;
-  const refresh = useRefresh();
+  const refreshUnlessLive = useRefreshUnlessLive();
   const unmounted = useRef(false);
   useEffect(() => {
     unmounted.current = false;
@@ -85,23 +87,23 @@ export const AppDioramaMenu = ({
   const open = (to: string) => {
     router.push(to).catch(console.error);
   };
-  const leaveOrRefresh = async () => {
+  const leaveOrRefresh = () => {
     if (inShell) open(orgPath(homeOrgSlug));
-    else await refresh();
+    else refreshUnlessLive();
   };
   // A refresh of the shell could move it to a newer version, losing unsaved work in its page.
-  const showToggled = async (change: Toggled) => {
+  const showToggled = (change: Toggled) => {
     if (onToggled && !unmounted.current) onToggled(change);
-    else await refresh();
+    else refreshUnlessLive();
   };
   const deletion = useMutation({
     mutationFn: async () => orpc.dioramas.remove.call({ diorama_id: id }),
     onSuccess: () => {
-      void leaveOrRefresh();
+      leaveOrRefresh();
       const undo = () => {
         orpc.dioramas.restore.call({ diorama_id: id }).then(
           () => {
-            void refresh();
+            refreshUnlessLive();
           },
           () => {
             notify(`“${title}” couldn’t be restored.`, { type: "error" });
@@ -118,7 +120,7 @@ export const AppDioramaMenu = ({
     mutationFn: async () => orpc.sharing.leave.call({ diorama_id: id }),
     onSuccess: () => {
       notify(`You left “${title}”.`);
-      void leaveOrRefresh();
+      leaveOrRefresh();
     },
   });
   const update = useMutation({
@@ -126,7 +128,7 @@ export const AppDioramaMenu = ({
       orpc.dioramas.updateDetails.call({ diorama_id: id, ...details }),
     onSuccess: () => {
       // The shell moves to the new version itself, unless its page has unsaved work.
-      if (!inShell) void refresh();
+      if (!inShell) refreshUnlessLive();
     },
   });
   const duplication = useMutation({
@@ -134,12 +136,14 @@ export const AppDioramaMenu = ({
       orpc.dioramas.duplicate.call({ diorama_id: id, version_id: versionId, ...details }),
     onSuccess: ({ diorama: copy }) => {
       if (inShell) open(viewerPath(homeOrgSlug, copy.id));
-      else void refresh();
+      else refreshUnlessLive();
     },
   });
   const pinning = useMutation({
     mutationFn: async (pin: boolean) => orpc.dioramas.pin.call({ diorama_id: id, pinned: pin }),
-    onSuccess: async (_, pin) => showToggled({ pinned: pin }),
+    onSuccess: (_, pin) => {
+      showToggled({ pinned: pin });
+    },
   });
   const installation = useMutation({
     mutationFn: async () => {
@@ -168,12 +172,12 @@ export const AppDioramaMenu = ({
     orpc.dioramas.setArchived.call({ diorama_id: id, archived: archive });
   const archiving = useMutation({
     mutationFn: setArchived,
-    onSuccess: async (_, archive) => {
+    onSuccess: (_, archive) => {
       // Not through the mutation: the card, and this menu, may be gone by then.
       const undo = () => {
         setArchived(!archive).then(
           () => {
-            void showToggled({ archived: !archive });
+            showToggled({ archived: !archive });
           },
           () => {
             notify(`“${title}” couldn’t be ${archive ? "unarchived" : "archived"}.`, {
@@ -185,7 +189,7 @@ export const AppDioramaMenu = ({
       notify(`${archive ? "Archived" : "Unarchived"} “${title}”.`, {
         action: { label: "Undo", onClick: undo },
       });
-      await showToggled({ archived: archive });
+      showToggled({ archived: archive });
     },
   });
   return (
@@ -225,6 +229,8 @@ export const AppDioramaMenu = ({
         duplication={duplication}
         pinning={pinning}
         versionChoice={versionChoice}
+        isCallerDialogOpen={sharing || stepsShown !== undefined}
+        onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
         copyLink={() => {
           copyAppLink(viewerPath(orgSlug, id, linkedVersionId(versionChoice)));
         }}

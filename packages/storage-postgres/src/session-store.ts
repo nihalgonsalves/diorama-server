@@ -1,7 +1,8 @@
 import type { SessionStore } from "@diorama-server/core/auth/session-store";
-import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 
 import { holdAccessUntilTransactionEnds, ofAccount } from "./accounts.ts";
+import { accountOf, notifyChanges } from "./change-feed.ts";
 import {
   expiresIn,
   isExpired,
@@ -12,6 +13,15 @@ import {
 } from "./columns.ts";
 import type { Database } from "./database.ts";
 import { accounts, browserSessions, orgMembers } from "./schema.ts";
+
+const endSessionsWhere = async (db: Database, isEnding: SQL | undefined) =>
+  db.transaction(async (tx) => {
+    const ended = await tx
+      .delete(browserSessions)
+      .where(isEnding)
+      .returning({ userId: browserSessions.userId });
+    await notifyChanges(tx, ended.map(accountOf));
+  });
 
 export const createPostgresSessionStore = (db: Database): SessionStore => ({
   createSession: async (idHash, signIn, lifetime, browser) =>
@@ -24,6 +34,7 @@ export const createPostgresSessionStore = (db: Database): SessionStore => ({
         ...signIn,
         expiresAt: expiresIn(lifetime),
       });
+      await notifyChanges(tx, [accountOf(signIn)]);
       return "created";
     }),
 
@@ -53,7 +64,7 @@ export const createPostgresSessionStore = (db: Database): SessionStore => ({
   },
 
   deleteSession: async (idHash) => {
-    await db.delete(browserSessions).where(eq(browserSessions.idHash, idHash));
+    await endSessionsWhere(db, eq(browserSessions.idHash, idHash));
   },
 
   listSessions: async (userId, currentIdHash) => {
@@ -80,16 +91,15 @@ export const createPostgresSessionStore = (db: Database): SessionStore => ({
   },
 
   endSessions: async (userId, which) => {
-    await db
-      .delete(browserSessions)
-      .where(
-        and(
-          eq(browserSessions.userId, userId),
-          "publicId" in which
-            ? eq(browserSessions.publicId, which.publicId)
-            : ne(browserSessions.idHash, which.allExceptIdHash),
-        ),
-      );
+    await endSessionsWhere(
+      db,
+      and(
+        eq(browserSessions.userId, userId),
+        "publicId" in which
+          ? eq(browserSessions.publicId, which.publicId)
+          : ne(browserSessions.idHash, which.allExceptIdHash),
+      ),
+    );
   },
 
   deleteExpired: async () => {

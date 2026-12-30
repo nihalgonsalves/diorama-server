@@ -7,7 +7,7 @@ import {
 } from "../../shared/diorama-tools.ts";
 import type { ListSearch } from "../../shared/list-search.ts";
 
-import { callTool } from "./app.ts";
+import { app, callTool } from "./app.ts";
 
 type Listed = z.infer<typeof listDioramasOutputSchema>;
 type PageArgs = Pick<
@@ -41,6 +41,12 @@ const joinPages = ({ pages }: { pages: Listed[] }): Listed => {
   };
 };
 
+/** Hosts may ask the person before each call, so a refusal must not bring the question back. */
+const mayRefreshItself = ({ state }: { state: { status: string } }) =>
+  state.status !== "error" && app.getHostCapabilities()?.serverTools !== undefined;
+
+const refreshGap = Temporal.Duration.from({ seconds: 20 });
+
 const listKey = ["list_dioramas"] as const;
 
 export const dioramaListOptions = (search: ListSearch) =>
@@ -51,9 +57,24 @@ export const dioramaListOptions = (search: ListSearch) =>
     initialPageParam: firstPage(search),
     getNextPageParam: ({ next_cursor }): PageArgs | undefined =>
       next_cursor === undefined ? undefined : { cursor: next_cursor },
-    staleTime: Temporal.Duration.from({ seconds: 30 }).total("milliseconds"),
+    staleTime: refreshGap.total("milliseconds"),
     retry: false,
+    refetchOnWindowFocus: mayRefreshItself,
+    refetchOnReconnect: mayRefreshItself,
     select: joinPages,
+  });
+
+export const refreshWhileShown = {
+  refetchInterval: (query: Parameters<typeof mayRefreshItself>[0]) =>
+    mayRefreshItself(query) ? refreshGap.total("milliseconds") : (false as const),
+};
+
+export const refreshStaleList = async (client: QueryClient) =>
+  client.refetchQueries({
+    queryKey: listKey,
+    type: "active",
+    stale: true,
+    predicate: mayRefreshItself,
   });
 
 export const seedDioramaList = (client: QueryClient, listed: Listed) => {

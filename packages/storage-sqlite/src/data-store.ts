@@ -49,7 +49,7 @@ const clearAtSeq = async (
     and(isStillAllowed, isAtSeq(dioramaId, expectedSeq)),
     ...statements,
     recordChange(db, {
-      dioramaId,
+      subjectId: dioramaId,
       topic: "data",
       change: { seq: expectedSeq + 1, paths: null },
     }),
@@ -172,7 +172,7 @@ export const createSqliteDataStore = (db: Database, queries: Queries): DataStore
                 and(eq(pageDocuments.dioramaId, dioramaId), isAmong(pageDocuments.path, deleted)),
               ),
             recordChange(db, {
-              dioramaId,
+              subjectId: dioramaId,
               topic: "data",
               change: { seq: nextSeq, paths: changes.map(({ path }) => path) },
             }),

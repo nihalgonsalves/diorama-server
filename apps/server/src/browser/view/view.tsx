@@ -1,10 +1,12 @@
 import { keepPreviousData, noop, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
-import { type MouseEvent, useEffect, useRef, useState, useTransition } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { css } from "#styled-system/css";
+import { flex } from "#styled-system/patterns";
+import { button } from "#styled-system/recipes";
 
-import { DioramaGrid, type GridLink } from "../../shared/diorama-grid.tsx";
+import { type DioramaCard, DioramaGrid } from "../../shared/diorama-grid.tsx";
 import { DioramaListControls } from "../../shared/diorama-list-controls.tsx";
 import { EmptyList } from "../../shared/empty-list.tsx";
 import { opensElsewhere } from "../../shared/links.ts";
@@ -15,7 +17,12 @@ import { statusStyle } from "../../shared/status.ts";
 
 import { PublishedCard } from "./card.tsx";
 import { DebugScreen } from "./debug.tsx";
-import { dioramaListOptions, searchOf } from "./diorama-list-query.ts";
+import {
+  dioramaListOptions,
+  refreshStaleList,
+  refreshWhileShown,
+  searchOf,
+} from "./diorama-list-query.ts";
 import { DioramaScreen } from "./diorama.tsx";
 import { fixedHeight, isFixedHeight } from "./host-document.ts";
 import { HostRefusalNotice, openThroughHost } from "./host-refusal.tsx";
@@ -49,6 +56,7 @@ const styles = {
     padding: "3",
     [fixedHeight]: { flex: "1", minHeight: "0", overflow: "auto", ...stableScrollbar },
   }),
+  more: flex({ justify: "center", marginTop: "4" }),
 };
 
 // A view that grows has room below, but one shorter than its menu has none above.
@@ -71,6 +79,21 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const setScreen = useSetAtom(screenAtom);
   const capabilities = useAtomValue(hostCapabilitiesAtom);
   const [shownAt] = useState(() => Temporal.Now.instant());
+  const [onScreen, setOnScreen] = useState(false);
+  const observeOnScreen = useCallback(
+    (list: HTMLElement) => {
+      const observer = new IntersectionObserver((entries) => {
+        const isOnScreen = entries.at(-1)?.isIntersecting ?? false;
+        setOnScreen(isOnScreen);
+        if (isOnScreen) refreshStaleList(queryClient).catch(console.error);
+      });
+      observer.observe(list);
+      return () => {
+        observer.disconnect();
+      };
+    },
+    [queryClient],
+  );
   const query = search?.query;
   const scope = search?.scope ?? "direct";
   const archived = search?.archived ?? false;
@@ -78,10 +101,15 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
     ...dioramaListOptions({ query, scope, archived }),
     // Until a search's results arrive, the list searched before stays.
     placeholderData: keepPreviousData,
+    ...(onScreen ? refreshWhileShown : {}),
   });
   // And after a search fails, which leaves its query without data.
   const [listed, setListed] = useState(listing.data);
-  if (listing.data !== undefined && listing.data !== listed) setListed(listing.data);
+  // The list stays still behind an open menu or dialog, which would close if its card went away.
+  const [openMenuId, setOpenMenuId] = useState<DioramaCard["id"]>();
+  if (openMenuId === undefined && listing.data !== undefined && listing.data !== listed) {
+    setListed(listing.data);
+  }
 
   // Also what a page shown before said no longer holds.
   useEffect(() => {
@@ -133,15 +161,12 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   };
 
   /** Here, links open in the view, or through the host when asked to open elsewhere: the view's frame mustn't navigate. */
-  const follow = (to: GridLink, event: MouseEvent) => {
+  const follow = (diorama: DioramaCard, event: MouseEvent) => {
     event.preventDefault();
-    if ("cursor" in to) {
-      listedHere.current = true;
-      listing.fetchNextPage().catch(console.error);
-    } else if (opensElsewhere(event)) {
-      if (capabilities?.openLinks) openThroughHost(to.diorama.url);
+    if (opensElsewhere(event)) {
+      if (capabilities?.openLinks) openThroughHost(diorama.url);
     } else {
-      setScreen({ kind: "diorama", diorama: shownDiorama(to.diorama, "person") });
+      setScreen({ kind: "diorama", diorama: shownDiorama(diorama, "person") });
     }
   };
 
@@ -153,7 +178,7 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
           {notice}
         </p>
       )}
-      <section aria-label="Library" className={styles.list}>
+      <section ref={observeOnScreen} aria-label="Library" className={styles.list}>
         <DioramaListControls
           search={{ query, scope, archived }}
           scopes={scopes}
@@ -196,16 +221,20 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   )}
                 />
               }
-              nextCursor={page ? undefined : listed.next_cursor}
               now={Temporal.Instant.fromEpochMilliseconds(
                 Math.max(shownAt.epochMilliseconds, listing.dataUpdatedAt),
               )}
-              renderLink={({ to, href, className, children }) => {
+              renderLink={({ diorama, className, children }) => {
                 const onClick = (event: MouseEvent) => {
-                  follow(to, event);
+                  follow(diorama, event);
                 };
                 return (
-                  <a href={href} className={className} onClick={onClick} onAuxClick={onClick}>
+                  <a
+                    href={diorama.url}
+                    className={className}
+                    onClick={onClick}
+                    onAuxClick={onClick}
+                  >
                     {children}
                   </a>
                 );
@@ -222,10 +251,30 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   description={diorama.description}
                   pinned={diorama.pinned ?? false}
                   archived={diorama.archived ?? false}
+                  onMenuOrDialogOpenChange={(isOpen) => {
+                    setOpenMenuId((current) =>
+                      isOpen ? diorama.id : current === diorama.id ? undefined : current,
+                    );
+                  }}
                 />
               )}
               Thumbnail={Thumbnail}
             />
+            {!page && listed.next_cursor !== undefined && (
+              <div className={styles.more}>
+                <button
+                  type="button"
+                  className={button()}
+                  aria-busy={listing.isFetchingNextPage}
+                  onClick={() => {
+                    listedHere.current = true;
+                    listing.fetchNextPage().catch(console.error);
+                  }}
+                >
+                  More
+                </button>
+              </div>
+            )}
             {page && (page.previous ?? page.next) !== undefined && (
               <Pager
                 page={page}

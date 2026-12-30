@@ -61,8 +61,8 @@ export const createSqliteChangeFeed = (db: Database): ChangeFeed => {
         return;
       }
       position = last.id;
-      for (const { dioramaId, topic, change } of rows) {
-        for (const listener of listeners.get(`${topic} ${dioramaId}`) ?? []) {
+      for (const { subjectId, topic, change } of rows) {
+        for (const listener of listeners.get(`${topic} ${subjectId}`) ?? []) {
           listener.onChange(change);
         }
       }
@@ -94,8 +94,8 @@ export const createSqliteChangeFeed = (db: Database): ChangeFeed => {
   };
 
   return {
-    subscribe: (dioramaId, topic, listener) => {
-      const key = `${topic} ${dioramaId}`;
+    subscribe: ({ subjectId, topic }, listener) => {
+      const key = `${topic} ${subjectId}`;
       const set = listeners.get(key) ?? new Set();
       const schema = changeSchemas[topic];
       const entry: Listener = {

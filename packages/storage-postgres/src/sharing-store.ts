@@ -12,7 +12,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { isEntryOf, isEveryoneEntry, lockMembers, recheckAccess } from "./access.ts";
-import { notifyChange } from "./change-feed.ts";
+import { librariesWith, notifyChanges, personLibraryOf } from "./change-feed.ts";
 import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { lockPageData } from "./data-store.ts";
 import type { Database, Transaction } from "./database.ts";
@@ -49,14 +49,22 @@ const personFromRow = (row: { userId: string; name: string | null; email: string
 
 const owners = alias(users, "owners");
 
-export const entriesChanged = async (tx: Transaction, dioramaId: string) => {
+export const entriesChanged = async (
+  tx: Transaction,
+  dioramaId: string,
+  changedGuests: { userId: string }[] = [],
+) => {
   await tx
     .update(dioramas)
     .set({ accessVersion: sql`${dioramas.accessVersion} + 1` })
     .where(eq(dioramas.id, dioramaId));
   // Page data writes read access after they take this lock, so later ones see the change.
   await lockPageData(tx, dioramaId);
-  await notifyChange(tx, dioramaId, "access", {});
+  await notifyChanges(tx, [
+    { subjectId: dioramaId, topic: "access" },
+    ...(await librariesWith(tx, [dioramaId])),
+    ...changedGuests.map(personLibraryOf),
+  ]);
 };
 
 const listGuests = async (db: Database | Transaction, dioramaId: string) => {
@@ -161,7 +169,7 @@ const changeGuest = async (
     if (changed.length === 0) {
       return { outcome: "not-a-guest", current: await readSharing(tx, dioramaId) };
     }
-    await entriesChanged(tx, dioramaId);
+    await entriesChanged(tx, dioramaId, changed);
     return { outcome: "saved", ...(await readSharing(tx, dioramaId)) };
   });
 
@@ -206,7 +214,7 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
           .where(isPendingProposal(current, approvesProposalId))
           .returning({ id: sharingProposals.id });
         if (approved.length === 0) return { outcome: "proposal-ended" };
-        await notifyChange(tx, dioramaId, "proposals", {});
+        await notifyChanges(tx, [{ subjectId: dioramaId, topic: "proposals" }]);
       }
       if (decision.outcome === "unchanged") {
         return { outcome: "saved", ...(await readSharing(tx, dioramaId)) };
@@ -314,7 +322,7 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
         .where(isGuestRow(dioramaId, principal.id))
         .returning({ userId: guestAccess.userId });
       if (entries.length + guests.length === 0) return { outcome: "no-entry" };
-      await entriesChanged(tx, dioramaId);
+      await entriesChanged(tx, dioramaId, guests);
       return { outcome: "removed" };
     }),
 });

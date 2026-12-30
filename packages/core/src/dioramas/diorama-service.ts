@@ -50,7 +50,7 @@ export const createDioramaService = ({
         reservePublish,
       }),
       ...createReading({ dioramas, files, changes, accessLookup, storedFiles }),
-      ...createLibrary({ principal, dioramas, files, accessLookup }),
+      ...createLibrary({ principal, dioramas, files, changes, accessLookup }),
     };
   };
 };

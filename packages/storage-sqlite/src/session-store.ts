@@ -2,6 +2,7 @@ import type { SessionStore } from "@diorama-server/core/auth/session-store";
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm";
 
 import { hasAccessSince, ofAccount } from "./accounts.ts";
+import { recordAccountChange, recordChange } from "./changes.ts";
 import { expiresIn, isExpired, isLive } from "./columns.ts";
 import { commitIf, type Database } from "./database.ts";
 import { isTrue } from "./expressions.ts";
@@ -19,6 +20,7 @@ export const createSqliteSessionStore = (db: Database): SessionStore => ({
         ...signIn,
         expiresAt: expiresIn(lifetime),
       }),
+      recordChange(db, { subjectId: signIn.userId, topic: "account", change: {} }),
     );
     return created.type === "committed" ? "created" : "access-ended-since-sign-in";
   },
@@ -49,7 +51,11 @@ export const createSqliteSessionStore = (db: Database): SessionStore => ({
   },
 
   deleteSession: async (idHash) => {
-    await db.delete(browserSessions).where(eq(browserSessions.idHash, idHash));
+    const isEnding = eq(browserSessions.idHash, idHash);
+    await db.batch([
+      recordAccountChange(db, browserSessions, isEnding),
+      db.delete(browserSessions).where(isEnding),
+    ]);
   },
 
   listSessions: async (userId, currentIdHash) => {
@@ -76,16 +82,16 @@ export const createSqliteSessionStore = (db: Database): SessionStore => ({
   },
 
   endSessions: async (userId, which) => {
-    await db
-      .delete(browserSessions)
-      .where(
-        and(
-          eq(browserSessions.userId, userId),
-          "publicId" in which
-            ? eq(browserSessions.publicId, which.publicId)
-            : ne(browserSessions.idHash, which.allExceptIdHash),
-        ),
-      );
+    const isEnding = and(
+      eq(browserSessions.userId, userId),
+      "publicId" in which
+        ? eq(browserSessions.publicId, which.publicId)
+        : ne(browserSessions.idHash, which.allExceptIdHash),
+    );
+    await db.batch([
+      recordAccountChange(db, browserSessions, isEnding),
+      db.delete(browserSessions).where(isEnding),
+    ]);
   },
 
   deleteExpired: async () => {

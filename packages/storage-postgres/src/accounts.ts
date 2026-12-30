@@ -3,6 +3,7 @@ import { and, eq, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
+import { accountOf, notifyChanges } from "./change-feed.ts";
 import { instantOf } from "./columns.ts";
 import type { Transaction } from "./database.ts";
 import { clockTimestamp } from "./expressions.ts";
@@ -71,4 +72,5 @@ export const endAccess = async (
   await tx.delete(authorizationCodes).where(endedIn(authorizationCodes));
   await tx.delete(grants).where(endedIn(grants));
   await tx.delete(browserSessions).where(endedIn(browserSessions));
+  await notifyChanges(tx, ended.map(accountOf));
 };
