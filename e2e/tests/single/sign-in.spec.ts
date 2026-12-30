@@ -1,9 +1,13 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 
+import { agentProposalSchema } from "@diorama-server/server/shared/sharing-proposals";
+import { accountPath } from "@diorama-server/server/shared/shell";
+import { Client } from "@modelcontextprotocol/client";
+
 import { appName } from "../../src/app-name.ts";
 import { alice, bob, dave, expect, test } from "../../src/fixtures.ts";
-import { beginMcpSignIn } from "../../src/mcp.ts";
+import { beginMcpSignIn, callTool, publish } from "../../src/mcp.ts";
 import { openSignedIn, signIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
@@ -68,6 +72,54 @@ test("a person who keeps clicking or typing doesn't allow a client by accident, 
   await allow.click();
   await expect(browser).toHaveTitle("Callback");
   expect(new URL(browser.url()).searchParams.has("code")).toBe(true);
+});
+
+test("an app shares from chat only if the person ticks the box when they connect it", async ({
+  page: browser,
+}) => {
+  await using listener = await startClient();
+  await openSignedIn(browser, homeUrl, alice);
+
+  const connectAndPropose = async (allows: boolean) => {
+    const { startAt, transport, provider } = await beginMcpSignIn(`${listener.url}callback`);
+    await browser.goto(startAt.href);
+    const box = browser.getByRole("checkbox", { name: /share after asking you in chat/ });
+    await expect(box).not.toBeChecked();
+    if (allows) await box.check();
+    await browser.getByRole("button", { name: "Allow" }).click();
+    await expect(browser).toHaveTitle("Callback");
+    await transport().finishAuth(new URL(browser.url()).searchParams);
+
+    const client = new Client(
+      { name: "e2e", version: "0.0.0" },
+      {
+        capabilities: { elicitation: { form: {} } },
+        versionNegotiation: { mode: { pin: "2026-07-28" } },
+      },
+    );
+    client.setRequestHandler("elicitation/create", () => ({
+      action: "accept" as const,
+      content: {},
+    }));
+    await client.connect(transport());
+    const diorama = await publish(client, "<h1>Plan</h1>", "Plan");
+    const { status } = await callTool(client, agentProposalSchema, "propose_sharing", {
+      diorama_id: diorama.id,
+      people: [{ email: bob, role: "viewer" }],
+    });
+    await client.close();
+    expect(status).toBe(allows ? "approved" : "pending");
+
+    await browser.goto(new URL(accountPath, appUrl).href);
+    const app = browser
+      .getByRole("region", { name: "Connected apps" })
+      .getByRole("listitem")
+      .filter({ hasText: provider.clientMetadata.client_name ?? "" });
+    await expect(app.getByText("Can share from chat")).toHaveCount(allows ? 1 : 0);
+  };
+
+  await connectAndPropose(false);
+  await connectAndPropose(true);
 });
 
 test("both answers reach a client whose callback redirects to another origin", async ({

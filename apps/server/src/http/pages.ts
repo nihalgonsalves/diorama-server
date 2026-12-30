@@ -39,6 +39,7 @@ export type ConsentProps = {
   provider: string | undefined;
   account: RecordedSignIn["account"];
   browser: ConsentBrowser;
+  offersSharingFromChat: boolean;
 };
 
 export type SignInProps = {

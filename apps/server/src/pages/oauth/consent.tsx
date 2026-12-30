@@ -8,6 +8,7 @@ import { button } from "#styled-system/recipes";
 
 import { accountName } from "../../auth/account-name.ts";
 import { ApproveButton } from "../../browser/approve-button.tsx";
+import { GuardedCheckbox } from "../../browser/guarded-checkbox.tsx";
 import { ClientInHeading, SignInCard } from "../../components/sign-in-card.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import { type ConsentBrowser, consentPath, otherAccountPath } from "../../http/pages.ts";
@@ -30,8 +31,12 @@ const styles = {
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
   label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
   change: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
+  permission: hstack({ gap: "3", alignItems: "flex-start", cursor: "pointer" }),
   actions: grid({ columns: 2, gap: "2", "& > *": { justifyContent: "center" } }),
 };
+
+const formId = "consent";
+const sharingId = "shares-from-chat";
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className={styles.notice}>
@@ -92,7 +97,8 @@ export default async function ConsentPage() {
     requestNotFound();
     return null;
   }
-  const { consentId, client, returnsTo, principal, provider, browser } = consent;
+  const { consentId, client, returnsTo, principal, provider, browser, offersSharingFromChat } =
+    consent;
   const org = await data.orgOf(principal);
   const account = accountName(principal);
   const showsProviders = org.kind === "personal";
@@ -164,7 +170,27 @@ export default async function ConsentPage() {
         <CardRow>
           <div className={styles.label}>It can’t</div>
           Change who a diorama is shared with
+          {offersSharingFromChat && ", unless you allow it to below"}
         </CardRow>
+        {offersSharingFromChat && (
+          <CardRow>
+            <label className={styles.permission} htmlFor={sharingId}>
+              <GuardedCheckbox
+                id={sharingId}
+                name="shares_from_chat"
+                form={formId}
+                autoComplete="off"
+              />
+              <span>
+                Let it share after asking you in chat
+                <span className={cx(styles.label, css({ display: "block" }))}>
+                  With people at {org.name}, or everyone there, as viewers or commenters. {appName}{" "}
+                  relies on the app to ask you first, so allow this only for an app you trust.
+                </span>
+              </span>
+            </label>
+          </CardRow>
+        )}
       </CardRows>
       <BrowserNotice
         appName={appName}
@@ -172,7 +198,7 @@ export default async function ConsentPage() {
         account={withProvider(account, showsProviders ? provider : undefined)}
         showsProviders={showsProviders}
       />
-      <form method="post" action={consentPath} className={styles.actions}>
+      <form id={formId} method="post" action={consentPath} className={styles.actions}>
         <input type="hidden" name="consent_id" value={consentId} />
         <button className={button()} type="submit" name="decision" value="deny">
           Deny

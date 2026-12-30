@@ -244,16 +244,18 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
     }),
 
   findOrgMembersByEmail: async ({ principal }, emails, limit) => {
-    if (emails.length > limit.count) return { outcome: "rate-limited" };
-    const counted = await db
-      .insert(personSearches)
-      .values({ userId: principal.id, count: emails.length })
-      .onConflictDoUpdate({
-        target: personSearches.userId,
-        ...countInWindow(personSearches, limit, emails.length),
-      })
-      .returning({ userId: personSearches.userId });
-    if (counted.length === 0) return { outcome: "rate-limited" };
+    if (limit !== "already-counted") {
+      if (emails.length > limit.count) return { outcome: "rate-limited" };
+      const counted = await db
+        .insert(personSearches)
+        .values({ userId: principal.id, count: emails.length })
+        .onConflictDoUpdate({
+          target: personSearches.userId,
+          ...countInWindow(personSearches, limit, emails.length),
+        })
+        .returning({ userId: personSearches.userId });
+      if (counted.length === 0) return { outcome: "rate-limited" };
+    }
     const found = await db
       .select({
         searchedEmail: sql<string>`searched.email`,

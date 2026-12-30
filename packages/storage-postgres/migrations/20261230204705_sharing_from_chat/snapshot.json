@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d71e6a1d-7cfd-4d4f-9f74-8b979fda7d14",
+  "prevIds": ["e5765eb6-95ac-411a-8565-f78a9571bf98"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "authorization_codes", "shares_from_chat"],
+      "writes": [
+        "s|col|public.authorization_codes.shares_from_chat",
+        "n|col|public.authorization_codes.shares_from_chat",
+        "e|col|public.authorization_codes.shares_from_chat"
+      ],
+      "reads": ["n|tbl|public.authorization_codes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "grants", "shares_from_chat"],
+      "writes": [
+        "s|col|public.grants.shares_from_chat",
+        "n|col|public.grants.shares_from_chat",
+        "e|col|public.grants.shares_from_chat"
+      ],
+      "reads": ["n|tbl|public.grants", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "shares_from_chat",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "grants",
+        "name": "shares_from_chat",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

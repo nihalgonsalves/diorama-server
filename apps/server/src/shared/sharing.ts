@@ -1,5 +1,6 @@
 import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
+import { maxSharingEntries } from "@diorama-server/core/sharing/sharing-changes";
 import { typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { z } from "zod";
 
@@ -54,8 +55,6 @@ export type DioramaSharing = z.infer<typeof dioramaSharingSchema>;
 
 export type AccessSubject = z.infer<typeof storedEntrySchema>["subject"];
 
-const maxEntries = 500;
-
 export const saveSharingInputSchema = z.object({
   diorama_id,
   base_version: z.int().min(0),
@@ -70,7 +69,7 @@ export const saveSharingInputSchema = z.object({
         role: sharedRoleSchema,
       }),
     )
-    .max(maxEntries),
+    .max(maxSharingEntries),
 });
 
 export const guestInputSchema = z.object({

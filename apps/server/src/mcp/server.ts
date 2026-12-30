@@ -43,12 +43,20 @@ export const createTokenVerifier = (store: OAuthStore): OAuthTokenVerifier => ({
       scopes: [],
       expiresAt: Math.floor(issued.expiresAt.epochMilliseconds / 1000),
       resource: new URL(issued.resource),
-      extra: { principal: issued.principal, grantId: issued.grantId },
+      extra: {
+        principal: issued.principal,
+        grantId: issued.grantId,
+        sharesFromChat: issued.sharesFromChat,
+      },
     };
   },
 });
 
-const authExtraSchema = z.object({ principal: orgMemberSchema, grantId: z.uuid() });
+const authExtraSchema = z.object({
+  principal: orgMemberSchema,
+  grantId: z.uuid(),
+  sharesFromChat: z.boolean(),
+});
 
 export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
 
@@ -85,7 +93,7 @@ export const createMcpServer = ({
   viewerResources: ViewerResources;
   pageGuide: PageGuide;
 }) => {
-  const { principal, grantId } = authFrom(authInfo);
+  const { principal, grantId, sharesFromChat } = authFrom(authInfo);
   const server = new McpAppsServer(
     { name: "diorama", title: config.appName, version, icons: [appIcon] },
     { instructions: serverInstructions, extensions: [pageGuide.skill] },
@@ -137,7 +145,7 @@ export const createMcpServer = ({
 
   if (proposalsFor) {
     registerSharingProposalTools(server, {
-      proposals: proposalsFor(principal, grantId),
+      proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
       summarise: summariseWith(config, principal),
     });
   }

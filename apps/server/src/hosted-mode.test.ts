@@ -110,6 +110,14 @@ it("two people don't see each other's dioramas", async () => {
 
 const github = { type: "github", clientId: "app", clientSecret: "the-secret" };
 
+it("no app can get permission to share from chat", async () => {
+  const appFetch = await startServer(getDb, config);
+  await signInToMcp(appFetch, createTestOAuthClient(), erin, undefined, { shares_from_chat: "on" });
+  await expect(query("select shares_from_chat from grants")).resolves.toStrictEqual([
+    { shares_from_chat: false },
+  ]);
+});
+
 it("each mode needs only its own settings, and hosted refuses single's access rules", () => {
   expect(config.mode).toMatchObject({ kind: "hosted", providers: [{ id: "google" }] });
   expect(() => parseConfig({ ...env, ORG_EMAIL_DOMAINS: "example.com" })).toThrow(

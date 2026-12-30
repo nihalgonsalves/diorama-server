@@ -253,6 +253,13 @@ describe("finding people by email", () => {
     await expect(outcomeOf(3)).resolves.toBe("rate-limited");
     await expect(outcomeOf(2)).resolves.toBe("found");
     await expect(outcomeOf(1)).resolves.toBe("rate-limited");
+    await expect(
+      storage().sharing.findOrgMembersByEmail(
+        accessTo(owner, "share", diorama),
+        ["nobody@example.com"],
+        "already-counted",
+      ),
+    ).resolves.toMatchObject({ outcome: "found" });
   });
 });
 
@@ -561,7 +568,10 @@ const setUpProposal = async () => {
   const setting = await setUpOrg();
   const { owner, diorama } = setting;
   const grantId = await createTestGrant(storage(), owner);
-  const proposals = createTestServices(storage()).proposalsFor(owner, grantId);
+  const proposals = createTestServices(storage()).proposalsFor(owner, {
+    id: grantId,
+    sharesFromChat: false,
+  });
   await storage().rows.update(
     "sharingProposals",
     { proposedBy: owner.id },

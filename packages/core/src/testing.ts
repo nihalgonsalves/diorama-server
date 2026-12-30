@@ -108,6 +108,7 @@ export const saveTestGrant = async (
       clientId: "client",
       resource: "https://app.example/mcp",
       connectionHash: hash,
+      sharesFromChat: false,
       limits: { lifetime, startsAgainAt: "provider-confirmation" },
       maxGrantsPerUser: 10,
     },
@@ -133,7 +134,8 @@ export const credentialIssuers = (
   };
   return [
     async () => sessions.createSession(sharedHash, signIn, hour),
-    async () => oauth.saveAuthorizationCode(sharedHash, { ...signIn, request }, hour),
+    async () =>
+      oauth.saveAuthorizationCode(sharedHash, { ...signIn, request, sharesFromChat: false }, hour),
     async () =>
       oauth.savePendingConsent(
         { idHash: sharedHash, sessionIdHash },

@@ -26,6 +26,7 @@ export type ConnectedApp = {
   clientId: string;
   name: ClientName;
   connections: number;
+  sharesFromChat: boolean;
   firstConnectedAt: string;
   lastRefreshedAt: string;
 };

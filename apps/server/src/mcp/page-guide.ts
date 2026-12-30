@@ -116,7 +116,7 @@ In a draft's preview, \`diorama.use("data")\` resolves to null.
 
 ## Rules
 
-A diorama starts private to its owner. No tool can change who can open it without the owner's approval. If there is a propose_sharing tool, it asks the owner to approve new viewers and commenters in the browser. The owner can always change access there, in a dialog that the diorama's share_url opens, where they give people in their organization, or everyone in it, the role of viewer, commenter or editor. If the owner asks to share it, propose sharing or give them that link. If a page is for other people, write rules for them.
+A diorama starts private to its owner. No tool can change who can open it without the owner's approval. If there is a propose_sharing tool, it asks the owner to approve new viewers and commenters. The owner can always change access in the browser, in a dialog that the diorama's share_url opens, where they give people in their organization, or everyone in it, the role of viewer, commenter or editor. If the owner asks to share it, propose sharing or give them that link. If a page is for other people, write rules for them.
 
 Without rules, only the owner may read or write anything outside "data/users/". Rules go in a diorama.json beside index.html; a publish with an invalid one fails with a message starting "diorama.json:", and nothing is published. It's served like the other files, so keep nothing secret in it. The rules of the diorama's latest version apply to all its versions.
 

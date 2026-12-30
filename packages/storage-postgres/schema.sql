@@ -49,7 +49,8 @@ CREATE TABLE public.authorization_codes (
     code_challenge text NOT NULL,
     state text,
     resource text NOT NULL,
-    expires_at timestamp with time zone NOT NULL
+    expires_at timestamp with time zone NOT NULL,
+    shares_from_chat boolean DEFAULT false NOT NULL
 );
 
 CREATE TABLE public.browser_sessions (
@@ -244,7 +245,8 @@ CREATE TABLE public.grants (
     previous_refresh_token_hash text,
     rotated_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone NOT NULL
+    expires_at timestamp with time zone NOT NULL,
+    shares_from_chat boolean DEFAULT false NOT NULL
 );
 
 CREATE TABLE public.guest_access (

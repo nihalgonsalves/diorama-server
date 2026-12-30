@@ -223,6 +223,7 @@ export const authorizationCodes = pgTable(
   {
     codeHash: text().primaryKey(),
     ...authorizationRequestColumns(),
+    sharesFromChat: boolean().notNull().default(false),
   },
   (table) => [membershipReference(table), accountReference(table)],
 );
@@ -236,6 +237,7 @@ export const grants = pgTable(
     ...signInColumns(),
     clientId: text().notNull(),
     resource: text().notNull(),
+    sharesFromChat: boolean().notNull().default(false),
     connectionHash: text().notNull().unique(),
     refreshTokenHash: text().notNull().unique(),
     previousRefreshTokenHash: text(),

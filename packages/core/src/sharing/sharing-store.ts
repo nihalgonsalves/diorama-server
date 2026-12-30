@@ -80,7 +80,7 @@ export type SharingStore = {
   findOrgMembersByEmail: (
     access: DioramaAccess<"share">,
     emails: readonly string[],
-    limit: { count: number; per: Temporal.Duration },
+    limit: { count: number; per: Temporal.Duration } | "already-counted",
   ) => Promise<FindPeopleOutcome>;
   setGuestRole: (
     access: DioramaAccess<"share">,

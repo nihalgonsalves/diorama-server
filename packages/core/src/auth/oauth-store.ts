@@ -10,10 +10,13 @@ export type AuthorizationRequest = {
 
 export type UserAuthorization = SignIn & { request: AuthorizationRequest };
 
+export type ApprovedAuthorization = UserAuthorization & { sharesFromChat: boolean };
+
 export type AccessTokenGrant = {
   grantId: string;
   clientId: string;
   resource: string;
+  sharesFromChat: boolean;
   principal: OrgMember;
   expiresAt: Temporal.Instant;
 };
@@ -27,6 +30,7 @@ export type IssuedTokenHashes = {
 export type ConnectedClient = {
   clientId: string;
   grants: number;
+  sharesFromChat: boolean;
   firstConnectedAt: Temporal.Instant;
   lastRefreshedAt: Temporal.Instant;
 };
@@ -48,10 +52,10 @@ export type OAuthStore = {
 
   saveAuthorizationCode: (
     codeHash: string,
-    authorization: UserAuthorization,
+    authorization: ApprovedAuthorization,
     ttl: Temporal.Duration,
   ) => Promise<"saved" | "access-ended-since-sign-in">;
-  takeAuthorizationCode: (codeHash: string) => Promise<UserAuthorization | undefined>;
+  takeAuthorizationCode: (codeHash: string) => Promise<ApprovedAuthorization | undefined>;
 
   /**
    * Evicts the user's oldest grants beyond `maxGrantsPerUser`.
@@ -61,6 +65,7 @@ export type OAuthStore = {
       clientId: string;
       resource: string;
       connectionHash: string;
+      sharesFromChat: boolean;
       limits: GrantLimits;
       maxGrantsPerUser: number;
     },
