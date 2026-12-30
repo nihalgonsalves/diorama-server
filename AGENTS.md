@@ -95,6 +95,7 @@ Like `runtime.v1`, any further runtime additions (themes, etc) should use versio
 
 ## Tests
 
+- Put several test files in one `vitest run` command, because each run starts its own containers.
 - Use the separate e2e stacks for Playwright. After testing, run
   `pnpm --filter @diorama-server/e2e stack:down`.
 - Run focused Chromium tests during development and one full e2e run at the end. After a small fix,
