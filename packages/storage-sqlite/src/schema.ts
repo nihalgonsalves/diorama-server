@@ -780,6 +780,7 @@ export const eventSubscriptions = table(
   ],
 );
 
+/** On Workers, migrations don't reach the `page_*` tables: see `storage-cloudflare/AGENTS.md`. */
 export const pageData = table("page_data", {
   dioramaId: uuid()
     .primaryKey()

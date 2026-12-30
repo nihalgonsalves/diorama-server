@@ -1,6 +1,6 @@
 import { authorize, notFound } from "@diorama-server/core/auth/authorization";
 import type { Principal } from "@diorama-server/core/auth/principal";
-import type { Changes, ChangeTopic } from "@diorama-server/core/changes/change-feed";
+import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { createConcurrencyQueue } from "@diorama-server/core/concurrency";
 import { queryLimits } from "@diorama-server/core/data/data-quotas";
 import { accessAllowsData } from "@diorama-server/core/data/data-rules";
@@ -29,13 +29,13 @@ import {
   type Statement,
 } from "@diorama-server/storage-sqlite/database";
 import { pageData, pageDataWrites, pageDocuments } from "@diorama-server/storage-sqlite/schema";
-import { DurableObject } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 
 import { logger } from "./logger.ts";
 import { answerer, answerWith } from "./operations.ts";
 import { reserveGrowth, settleUsage } from "./org-ledger.ts";
-import { notice, objectOperations, ping, pong } from "./wire.ts";
+import { WatchedObject } from "./watched-object.ts";
+import { objectOperations } from "./wire.ts";
 
 type Env = { DB: D1Database };
 
@@ -60,8 +60,7 @@ const noData = {
 /** About 1 s. A query can't be interrupted here, and the object answers nothing else meanwhile. */
 const maxArrayElements = 4_000_000;
 
-/** Those named after an org or a person only relay changes, and never have tables. */
-export class Diorama extends DurableObject<Env> {
+export class Diorama extends WatchedObject<Env> {
   /** Grows when access may have changed. A restart can reset it, because it also ends the writes in flight. */
   #epoch = 0;
   #hasTables: boolean;
@@ -80,7 +79,6 @@ export class Diorama extends DurableObject<Env> {
     this.#hasTables =
       ctx.storage.sql.exec("select 1 from sqlite_master where name = 'page_data'").toArray()
         .length > 0;
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ping, pong));
   }
 
   #exec({ sql, params }: Statement): unknown[][] {
@@ -214,7 +212,7 @@ export class Diorama extends DurableObject<Env> {
 
     const committed = this.#commitAt({ epoch, seq }, statements);
     if (committed === "committed") {
-      this.#broadcast({
+      this.broadcast({
         topic: "data",
         change: { seq: version, paths: changes.map(({ path }) => path) },
       });
@@ -266,7 +264,7 @@ export class Diorama extends DurableObject<Env> {
     const { expectedSeq: seq } = clear;
     const statements = clear.statements.map((statement) => statement.toSQL());
     if (this.#commitAt({ epoch, seq }, statements) === "stale") return "stale" as const;
-    this.#broadcast({ topic: "data", change: { seq: seq + 1, paths: null } });
+    this.broadcast({ topic: "data", change: { seq: seq + 1, paths: null } });
     await this.#lowerOrgUsage(dioramaId);
     return { outcome: "cleared" as const };
   }
@@ -289,22 +287,9 @@ export class Diorama extends DurableObject<Env> {
     );
   }
 
-  #broadcast<Topic extends ChangeTopic>(message: { topic: Topic; change: Changes[Topic] }) {
-    const text = notice.encode(message);
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.send(text);
-      } catch {
-        // Closing. The feed reads again when it reconnects.
-      }
-    }
-  }
-
   #changed(topics: readonly ChangeTopic[]) {
     if (topics.includes("access") || topics.includes("versions")) this.#epoch += 1;
-    for (const topic of new Set(topics)) {
-      if (topic !== "data") this.#broadcast({ topic, change: {} });
-    }
+    this.broadcastLookAgain(topics);
   }
 
   async #purge() {
@@ -313,18 +298,6 @@ export class Diorama extends DurableObject<Env> {
     this.#recordedContributors.clear();
     for (const socket of this.ctx.getWebSockets()) socket.close(1000, "purged");
     await this.ctx.storage.deleteAll();
-  }
-
-  /** Without this handler, the closing handshake took 10 s (Miniflare 5.20261217). */
-  // oxlint-disable-next-line class-methods-use-this -- the runtime calls it on the instance
-  override webSocketClose(socket: WebSocket) {
-    socket.close();
-  }
-
-  #openChanges() {
-    const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server);
-    return new Response(null, { status: 101, webSocket: client });
   }
 
   #answerers(dioramaId: string) {
@@ -364,7 +337,7 @@ export class Diorama extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const name = new URL(request.url).pathname.slice(1);
-    if (name === "changes") return this.#openChanges();
+    if (name === "changes") return this.openChanges();
     const dioramaId = this.ctx.id.name;
     return dioramaId === undefined
       ? new Response(null, { status: 404 })

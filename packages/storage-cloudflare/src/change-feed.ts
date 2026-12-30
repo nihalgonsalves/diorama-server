@@ -1,4 +1,4 @@
-import type { ChangeFeed } from "@diorama-server/core/changes/change-feed";
+import type { ChangeFeed, ChangeSource } from "@diorama-server/core/changes/change-feed";
 import { changeSchemas } from "@diorama-server/core/changes/change-schemas";
 
 import type { Socket } from "./operations.ts";
@@ -11,7 +11,7 @@ const pingInterval = 20_000;
 
 /** One socket for each subscription: on Workers, a request can't use a socket that another one opened. */
 export const createSocketChangeFeed = (
-  openSocket: (subjectId: string) => Promise<Socket>,
+  openSocket: (source: ChangeSource) => Promise<Socket>,
 ): ChangeFeed => ({
   subscribe: ({ subjectId, topic }, { onChange, onOpen }) => {
     const changeSchema = changeSchemas[topic];
@@ -59,7 +59,7 @@ export const createSocketChangeFeed = (
 
     const open = async () => {
       try {
-        const opened = await openSocket(subjectId);
+        const opened = await openSocket({ subjectId, topic });
         if (isStopped) {
           opened.close();
           return;

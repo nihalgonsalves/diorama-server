@@ -62,6 +62,7 @@ export const workers = (
       ...(files.jurisdiction !== undefined && { jurisdiction: files.jurisdiction }),
     }),
     DIORAMAS: bindings.durableObject({ worker: storageName, exportName: "Diorama" }),
+    CHANGE_RELAYS: bindings.durableObject({ worker: storageName, exportName: "ChangeRelay" }),
   };
   return {
     storage: {
@@ -69,7 +70,10 @@ export const workers = (
       name: storageName,
       entrypoint: pathOf("packages/storage-cloudflare/src/worker.ts"),
       env: { DB },
-      exports: { Diorama: exports.durableObject({ storage: "sqlite" }) },
+      exports: {
+        Diorama: exports.durableObject({ storage: "sqlite" }),
+        ChangeRelay: exports.durableObject({ storage: "sqlite" }),
+      },
       limits: { cpuMs: 5000 },
     },
     content: {

@@ -69,5 +69,5 @@ S3-compatible storage for files. PostgreSQL restricts the content server through
 With SQLite, the content server restricts its own connection.
 
 On [Cloudflare Workers](docs/workers.md), D1 stores metadata and R2 stores files. A Durable Object
-per diorama stores page data and notifies watchers of changes. Orgs and people have objects too,
-which only notify watchers of their libraries and accounts.
+per diorama stores page data and notifies watchers of changes. A separate class of object, one per
+org and person, only notifies watchers of their libraries and accounts.
