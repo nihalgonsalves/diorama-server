@@ -1,4 +1,5 @@
 import { commentIdSchema } from "@diorama-server/server/shared/comments";
+import { agentProposalSchema } from "@diorama-server/server/shared/sharing-proposals";
 import type { Locator, Page } from "@playwright/test";
 
 import { openThreadFromList } from "../../src/comments.ts";
@@ -546,3 +547,41 @@ test(
     await expect(dialog.getByText("User data", { exact: true })).toBeHidden();
   },
 );
+
+test("the owner reviews what an agent proposes, and shares only after a deliberate click", async ({
+  page,
+  mcp,
+}) => {
+  const [owner] = await Promise.all([mcp(alice), mcp(bob)]);
+  const title = `Proposed ${crypto.randomUUID()}`;
+  const diorama = await publish(owner, "<h1>Proposed</h1>", title);
+  const unknown = `nobody-${crypto.randomUUID()}@example.com`;
+  const propose = async (people: { email: string; role: string }[]) =>
+    callTool(owner, agentProposalSchema, "propose_sharing", { diorama_id: diorama.id, people });
+  const { review_url: reviewUrl = "", proposal_id } = await propose([
+    { email: bob, role: "commenter" },
+    { email: unknown, role: "viewer" },
+  ]);
+
+  await openSignedIn(page, homeUrl, alice);
+  await page.goto(reviewUrl);
+  const dialog = page.getByRole("dialog", { name: `wants to share “${title}”` });
+  const share = dialog.getByRole("button", { name: "Share", exact: true });
+  await expect(dialog.getByRole("listitem").filter({ hasText: bob })).toContainText("Commenter");
+  await expect(share).toBeDisabled();
+  await dialog.getByRole("button", { name: `Remove ${unknown}` }).click();
+  await expect(share).toBeDisabled();
+  await expectToIgnoreFastClicks(share);
+  await share.click();
+  await expect(dialog.getByRole("status")).toContainText("Shared.");
+  await expect(
+    callTool(owner, agentProposalSchema, "check_sharing_proposal", {
+      diorama_id: diorama.id,
+      proposal_id,
+    }),
+  ).resolves.toMatchObject({ status: "approved" });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(diorama.url);
+  const settings = await openShareDialog(page, title);
+  await expect(roleMenuOf(settings, bob)).toHaveText("Commenter");
+});

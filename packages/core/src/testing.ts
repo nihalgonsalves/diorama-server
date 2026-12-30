@@ -46,6 +46,7 @@ export type TestTable =
   | "orgs"
   | "pageData"
   | "pageDocuments"
+  | "sharingProposals"
   | "storedFiles"
   | "users";
 

@@ -51,7 +51,7 @@ ${supportedApps.map((app) => connectText(app, server)).join("\n")}
 ## After connecting
 
 - Call the tool \`page_guide\` before you write a page, then \`create_diorama\` to publish it.
-- A new diorama is private to the person. They share it themselves, in their browser. No tool can.
+- A new diorama is private to the person. Only they can share it, in their browser.
 `;
   return new Hono().get(llmsTxtPath, (c) =>
     c.text(body, 200, { "cache-control": "public, max-age=3600" }),

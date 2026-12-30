@@ -90,7 +90,7 @@ export const runJobAndLogFailure = async (name: string, work: () => Promise<unkn
     }
   });
 
-export const inToolSpan = async <Result extends { isError?: boolean | undefined }>(
+export const inToolSpan = async <Result extends object>(
   name: string,
   attributes: Attributes,
   work: () => Promise<Result>,
@@ -100,7 +100,8 @@ export const inToolSpan = async <Result extends { isError?: boolean | undefined 
     { kind: SpanKind.SERVER, attributes: { ...attributes, "gen_ai.tool.name": name } },
     async (span) => {
       const result = await work();
-      if (result.isError === true) span.setAttribute("error.type", "tool_error");
+      if ("isError" in result && result.isError === true)
+        span.setAttribute("error.type", "tool_error");
       return result;
     },
   );

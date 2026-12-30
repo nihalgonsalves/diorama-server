@@ -218,7 +218,9 @@ export const dioramaSummarySchema = z.object({
     .describe("Shared with you directly, rather than only with everyone."),
   share_url: httpUrlSchema()
     .optional()
-    .describe("For the user, as its owner, to choose who can open it. No tool can do that."),
+    .describe(
+      "For the user, as its owner, to choose who can open it. No tool can do that without their approval.",
+    ),
   has_thumbnail: z
     .boolean()
     .describe(

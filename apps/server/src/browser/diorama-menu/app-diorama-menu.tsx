@@ -17,8 +17,9 @@ import { orpc } from "../api-client.ts";
 import { copyAppLink } from "../clipboard.ts";
 import { installMethod, installWebApp, type ManualInstallMethod } from "../install-web-app.ts";
 import { refusalReason } from "../refusal-reason.ts";
+import { ProposalDialog } from "../sharing/proposal-dialog.tsx";
 import { ShareDialog } from "../sharing/share-dialog.tsx";
-import { setShareLink, useShareLink } from "../shell/shell-url.ts";
+import { setShareLink, useLinkedProposal, useShareLink } from "../shell/shell-url.ts";
 import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefresh } from "../use-refresh.ts";
@@ -66,9 +67,11 @@ export const AppDioramaMenu = ({
 }) => {
   const router = useRouter();
   const shareLinked = useShareLink();
+  const linkedProposal = useLinkedProposal();
   const [sharingHere, setSharingHere] = useState(false);
   const inShell = place === "shell";
   const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
+  const proposalId = inShell ? linkedProposal : undefined;
   const setSharing = inShell ? setShareLink : setSharingHere;
   const refresh = useRefresh();
   const unmounted = useRef(false);
@@ -240,7 +243,21 @@ export const AppDioramaMenu = ({
           }}
         />
       )}
-      {sharing && (
+      {sharing && proposalId !== undefined && (
+        <ProposalDialog
+          key={proposalId}
+          dioramaId={id}
+          proposalId={proposalId}
+          title={title}
+          onClose={() => {
+            setSharing(false);
+          }}
+          onOpenSettings={() => {
+            setSharing(true);
+          }}
+        />
+      )}
+      {sharing && proposalId === undefined && (
         <ShareDialog
           dioramaId={id}
           title={title}

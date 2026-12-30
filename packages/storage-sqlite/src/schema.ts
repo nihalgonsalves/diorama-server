@@ -12,6 +12,7 @@ import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
+import { proposalStatuses } from "@diorama-server/core/sharing/proposal-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
 import { and, eq, getColumns, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import {
@@ -377,6 +378,33 @@ export const guestAccess = table(
     index("guest_access_user_id_diorama_id_index").on(row.userId, row.dioramaId),
     index("guest_access_granted_by_index").on(row.grantedBy),
     check("guest_access_role", sql`${row.role} in (${inList(guestRoleSchema.options)})`),
+  ],
+);
+
+export const sharingProposals = table(
+  "sharing_proposals",
+  {
+    id: uuid().primaryKey(),
+    dioramaId: uuid()
+      .notNull()
+      .references(() => dioramas.id, { onDelete: "cascade" }),
+    proposedBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantId: uuid()
+      .notNull()
+      .references(() => grants.id, { onDelete: "cascade" }),
+    additions: json().notNull(),
+    status: text({ enum: proposalStatuses }).notNull().default("pending"),
+    createdAt: instantDefaultNow(),
+    expiresAt: instant().notNull(),
+  },
+  (row) => [
+    index("sharing_proposals_diorama_id_index").on(row.dioramaId),
+    index("sharing_proposals_proposed_by_created_at_index").on(row.proposedBy, row.createdAt),
+    index("sharing_proposals_grant_id_index").on(row.grantId),
+    index("sharing_proposals_expires_at_index").on(row.expiresAt),
+    check("sharing_proposals_status", sql`${row.status} in (${inList(proposalStatuses)})`),
   ],
 );
 

@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { hasRole, type SharedRole } from "@diorama-server/core/auth/roles";
 import type { AccessEntry } from "@diorama-server/core/sharing/sharing-store";
 import { everyoneWith, personWith, shareDiorama } from "@diorama-server/core/testing";
@@ -34,6 +36,7 @@ import {
   versionHistorySchema,
 } from "./shared/diorama-tools.ts";
 import { privateAreaListSchema } from "./shared/private-areas.ts";
+import { agentProposalSchema, sharingProposalSchema } from "./shared/sharing-proposals.ts";
 import { dioramaSharingSchema, foundPeopleSchema } from "./shared/sharing.ts";
 import { thumbnailPath } from "./shared/thumbnails.ts";
 
@@ -638,14 +641,167 @@ describe("a shared diorama", () => {
     await expect(readSharing(id)).resolves.toStrictEqual(before);
   });
 
-  it("MCP can't reach sharing: not by any tool, nor with its token", async () => {
+  const propose = async (id: string, args: Record<string, unknown>) =>
+    structured(agentProposalSchema, alice.client, "propose_sharing", { diorama_id: id, ...args });
+
+  const statusOf = async (person: Person, id: string, proposal: string) =>
+    structured(agentProposalSchema, person.client, "check_sharing_proposal", {
+      diorama_id: id,
+      proposal_id: proposal,
+    }).then(({ status }) => status);
+
+  it("a proposal shares nothing until the owner approves it in the browser, once", async () => {
+    const { id } = await publishAs(alice);
+    const before = await readSharing(id);
+    const proposed = await propose(id, {
+      people: [{ email: "bob@example.com", role: "commenter" }],
+      everyone: "viewer",
+    });
+    expect(proposed).toMatchObject({ status: "pending" });
+    expect(proposed.review_url).toContain(proposed.proposal_id);
+    await expect(readSharing(id)).resolves.toStrictEqual(before);
+
+    const path = `${sharingPath(id)}/proposals/${proposed.proposal_id}`;
+    const shown = sharingProposalSchema.parse(await (await alice.request("GET", path)).json());
+    expect(shown).toMatchObject({
+      status: "pending",
+      additions: [
+        { to: { kind: "email", email: "bob@example.com" }, role: "commenter" },
+        { to: { kind: "everyone" }, role: "viewer" },
+      ],
+    });
+    expect((await bob.request("GET", path)).status).toBe(404);
+
+    const approve = async (baseVersion: number) =>
+      alice.request("PUT", sharingPath(id), {
+        base_version: baseVersion,
+        proposal_id: proposed.proposal_id,
+        entries: [{ subject: { kind: "everyone" }, role: "viewer" }],
+      });
+    expect((await approve(before.version + 1)).status).toBe(409);
+    await expect(statusOf(alice, id, proposed.proposal_id)).resolves.toBe("pending");
+    expect((await approve(before.version)).status).toBe(200);
+    await expect(statusOf(alice, id, proposed.proposal_id)).resolves.toBe("approved");
+    const after = await readSharing(id);
+    expect((await approve(after.version)).status).toBe(410);
+    expect((await alice.request("DELETE", path)).status).toBe(410);
+    await expect(readSharing(id)).resolves.toStrictEqual(after);
+  });
+
+  it("a denied or replaced proposal can't be approved", async () => {
+    const { id } = await publishAs(alice);
+    const { version } = await readSharing(id);
+    const replaced = await propose(id, { everyone: "viewer" });
+    const denied = await propose(id, { everyone: "commenter" });
+    const pathOf = (proposal: string) => `${sharingPath(id)}/proposals/${proposal}`;
+    expect((await alice.request("DELETE", pathOf(denied.proposal_id))).status).toBe(204);
+    await expect(statusOf(alice, id, replaced.proposal_id)).resolves.toBe("ended");
+    await expect(statusOf(alice, id, denied.proposal_id)).resolves.toBe("denied");
+    for (const { proposal_id } of [replaced, denied]) {
+      const response = await alice.request("PUT", sharingPath(id), {
+        base_version: version,
+        proposal_id,
+        entries: [{ subject: { kind: "everyone" }, role: "viewer" }],
+      });
+      expect(response.status).toBe(410);
+    }
+    await expect(readSharing(id)).resolves.toMatchObject({ version, entries: [] });
+  });
+
+  it("only the owner's agents can propose, and never editors", async () => {
+    const { id } = await publishAs(alice, [personWith("editor", bob.principal)]);
+    const { proposal_id } = await propose(id, { everyone: "viewer" });
+    for (const [name, args] of [
+      ["propose_sharing", { everyone: "viewer" }],
+      ["check_sharing_proposal", { proposal_id }],
+    ] as const) {
+      const refused = await callTool(bob.client, name, { diorama_id: id, ...args });
+      expect(refused.isError, name).toBe(true);
+    }
+    const asEditor = await callTool(alice.client, "propose_sharing", {
+      diorama_id: id,
+      everyone: "editor",
+    }).then(
+      ({ isError }) => isError,
+      () => true,
+    );
+    expect(asEditor).toBe(true);
+  });
+
+  it.each([
+    { action: "accept", inBrowser: "denies", status: "denied" },
+    { action: "decline", inBrowser: "denies", status: "denied" },
+    { action: "decline", inBrowser: "does nothing", status: "pending" },
+  ] as const)(
+    "a client that opens links hears $status when the user answers $action and $inBrowser in the browser",
+    async ({ action, inBrowser, status }) => {
+      const { id } = await publishAs(alice);
+      const client = await connect(alice.oauthClient, appFetch, {
+        capabilities: { elicitation: { url: {} } },
+        versionNegotiation: { mode: "auto" },
+      });
+      client.setRequestHandler("elicitation/create", async ({ params }) => {
+        const { url } = z.object({ url: z.string() }).parse(params);
+        if (inBrowser === "denies") {
+          const proposal = url.slice(url.lastIndexOf("/") + 1);
+          await alice.request("DELETE", `${sharingPath(id)}/proposals/${proposal}`);
+        }
+        return { action };
+      });
+      const heard = await structured(agentProposalSchema, client, "propose_sharing", {
+        diorama_id: id,
+        everyone: "viewer",
+      });
+      await client.close();
+      expect(heard.status).toBe(status);
+    },
+  );
+
+  it("a client that accepts at once hears what the owner decides later in the browser", async () => {
+    const { id, title } = await publishAs(alice);
+    const { version } = await readSharing(id);
+    const client = await connect(alice.oauthClient, appFetch, {
+      capabilities: { elicitation: { url: {} } },
+      versionNegotiation: { mode: "auto" },
+    });
+    const opened = Promise.withResolvers<{ message: string; url: string }>();
+    client.setRequestHandler("elicitation/create", ({ params }) => {
+      opened.resolve(z.object({ message: z.string(), url: z.string() }).parse(params));
+      return { action: "accept" as const };
+    });
+    const heard = structured(agentProposalSchema, client, "propose_sharing", {
+      diorama_id: id,
+      everyone: "viewer",
+    });
+    const { message, url } = await opened.promise;
+    expect(message).toBe(`Share or deny access to “${title}”.`);
+    const answeredEarly = await Promise.race([
+      heard.then(() => true),
+      setTimeout(Temporal.Duration.from({ milliseconds: 1500 }).total("milliseconds"), false),
+    ]);
+    expect(answeredEarly).toBe(false);
+
+    const approved = await alice.request("PUT", sharingPath(id), {
+      base_version: version,
+      proposal_id: url.slice(url.lastIndexOf("/") + 1),
+      entries: [{ subject: { kind: "everyone" }, role: "viewer" }],
+    });
+    expect(approved.status).toBe(200);
+    await expect(heard).resolves.toMatchObject({ status: "approved" });
+    await client.close();
+  });
+
+  it("MCP can only propose sharing: no other tool reaches it, nor does its token", async () => {
     const { id } = await publishAs(alice, [personWith("viewer", bob.principal)]);
     const before = await readSharing(id);
 
     const { tools } = await alice.client.listTools();
     const names = tools.map(({ name }) => name);
     expect(names).toContain("view_dioramas_versions");
-    expect(names.filter((name) => /shar|access|leave|people/i.test(name))).toStrictEqual([]);
+    expect(names.filter((name) => /shar|access|leave|people/i.test(name))).toStrictEqual([
+      "propose_sharing",
+      "check_sharing_proposal",
+    ]);
     const input = {
       diorama_id: id,
       base_version: before.version,

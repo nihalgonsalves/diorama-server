@@ -90,6 +90,7 @@ export const createApp = ({
   commentsFor,
   commentEventsFor,
   sharingFor,
+  proposalsFor,
   invitationsFor,
   invitations,
   dataFor,
@@ -140,6 +141,7 @@ export const createApp = ({
       commentsFor,
       commentEventsFor,
       dataFor,
+      proposalsFor: mode.sharesWith === "members" ? proposalsFor : undefined,
       orgs,
       viewRouter,
       clientNames,
@@ -280,6 +282,7 @@ export const createApp = ({
   api.all(
     "*",
     createApiHandler({
+      clientNames,
       accountDeletion,
       config,
       contentAccess,

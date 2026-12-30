@@ -399,6 +399,18 @@ CREATE TABLE public.person_searches (
     count integer NOT NULL
 );
 
+CREATE TABLE public.sharing_proposals (
+    id uuid NOT NULL,
+    diorama_id uuid NOT NULL,
+    proposed_by uuid NOT NULL,
+    grant_id uuid NOT NULL,
+    additions jsonb NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT sharing_proposals_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'replaced'::text])))
+);
+
 CREATE TABLE public.stored_files (
     diorama_id uuid NOT NULL,
     sha256 text NOT NULL,
@@ -549,6 +561,9 @@ ALTER TABLE ONLY public.pending_consents
 ALTER TABLE ONLY public.person_searches
     ADD CONSTRAINT person_searches_pkey PRIMARY KEY (user_id);
 
+ALTER TABLE ONLY public.sharing_proposals
+    ADD CONSTRAINT sharing_proposals_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.stored_files
     ADD CONSTRAINT stored_files_pkey PRIMARY KEY (diorama_id, sha256);
 
@@ -663,6 +678,14 @@ CREATE INDEX page_documents_diorama_id_updated_by_bytes_index ON public.page_doc
 CREATE INDEX pending_consents_session_id_hash_index ON public.pending_consents USING btree (session_id_hash);
 
 CREATE INDEX pending_consents_user_id_index ON public.pending_consents USING btree (user_id);
+
+CREATE INDEX sharing_proposals_diorama_id_index ON public.sharing_proposals USING btree (diorama_id);
+
+CREATE INDEX sharing_proposals_expires_at_index ON public.sharing_proposals USING btree (expires_at);
+
+CREATE INDEX sharing_proposals_grant_id_index ON public.sharing_proposals USING btree (grant_id);
+
+CREATE INDEX sharing_proposals_proposed_by_created_at_index ON public.sharing_proposals USING btree (proposed_by, created_at);
 
 CREATE INDEX stored_files_org_id_index ON public.stored_files USING btree (org_id);
 
@@ -848,6 +871,15 @@ ALTER TABLE ONLY public.pending_consents
 
 ALTER TABLE ONLY public.person_searches
     ADD CONSTRAINT person_searches_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.sharing_proposals
+    ADD CONSTRAINT sharing_proposals_diorama_id_dioramas_id_fkey FOREIGN KEY (diorama_id) REFERENCES public.dioramas(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.sharing_proposals
+    ADD CONSTRAINT sharing_proposals_grant_id_grants_id_fkey FOREIGN KEY (grant_id) REFERENCES public.grants(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.sharing_proposals
+    ADD CONSTRAINT sharing_proposals_proposed_by_users_id_fkey FOREIGN KEY (proposed_by) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.stored_files
     ADD CONSTRAINT stored_files_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id);

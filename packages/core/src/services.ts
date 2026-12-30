@@ -19,6 +19,8 @@ import type { EventSubscriptionStore } from "./events/subscription-store.ts";
 import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-deliveries.ts";
 import { createInvitationService, type SendInvitation } from "./sharing/invitation-service.ts";
 import type { InvitationStore } from "./sharing/invitation-store.ts";
+import { createAgentProposalService } from "./sharing/proposal-service.ts";
+import type { SharingProposalStore } from "./sharing/proposal-store.ts";
 import { createSharingService } from "./sharing/sharing-service.ts";
 import type { SharingStore } from "./sharing/sharing-store.ts";
 
@@ -30,6 +32,7 @@ export const createServices = ({
   changes,
   content,
   sharing,
+  sharingProposals: proposals,
   invitations,
   data,
   commentEvents,
@@ -46,6 +49,7 @@ export const createServices = ({
   changes: ChangeFeed;
   content: ContentStore;
   sharing: SharingStore;
+  sharingProposals: SharingProposalStore;
   invitations: InvitationStore;
   data: DataStore;
   commentEvents: CommentEventStore;
@@ -77,7 +81,8 @@ export const createServices = ({
       webhooks,
     }),
     webhookDeliveries,
-    sharingFor: createSharingService({ dioramas, sharing }),
+    sharingFor: createSharingService({ dioramas, sharing, proposals }),
+    proposalsFor: createAgentProposalService({ dioramas, proposals }),
     invitationsFor:
       sendInvitation && createInvitationService({ dioramas, invitations, sendInvitation }),
     dataFor: createDataService({ dioramas, data }),

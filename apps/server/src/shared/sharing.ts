@@ -59,6 +59,7 @@ const maxEntries = 500;
 export const saveSharingInputSchema = z.object({
   diorama_id,
   base_version: z.int().min(0),
+  proposal_id: uuidFromTypeIdSchema("spr").optional(),
   entries: z
     .array(
       z.object({

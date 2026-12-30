@@ -28,7 +28,8 @@ import { registerDioramaTools } from "./diorama-tools.ts";
 import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
-import { memberSummary } from "./summaries.ts";
+import { registerSharingProposalTools } from "./sharing-proposal-tools.ts";
+import { memberSummary, summariseWith } from "./summaries.ts";
 import { registerViewerResources, type ViewerResources, viewerMeta } from "./view-resource.ts";
 import { registerViewTools } from "./view-tools.ts";
 
@@ -60,6 +61,7 @@ export const createMcpServer = ({
   commentsFor,
   commentEventsFor,
   dataFor,
+  proposalsFor,
   orgs,
   viewRouter,
   clientNames,
@@ -75,6 +77,7 @@ export const createMcpServer = ({
   commentsFor: Services["commentsFor"];
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
+  proposalsFor: Services["proposalsFor"] | undefined;
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -131,6 +134,13 @@ export const createMcpServer = ({
     principal,
     clientName: async () => clientNameOr("Unnamed app"),
   });
+
+  if (proposalsFor) {
+    registerSharingProposalTools(server, {
+      proposals: proposalsFor(principal, grantId),
+      summarise: summariseWith(config, principal),
+    });
+  }
 
   if (config.nodeEnv !== "production") {
     server.registerTool(

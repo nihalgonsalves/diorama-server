@@ -40,6 +40,7 @@ import {
   versionHistoryFor,
   versionListFor,
 } from "../mcp/summaries.ts";
+import type { ClientNames } from "../oauth/client-names.ts";
 import { apiContract, apiPrefix } from "../shared/api.ts";
 import { refusalError, type ViewRouter } from "../view-router.ts";
 
@@ -106,6 +107,7 @@ const changedGuests = (
 
 const createApiRouter = ({
   config,
+  clientNames,
   contentAccess,
   getSession,
   dioramasFor,
@@ -119,6 +121,7 @@ const createApiRouter = ({
   viewRouter,
 }: {
   config: Config;
+  clientNames: ClientNames;
   contentAccess: ContentAccess;
   getSession: SessionStore["getSession"];
   dioramasFor: Services["dioramasFor"];
@@ -274,11 +277,13 @@ const createApiRouter = ({
               subject.kind === "person" ? { kind: subject.kind, userId: subject.user_id } : subject,
             role,
           })),
+          approvesProposalId: input.proposal_id,
         });
         if (saved.outcome === "saved") return sharingSummary(saved);
         if (saved.outcome === "conflict") {
           throw errors.CONFLICT({ data: sharingSummary(saved.current) });
         }
+        if (saved.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
         if (saved.outcome === "invalid") throw errors.BAD_REQUEST({ message: saved.message });
         if (saved.outcome === "not-members") {
           throw errors.NOT_MEMBERS({
@@ -308,6 +313,24 @@ const createApiRouter = ({
         if (left.outcome !== "removed" && left.outcome !== "no-entry") {
           throw refusalError(errors, left);
         }
+      }),
+      getProposal: api.sharing.getProposal.handler(async ({ context, input, errors }) => {
+        const read = await sharingFor(context.principal).getProposal(
+          input.diorama_id,
+          input.proposal_id,
+        );
+        if (read.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
+        if (read.outcome !== "read") throw refusalError(errors, read);
+        const { clientId, additions, status } = read.proposal;
+        return { client: await clientNames(clientId), additions, status };
+      }),
+      denyProposal: api.sharing.denyProposal.handler(async ({ context, input, errors }) => {
+        const denied = await sharingFor(context.principal).denyProposal(
+          input.diorama_id,
+          input.proposal_id,
+        );
+        if (denied.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
+        if (denied.outcome !== "denied") throw refusalError(errors, denied);
       }),
       findPeople: api.sharing.findPeople.handler(async ({ context, input, errors }) => {
         const found = await sharingFor(context.principal).findPeople(

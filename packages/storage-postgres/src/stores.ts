@@ -14,6 +14,7 @@ import { createPostgresInvitationStore } from "./invitation-store.ts";
 import { createPostgresMemberStore } from "./member-store.ts";
 import { createPostgresOAuthStore } from "./oauth-store.ts";
 import { createPostgresOrgStore } from "./org-store.ts";
+import { createPostgresSharingProposalStore } from "./proposal-store.ts";
 import { createPostgresProviderCheckStore } from "./provider-check-store.ts";
 import { createPostgresSessionStore } from "./session-store.ts";
 import { createPostgresSharingStore } from "./sharing-store.ts";
@@ -34,5 +35,6 @@ export const createPostgresStores = (db: Database): Stores => ({
   providerChecks: createPostgresProviderCheckStore(db),
   sessions: createPostgresSessionStore(db),
   sharing: createPostgresSharingStore(db),
+  sharingProposals: createPostgresSharingProposalStore(db),
   drafts: createPostgresDraftStore(db),
 });

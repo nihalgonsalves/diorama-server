@@ -3,15 +3,24 @@ import type { GuestRole } from "../auth/roles.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
+import type { SharingProposalStore } from "./proposal-store.ts";
 import { subjectKey } from "./sharing-changes.ts";
-import type { AccessEntry, SharingStore } from "./sharing-store.ts";
+import type { SharingToSave, SharingStore } from "./sharing-store.ts";
 
 export const personSearchLimit = { count: 30, per: Temporal.Duration.from({ minutes: 1 }) };
 
 const invalid = (message: string) => ({ outcome: "invalid" as const, message });
 
 export const createSharingService =
-  ({ dioramas, sharing }: { dioramas: DioramaStore; sharing: SharingStore }) =>
+  ({
+    dioramas,
+    sharing,
+    proposals,
+  }: {
+    dioramas: DioramaStore;
+    sharing: SharingStore;
+    proposals: SharingProposalStore;
+  }) =>
   (principal: Principal) => {
     const getAllowed = dioramaAuthorizer(dioramas, principal);
 
@@ -24,7 +33,7 @@ export const createSharingService =
 
       save: async (
         dioramaId: string,
-        { baseVersion, entries }: { baseVersion: number; entries: readonly AccessEntry[] },
+        { baseVersion, entries, approvesProposalId }: SharingToSave,
       ) => {
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return access;
@@ -35,7 +44,7 @@ export const createSharingService =
         if (subjects.has(access.diorama.ownerId)) {
           return invalid("The owner already has every permission");
         }
-        return sharing.saveSharing(access, { baseVersion, entries });
+        return sharing.saveSharing(access, { baseVersion, entries, approvesProposalId });
       },
 
       findPeople: async (dioramaId: string, emails: readonly string[]) => {
@@ -52,6 +61,20 @@ export const createSharingService =
       removeGuest: async (dioramaId: string, userId: string) => {
         const access = await getAllowed(dioramaId, "share");
         return access.outcome === "allowed" ? sharing.removeGuest(access, userId) : access;
+      },
+
+      getProposal: async (dioramaId: string, proposalId: string) => {
+        const access = await getAllowed(dioramaId, "share");
+        if (access.outcome !== "allowed") return access;
+        const proposal = await proposals.findOwnLive(access, proposalId);
+        return proposal
+          ? { outcome: "read" as const, proposal }
+          : { outcome: "proposal-ended" as const };
+      },
+
+      denyProposal: async (dioramaId: string, proposalId: string) => {
+        const access = await getAllowed(dioramaId, "share");
+        return access.outcome === "allowed" ? proposals.deny(access, proposalId) : access;
       },
 
       leave: async (dioramaId: string) => {

@@ -1,4 +1,5 @@
 import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
+import { keepDecisionsFor } from "@diorama-server/core/sharing/proposal-store";
 import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
@@ -12,10 +13,11 @@ import { alias } from "drizzle-orm/pg-core";
 
 import { isEntryOf, isEveryoneEntry, lockMembers, recheckAccess } from "./access.ts";
 import { notifyChange } from "./change-feed.ts";
-import { countInWindow, isGuestRow, isLive, sameMembership } from "./columns.ts";
+import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { lockPageData } from "./data-store.ts";
 import type { Database, Transaction } from "./database.ts";
 import { excluded } from "./expressions.ts";
+import { isPendingProposal } from "./proposal-store.ts";
 import {
   dioramaAccess,
   dioramas,
@@ -24,6 +26,7 @@ import {
   memberships,
   orgs,
   personSearches,
+  sharingProposals,
   users,
 } from "./schema.ts";
 
@@ -165,7 +168,7 @@ const changeGuest = async (
 export const createPostgresSharingStore = (db: Database): SharingStore => ({
   getSharing: async ({ dioramaId }) => readSharing(db, dioramaId),
 
-  saveSharing: async (access, { baseVersion, entries }) =>
+  saveSharing: async (access, { baseVersion, entries, approvesProposalId }) =>
     db.transaction(async (tx) => {
       const memberIds = await lockMembers(tx, access.principal.orgId, [
         access.principal.id,
@@ -195,10 +198,18 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
       if (decision.outcome === "conflict") {
         return { outcome: "conflict", current: await readSharing(tx, dioramaId) };
       }
+      if (decision.outcome === "not-members") return decision;
+      if (approvesProposalId !== undefined) {
+        const approved = await tx
+          .update(sharingProposals)
+          .set({ status: "approved", expiresAt: expiresIn(keepDecisionsFor) })
+          .where(isPendingProposal(current, approvesProposalId))
+          .returning({ id: sharingProposals.id });
+        if (approved.length === 0) return { outcome: "proposal-ended" };
+      }
       if (decision.outcome === "unchanged") {
         return { outcome: "saved", ...(await readSharing(tx, dioramaId)) };
       }
-      if (decision.outcome === "not-members") return decision;
 
       const { changed, removed } = decision;
       if (removed.length > 0) {

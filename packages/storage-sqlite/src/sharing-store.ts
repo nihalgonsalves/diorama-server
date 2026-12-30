@@ -1,4 +1,5 @@
 import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
+import { keepDecisionsFor } from "@diorama-server/core/sharing/proposal-store";
 import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
@@ -15,9 +16,10 @@ import { alias } from "drizzle-orm/sqlite-core";
 
 import { isEntryOf, isEveryoneEntry, recheckAccess } from "./access.ts";
 import { recordChange } from "./changes.ts";
-import { countInWindow, isGuestRow, isLive, sameMembership } from "./columns.ts";
+import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { eachOf, existsIn, foldCase, isAmong, now, selectRows } from "./expressions.ts";
+import { isPendingProposal } from "./proposal-store.ts";
 import {
   dioramaAccess,
   dioramas,
@@ -26,6 +28,7 @@ import {
   memberships,
   orgs,
   personSearches,
+  sharingProposals,
   users,
 } from "./schema.ts";
 
@@ -193,7 +196,7 @@ const changeGuest = async (
 export const createSqliteSharingStore = (db: Database): SharingStore => ({
   getSharing: async ({ dioramaId }) => readSharing(db, dioramaId),
 
-  saveSharing: async (access, { baseVersion, entries }) =>
+  saveSharing: async (access, { baseVersion, entries, approvesProposalId }) =>
     retryWhileStale(async () => {
       const { current, isUnchanged } = await recheckAccess(db, access);
       if (current.outcome !== "allowed") return current;
@@ -217,8 +220,39 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
         },
       );
       if (decision.outcome === "conflict") return { outcome: "conflict", current: stored };
-      if (decision.outcome === "unchanged") return { outcome: "saved", ...stored };
       if (decision.outcome === "not-members") return decision;
+      if (decision.outcome === "unchanged" && approvesProposalId === undefined) {
+        return { outcome: "saved", ...stored };
+      }
+
+      const isSameSharing = existsIn(
+        dioramas,
+        and(eq(dioramas.id, dioramaId), eq(dioramas.accessVersion, stored.version)),
+      );
+      const isPending =
+        approvesProposalId === undefined
+          ? undefined
+          : isPendingProposal(current, approvesProposalId);
+      if (isPending && (await db.$count(sharingProposals, isPending)) === 0) {
+        return { outcome: "proposal-ended" };
+      }
+      const isStillPending = isPending && existsIn(sharingProposals, isPending);
+      const approval = isPending
+        ? [
+            db
+              .update(sharingProposals)
+              .set({ status: "approved", expiresAt: expiresIn(keepDecisionsFor) })
+              .where(isPending),
+          ]
+        : [];
+      if (decision.outcome === "unchanged") {
+        const approved = await commitIf(
+          db,
+          and(isUnchanged, isStillPending, isSameSharing),
+          ...approval,
+        );
+        return approved.type === "refused" ? "stale" : { outcome: "saved", ...stored };
+      }
 
       const { changed, removed } = decision;
       const replaced = [...removed, ...changed.map(({ subject }) => subject)];
@@ -226,10 +260,8 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
         db,
         and(
           isUnchanged,
-          existsIn(
-            dioramas,
-            and(eq(dioramas.id, dioramaId), eq(dioramas.accessVersion, stored.version)),
-          ),
+          isStillPending,
+          isSameSharing,
           sql`(${db.select({ count: count() }).from(memberships).where(areMembers)}) = ${members.length}`,
         ),
         db
@@ -249,6 +281,7 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
             { grantedAt: now },
           ),
         ),
+        ...approval,
         ...entriesChanged(db, dioramaId),
       );
       return saved.type === "refused"
