@@ -17,6 +17,7 @@ import {
   History,
   Link2,
   LogOut,
+  MonitorDown,
   Pencil,
   Pin,
   PinOff,
@@ -41,6 +42,7 @@ import { menuStyles } from "../../shared/menu.ts";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
+import { canInstallWebApps } from "../install-web-app.ts";
 import { refusalReason } from "../refusal-reason.ts";
 import { isBehindLatest, type VersionChoice, type VersionSubmenuChoice } from "../versions.ts";
 
@@ -333,6 +335,7 @@ export const DioramaMenu = ({
   download,
   copyLink,
   openCurrentVersion,
+  installation,
   versionChoice,
 }: {
   role: Role;
@@ -353,6 +356,7 @@ export const DioramaMenu = ({
   download: { href: string } | { open: () => void } | undefined;
   copyLink?: (() => void) | undefined;
   openCurrentVersion: { href: string } | { open: () => void } | undefined;
+  installation?: UseMutationResult<unknown, Error, void> | undefined;
   versionChoice?: VersionChoice | undefined;
 }) => {
   const isHydrated = useIsHydrated();
@@ -498,6 +502,18 @@ export const DioramaMenu = ({
                     Open on its own
                   </Menu.Item>
                 ))}
+              {installation && !behindLatest && canInstallWebApps() && (
+                <Menu.Item
+                  className={styles.item}
+                  disabled={installation.isPending}
+                  onClick={() => {
+                    installation.mutate();
+                  }}
+                >
+                  <MonitorDown className={iconStyle} />
+                  Install as app…
+                </Menu.Item>
+              )}
               {download && (
                 <>
                   <Menu.Separator className={styles.separator} />

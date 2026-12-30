@@ -249,6 +249,16 @@ export const createContentApp = ({
 
   dioramaHost.use(methodAllowed);
 
+  // Ahead of the fetch metadata check: the app is another site.
+  dioramaHost.get(contentEndpoints.installManifest, async (c) => {
+    c.header("cache-control", "no-store");
+    const token = c.req.query("token");
+    const app = token === undefined ? undefined : await reader.installableAppForToken(token, c.env);
+    if (!app) return notFound(c);
+    c.header("cross-origin-resource-policy", "cross-origin");
+    return serveWebAppManifest(c, app, browserAssets);
+  });
+
   dioramaHost.use(async (c, next) => {
     const authorization = c.req.header("authorization");
     if (authorization === undefined || !fromHttpClient(c.req.raw.headers)) {

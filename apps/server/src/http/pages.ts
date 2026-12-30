@@ -142,12 +142,13 @@ export const createPages = ({
   renderer: PageRenderer;
   data: PageContext["data"];
 }) => {
+  const { anyDioramaOrigin } = createContentHosts(config);
   const sources = {
-    frameSrc: createContentHosts(config).anyDioramaOrigin,
+    frameSrc: anyDioramaOrigin,
     imgSrc: [thumbnailPrefix, faviconPath, fullBleedPngIconPath, fullBleedSvgIconPath]
       .map((path) => new URL(path, config.publicUrl).href)
       .join(" "),
-    manifestSrc: new URL(manifestPath, config.publicUrl).href,
+    manifestSrc: `${new URL(manifestPath, config.publicUrl).href} ${anyDioramaOrigin}`,
   };
   const loggableData: PageContext["data"] = {
     index: throwingLoggable(data.index),

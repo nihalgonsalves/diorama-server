@@ -67,6 +67,7 @@ export const contentEndpoints = {
   /** Pages never name it. The content host adds it to every page. */
   theme: `/${reservedPathSegment}/theme.v1.css`,
   webAppManifest: `/${reservedPathSegment}/manifest.webmanifest`,
+  installManifest: `/${reservedPathSegment}/v1/install.webmanifest`,
   /** For download tokens only. It returns the version's files as an uncompressed tar archive. */
   archive: `/${reservedPathSegment}/archive.tar`,
   frame: `/${reservedPathSegment}/frame/v1`,
@@ -88,6 +89,12 @@ export const bootstrapUrl = (
   const url = new URL(contentEndpoints.bootstrap, origin);
   url.searchParams.set("token", token);
   if (pathAfterSignIn !== undefined) url.searchParams.set(returnPathParam, pathAfterSignIn);
+  return url.href;
+};
+
+export const installManifestUrl = (origin: string, token: string) => {
+  const url = new URL(contentEndpoints.installManifest, origin);
+  url.searchParams.set("token", token);
   return url.href;
 };
 

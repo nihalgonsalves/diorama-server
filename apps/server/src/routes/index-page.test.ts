@@ -79,7 +79,10 @@ describe("pages", () => {
     expect(policy.get("script-src")).not.toContain("'unsafe-inline'");
     expect(policy.get("style-src")).toContain("'self'");
     expect(policy.has("style-src-attr")).toBe(false);
-    expect(policy.get("manifest-src")).toStrictEqual([appUrl("/manifest.webmanifest").href]);
+    expect(policy.get("manifest-src")).toStrictEqual([
+      appUrl("/manifest.webmanifest").href,
+      "https://*.content.localhost:4002",
+    ]);
     expect(policy.get("img-src")).toStrictEqual([
       appUrl("/thumbnails/").href,
       appUrl("/icon.png").href,

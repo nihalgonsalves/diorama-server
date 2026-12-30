@@ -227,6 +227,11 @@ export const apiContract = {
         }),
       )
       .output(changedDioramaSchema),
+    /** Not for views: browsers install nothing from a frame. */
+    beginInstalling: procedure
+      .route({ method: "POST", path: "/dioramas/{diorama_id}/install" })
+      .input(dioramaIdInputSchema)
+      .output(z.object({ manifest_url: z.url({ protocol: /^https?$/ }) })),
     /** The newest versions now and after each publish, failing once they can no longer be read. */
     watchVersions: procedure
       .route({ method: "GET", path: "/dioramas/{diorama_id}/versions/events" })
