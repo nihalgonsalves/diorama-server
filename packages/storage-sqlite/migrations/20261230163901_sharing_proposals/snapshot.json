@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ffe47541-ce66-49b8-ba6c-df0362fae506",
+  "id": "41bdfe0e-a24c-4006-a9aa-b8c54af32384",
   "prevIds": ["3dbe9f3d-ff98-46e9-8c37-49ed7f17aaee"],
   "ddl": [
     {
@@ -457,6 +457,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "authorization_codes",
+      "name": "shares_from_chat",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -1762,6 +1772,16 @@
     },
     {
       "table": "grants",
+      "name": "shares_from_chat",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "grants",
       "name": "connection_hash",
       "type": "text",
       "notNull": true,
@@ -2532,16 +2552,6 @@
     },
     {
       "table": "sharing_proposals",
-      "name": "client_name",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "sharing_proposals",
       "name": "additions",
       "type": "text",
       "notNull": true,
@@ -2557,6 +2567,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "'pending'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "sharing_proposals",
+      "name": "created_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(cast(round(unixepoch('subsec') * 1000) as integer))",
       "generated": null,
       "entityType": "columns"
     },
@@ -3650,10 +3670,28 @@
     },
     {
       "table": "sharing_proposals",
-      "name": "sharing_proposals_proposed_by_index",
+      "name": "sharing_proposals_diorama_id_index",
+      "columns": [
+        {
+          "value": "diorama_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "sharing_proposals",
+      "name": "sharing_proposals_proposed_by_created_at_index",
       "columns": [
         {
           "value": "proposed_by",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
           "isExpression": false
         }
       ],
@@ -4759,13 +4797,6 @@
       "entityType": "uniques"
     },
     {
-      "table": "sharing_proposals",
-      "name": "sharing_proposals_diorama_id_unique",
-      "columns": ["diorama_id"],
-      "nameExplicit": false,
-      "entityType": "uniques"
-    },
-    {
       "table": "comments",
       "name": "comments_deleted",
       "value": "(\"author_id\" is null) = (\"body\" is null) and (\"author_id\" is not null or \"thread_id\" is null)",
@@ -4828,7 +4859,7 @@
     {
       "table": "sharing_proposals",
       "name": "sharing_proposals_status",
-      "value": "\"status\" in ('pending', 'approved', 'denied')",
+      "value": "\"status\" in ('pending', 'approved', 'denied', 'replaced')",
       "entityType": "checks"
     },
     {

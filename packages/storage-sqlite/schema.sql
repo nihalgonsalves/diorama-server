@@ -554,7 +554,7 @@ CREATE TABLE `person_searches` (
 	CONSTRAINT `fk_person_searches_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
 
-CREATE TABLE "sharing_proposals" (
+CREATE TABLE `sharing_proposals` (
 	`id` text PRIMARY KEY,
 	`diorama_id` text NOT NULL,
 	`proposed_by` text NOT NULL,

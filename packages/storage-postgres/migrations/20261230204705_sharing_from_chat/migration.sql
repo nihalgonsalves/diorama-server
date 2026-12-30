@@ -1,2 +1,0 @@
-ALTER TABLE "authorization_codes" ADD COLUMN "shares_from_chat" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "grants" ADD COLUMN "shares_from_chat" boolean DEFAULT false NOT NULL;

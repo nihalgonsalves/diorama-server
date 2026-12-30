@@ -408,8 +408,8 @@ CREATE TABLE public.sharing_proposals (
     grant_id uuid NOT NULL,
     additions jsonb NOT NULL,
     status text DEFAULT 'pending'::text NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
     CONSTRAINT sharing_proposals_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'replaced'::text])))
 );
 
