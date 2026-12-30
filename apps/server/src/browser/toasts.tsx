@@ -10,8 +10,8 @@ import { button } from "#styled-system/recipes";
 import { iconStyle } from "../shared/icon.ts";
 import { surfaceStyle } from "../shared/popover.ts";
 
-const toastShownMs = 3_000;
-const actionToastShownMs = 8_000;
+const toastShownFor = Temporal.Duration.from({ seconds: 3 });
+const actionToastShownFor = Temporal.Duration.from({ seconds: 8 });
 const staysOpenTimeout = 0;
 
 const styles = {
@@ -96,7 +96,9 @@ export const notify = (
     title,
     type,
     data: { icon: typeIcons[type] },
-    timeout: staysOpen ? staysOpenTimeout : action ? actionToastShownMs : toastShownMs,
+    timeout: staysOpen
+      ? staysOpenTimeout
+      : (action ? actionToastShownFor : toastShownFor).total("milliseconds"),
     priority: type === "error" ? "high" : "low",
     ...(action && { actionProps: { children: action.label, onClick: action.onClick } }),
   });

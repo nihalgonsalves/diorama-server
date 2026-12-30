@@ -11,7 +11,7 @@ import {
   isPublishedResult,
   listDioramasOutputSchema,
   publishedSchema,
-  viewTeardownTimeoutMs,
+  viewTeardownTimeout,
 } from "../../shared/diorama-tools.ts";
 import { lightDismissOnFrameFocus } from "../light-dismiss.ts";
 import { QueryProvider } from "../query-provider.tsx";
@@ -104,7 +104,7 @@ app.addEventListener("toolcancelled", () => {
 });
 
 app.onteardown = async () => {
-  await viewStore.get(pageRuntimeAtom)?.teardown(viewTeardownTimeoutMs);
+  await viewStore.get(pageRuntimeAtom)?.teardown(viewTeardownTimeout);
   viewTeardown.abort();
   viewStore.set(screenAtom, { kind: "closed" });
   return {};

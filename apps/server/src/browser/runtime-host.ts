@@ -35,10 +35,10 @@ const pageRequestMethods = new Set<string>(
 );
 
 /** After a frame's `load`, how long messages its pages sent earlier may take to arrive. */
-const messagesAfterLoadMs = 250;
+const messagesAfterLoad = Temporal.Duration.from({ milliseconds: 250 });
 
 /** Long enough for a busy page to answer, short enough not to hold a new version back. */
-const canLeaveTimeoutMs = 1_000;
+const canLeaveTimeout = Temporal.Duration.from({ seconds: 1 });
 
 type TextBlocks = Extract<PageRequest, { method: "ui/message" }>["params"]["content"];
 
@@ -232,7 +232,7 @@ export const connectRuntimeHost = ({
     settling = setTimeout(() => {
       settling = undefined;
       pageEvent({ type: "settled" });
-    }, messagesAfterLoadMs);
+    }, messagesAfterLoad.total("milliseconds"));
   }, connection.signal);
   connection.signal.addEventListener("abort", stopSettling);
   return {
@@ -253,10 +253,10 @@ export const connectRuntimeHost = ({
       currentContext = context;
       post({ method: "ui/notifications/host-context-changed", params: context });
     },
-    teardown: async (timeoutMs: number) => {
+    teardown: async (timeout: Temporal.Duration) => {
       if (!initialized) return;
       await requester
-        .request("ui/resource-teardown", {}, AbortSignal.timeout(timeoutMs))
+        .request("ui/resource-teardown", {}, AbortSignal.timeout(timeout.total("milliseconds")))
         .catch(() => undefined);
     },
     /**
@@ -266,7 +266,7 @@ export const connectRuntimeHost = ({
     canLeave: async () => {
       if (!initialized) return true;
       const answer = await requester
-        .request(canLeaveMethod, {}, AbortSignal.timeout(canLeaveTimeoutMs))
+        .request(canLeaveMethod, {}, AbortSignal.timeout(canLeaveTimeout.total("milliseconds")))
         .catch(() => undefined);
       return canLeaveResultSchema.safeParse(answer).data?.leave ?? true;
     },

@@ -4,14 +4,14 @@ import type { PageChannel } from "./page-channel.ts";
 
 /** Minting new grants shouldn't loop on a browser that drops cookies, but may recur as grants expire. */
 const maxGrantAttempts = 3;
-const grantAttemptWindowMs = 60_000;
+const grantAttemptWindow = Temporal.Duration.from({ minutes: 1 });
 
 export type MintBootstrap = (
   bindingHash: string,
   path: string | undefined,
 ) => Promise<string | undefined>;
 
-const pageShowTimeoutMs = 15_000;
+const pageShowTimeout = Temporal.Duration.from({ seconds: 15 });
 
 export const createPageShowTimeout = (signal: AbortSignal) => {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -21,7 +21,7 @@ export const createPageShowTimeout = (signal: AbortSignal) => {
   signal.addEventListener("abort", cancel);
   return {
     start: (onTimeout: () => void) => {
-      timeout = setTimeout(onTimeout, pageShowTimeoutMs);
+      timeout = setTimeout(onTimeout, pageShowTimeout.total("milliseconds"));
     },
     cancel,
   };
@@ -52,7 +52,10 @@ export const frameDioramaHost = ({
 
   const begin = () => {
     const now = performance.now();
-    attempts = [...attempts.filter((at) => now - at < grantAttemptWindowMs), now];
+    attempts = [
+      ...attempts.filter((at) => now - at < grantAttemptWindow.total("milliseconds")),
+      now,
+    ];
     if (attempts.length > maxGrantAttempts) {
       onCookiesRefused();
       return;

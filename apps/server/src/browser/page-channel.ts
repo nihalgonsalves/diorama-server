@@ -47,7 +47,7 @@ export const directChannel = (frame: HTMLIFrameElement, origin: string): PageCha
   },
 });
 
-const framePageAnswerTimeoutMs = 3_000;
+const framePageAnswerTimeout = Temporal.Duration.from({ seconds: 3 });
 
 /**
  * Connects to the embed host's frame page once it says so over the port. A page refused by its
@@ -75,7 +75,7 @@ export const connectThroughFrame = async (
         const unanswered = setTimeout(() => {
           port1.close();
           resolve(undefined);
-        }, framePageAnswerTimeoutMs);
+        }, framePageAnswerTimeout.total("milliseconds"));
 
         const send = (message: ToFrame) => {
           port1.postMessage(message);

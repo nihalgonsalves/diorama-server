@@ -399,7 +399,7 @@ export const downloadDioramaOutputSchema = z.object({
   examples: z.object({ download: z.string(), download_directory: z.string() }),
 });
 
-export const viewTeardownTimeoutMs = 2_000;
+export const viewTeardownTimeout = Temporal.Duration.from({ seconds: 2 });
 
 export const dioramaViewSchema = z.object({
   diorama_id: dioramaIdSchema,

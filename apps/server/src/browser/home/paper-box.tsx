@@ -29,7 +29,7 @@ import { personFill, personShape } from "./person-colors.ts";
 import { RaisedEdges, type Side } from "./raised-edges.tsx";
 import { RevealedText } from "./revealed-text.tsx";
 import { SeatingPage } from "./seating-page.tsx";
-import { fading, loweringMs, shading, turning } from "./turning.ts";
+import { fading, loweringTime, shading, turning } from "./turning.ts";
 
 const boxCentre = {
   transformOrigin: "[10rem 7.75rem 10rem]",
@@ -488,7 +488,7 @@ const useLoweredView = (view: View) => {
   useEffect(() => {
     const timer = setTimeout(() => {
       setLoweredView(view);
-    }, loweringMs);
+    }, loweringTime.total("milliseconds"));
     return () => {
       clearTimeout(timer);
     };

@@ -128,7 +128,7 @@ const offlineStatus: Status = {
 
 const peopleWithoutScroll = 2;
 const peopleWithoutCount = 8;
-const copiedShownMs = 2_000;
+const copiedShownFor = Temporal.Duration.from({ seconds: 2 });
 
 const subscribeToOnline = (onChange: () => void) => onlineManager.subscribe(onChange);
 const isOnlineNow = () => onlineManager.isOnline();
@@ -410,7 +410,7 @@ const CopyLink = ({ path, onFailed }: { path: string; onFailed: () => void }) =>
   const { isSuccess: copied, reset } = copying;
   useEffect(() => {
     if (!copied) return undefined;
-    const timer = setTimeout(reset, copiedShownMs);
+    const timer = setTimeout(reset, copiedShownFor.total("milliseconds"));
     return () => {
       clearTimeout(timer);
     };

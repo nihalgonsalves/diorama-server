@@ -17,7 +17,7 @@ export type HeldMessage = Omit<PageMessage, "mine" | "send"> & {
 
 export const heldMessageAtom = atom<HeldMessage>();
 
-export const pauseAfterRefusalMs = 10_000;
+export const pauseAfterRefusal = Temporal.Duration.from({ seconds: 10 });
 const pausedUntilAtom = atom(0);
 
 export const sendPageMessage = async (
@@ -39,7 +39,7 @@ export const sendPageMessage = async (
     content,
     author,
     refuse: () => {
-      store.set(pausedUntilAtom, performance.now() + pauseAfterRefusalMs);
+      store.set(pausedUntilAtom, performance.now() + pauseAfterRefusal.total("milliseconds"));
       drop();
     },
     send: async () => {
