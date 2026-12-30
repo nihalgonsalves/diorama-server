@@ -1,6 +1,6 @@
 import { keepPreviousData, noop, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
-import { type MouseEvent, useEffect, useRef, useState, useTransition } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { css } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
@@ -17,7 +17,12 @@ import { statusStyle } from "../../shared/status.ts";
 
 import { PublishedCard } from "./card.tsx";
 import { DebugScreen } from "./debug.tsx";
-import { dioramaListOptions, searchOf } from "./diorama-list-query.ts";
+import {
+  dioramaListOptions,
+  refreshStaleList,
+  refreshWhileShown,
+  searchOf,
+} from "./diorama-list-query.ts";
 import { DioramaScreen } from "./diorama.tsx";
 import { fixedHeight, isFixedHeight } from "./host-document.ts";
 import { HostRefusalNotice, openThroughHost } from "./host-refusal.tsx";
@@ -74,6 +79,21 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const setScreen = useSetAtom(screenAtom);
   const capabilities = useAtomValue(hostCapabilitiesAtom);
   const [shownAt] = useState(() => Temporal.Now.instant());
+  const [onScreen, setOnScreen] = useState(false);
+  const observeOnScreen = useCallback(
+    (list: HTMLElement) => {
+      const observer = new IntersectionObserver((entries) => {
+        const isOnScreen = entries.at(-1)?.isIntersecting ?? false;
+        setOnScreen(isOnScreen);
+        if (isOnScreen) refreshStaleList(queryClient).catch(console.error);
+      });
+      observer.observe(list);
+      return () => {
+        observer.disconnect();
+      };
+    },
+    [queryClient],
+  );
   const query = search?.query;
   const scope = search?.scope ?? "direct";
   const archived = search?.archived ?? false;
@@ -81,10 +101,15 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
     ...dioramaListOptions({ query, scope, archived }),
     // Until a search's results arrive, the list searched before stays.
     placeholderData: keepPreviousData,
+    ...(onScreen ? refreshWhileShown : {}),
   });
   // And after a search fails, which leaves its query without data.
   const [listed, setListed] = useState(listing.data);
-  if (listing.data !== undefined && listing.data !== listed) setListed(listing.data);
+  // The list stays still behind an open menu or dialog, which would close if its card went away.
+  const [openMenuId, setOpenMenuId] = useState<DioramaCard["id"]>();
+  if (openMenuId === undefined && listing.data !== undefined && listing.data !== listed) {
+    setListed(listing.data);
+  }
 
   // Also what a page shown before said no longer holds.
   useEffect(() => {
@@ -153,7 +178,7 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
           {notice}
         </p>
       )}
-      <section aria-label="Library" className={styles.list}>
+      <section ref={observeOnScreen} aria-label="Library" className={styles.list}>
         <DioramaListControls
           search={{ query, scope, archived }}
           scopes={scopes}
@@ -226,6 +251,11 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   description={diorama.description}
                   pinned={diorama.pinned ?? false}
                   archived={diorama.archived ?? false}
+                  onMenuOrDialogOpenChange={(isOpen) => {
+                    setOpenMenuId((current) =>
+                      isOpen ? diorama.id : current === diorama.id ? undefined : current,
+                    );
+                  }}
                 />
               )}
               Thumbnail={Thumbnail}
