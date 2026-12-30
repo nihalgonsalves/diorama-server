@@ -1,0 +1,5 @@
+[mcp_servers.diorama-server-local]
+url = "https://localhost:4000/mcp"
+
+[mcp_servers.diorama-server-hosted-local]
+url = "https://hosted.localhost:4000/mcp"
