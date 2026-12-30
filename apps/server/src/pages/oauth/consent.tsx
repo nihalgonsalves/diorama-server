@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { Check, CircleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -31,7 +31,10 @@ const styles = {
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
   label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
   change: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
-  permission: hstack({ gap: "3", alignItems: "flex-start", cursor: "pointer" }),
+  permission: hstack({ gap: "3", alignItems: "flex-start" }),
+  marker: grid({ flexShrink: "0", placeItems: "center", height: "[1lh]" }),
+  choice: css({ cursor: "pointer" }),
+  hint: css({ display: "block" }),
   actions: grid({ columns: 2, gap: "2", "& > *": { justifyContent: "center" } }),
 };
 
@@ -44,6 +47,20 @@ const Notice = ({ children }: { children: ReactNode }) => (
     <span className={styles.noticeText}>{children}</span>
   </p>
 );
+
+const Permission = ({ type, children }: { type: "can" | "cannot"; children: ReactNode }) => {
+  const Icon = type === "can" ? Check : X;
+  return (
+    <CardRow>
+      <div className={styles.permission}>
+        <span className={styles.marker}>
+          <Icon className={iconStyle} aria-hidden="true" />
+        </span>
+        <span>{children}</span>
+      </div>
+    </CardRow>
+  );
+};
 
 const AccountLink = () => (
   <a href={accountPath} target="_blank" rel="noopener noreferrer">
@@ -106,7 +123,7 @@ export default async function ConsentPage() {
   return (
     <SignInCard
       title="Connect an app"
-      Icon="app-illustration"
+      Icon="connection"
       heading={
         <>
           Connect <ClientInHeading client={client} /> to {appName}?
@@ -162,34 +179,29 @@ export default async function ConsentPage() {
             </a>
           </div>
         </CardRow>
-        <CardRow>
-          <div className={styles.label}>It can</div>
-          Read, create, change and delete dioramas and their data, and write, resolve and delete
-          comments, as you
-        </CardRow>
-        <CardRow>
-          <div className={styles.label}>It can’t</div>
-          Change who a diorama is shared with
-          {offersSharingFromChat && ", unless you allow it to below"}
-        </CardRow>
-        {offersSharingFromChat && (
+        <Permission type="can">Read, create, change and delete dioramas and their data</Permission>
+        <Permission type="can">Write, resolve and delete comments</Permission>
+        {offersSharingFromChat ? (
           <CardRow>
-            <label className={styles.permission} htmlFor={sharingId}>
-              <GuardedCheckbox
-                id={sharingId}
-                name="shares_from_chat"
-                form={formId}
-                autoComplete="off"
-              />
+            <label className={cx(styles.permission, styles.choice)} htmlFor={sharingId}>
+              <span className={styles.marker}>
+                <GuardedCheckbox
+                  id={sharingId}
+                  name="shares_from_chat"
+                  form={formId}
+                  autoComplete="off"
+                />
+              </span>
               <span>
-                Let it share after asking you in chat
-                <span className={cx(styles.label, css({ display: "block" }))}>
-                  With people at {org.name}, or everyone there, as viewers or commenters. {appName}{" "}
-                  relies on the app to ask you first, so allow this only for an app you trust.
+                Share within {org.name}
+                <span className={cx(styles.label, styles.hint)}>
+                  The app must ask you first. Allow only if you trust it to.
                 </span>
               </span>
             </label>
           </CardRow>
+        ) : (
+          <Permission type="cannot">Can’t change who a diorama is shared with</Permission>
         )}
       </CardRows>
       <BrowserNotice

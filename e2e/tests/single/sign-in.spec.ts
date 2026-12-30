@@ -83,7 +83,7 @@ test("an app shares from chat only if the person ticks the box when they connect
   const connectAndPropose = async (allows: boolean) => {
     const { startAt, transport, provider } = await beginMcpSignIn(`${listener.url}callback`);
     await browser.goto(startAt.href);
-    const box = browser.getByRole("checkbox", { name: /share after asking you in chat/ });
+    const box = browser.getByRole("checkbox", { name: /^Share within/ });
     await expect(box).not.toBeChecked();
     if (allows) await box.check();
     await browser.getByRole("button", { name: "Allow" }).click();
