@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 
 import { appName } from "../../src/app-name.ts";
 import { alice, expect, test } from "../../src/fixtures.ts";
+import { expectHydrated } from "../../src/hydration.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { clipboardPage, neverLoadedPage, pageWithLink } from "../../src/pages.ts";
 import { publishSample } from "../../src/sample-pages.ts";
@@ -88,10 +89,12 @@ test("the library and a diorama keep the same header element, which Safari's too
   const library = page.getByRole("heading", { name: "Library", exact: true });
   await page.getByRole("link", { name: appName }).click();
   await expect(library).toBeVisible();
+  const link = page.getByRole("link", { name: title });
+  await expectHydrated(link);
   const header = await page.getByRole("banner").elementHandle();
   const isKept = async () => header.evaluate((element) => element.isConnected);
 
-  await page.getByRole("link", { name: title }).click();
+  await link.click();
   await expect(page.frameLocator("#page").getByRole("heading", { name: "Hello" })).toBeVisible();
   expect(await isKept()).toBe(true);
 

@@ -5,6 +5,7 @@ import { alice, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { guardedPage, pageWithLink } from "../../src/pages.ts";
+import { expectTextInReplacedFrame } from "../../src/replaced-frame.ts";
 import { publishNextSampleVersion, publishSample } from "../../src/sample-pages.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
 import { versionUrl } from "../../src/stack.ts";
@@ -148,7 +149,7 @@ test("a view opened by open_diorama moves to new versions", async ({ page, mcp }
 
   await publishVersion(client, first, "<h1>Second</h1>");
 
-  await expect(diorama.getByRole("heading")).toHaveText("Second");
+  await expectTextInReplacedFrame(diorama.getByRole("heading"), "Second");
   await expect(view.getByText("is available")).toBeHidden();
 });
 
@@ -172,7 +173,7 @@ test("a view moves to a new version after listing the versions fails once", asyn
 
   await publishVersion(client, first, "<h1>Second</h1>");
 
-  await expect(diorama.getByRole("heading")).toHaveText("Second");
+  await expectTextInReplacedFrame(diorama.getByRole("heading"), "Second");
   expect(failures).toBe(1);
 });
 
@@ -195,7 +196,7 @@ test("a view whose page keeps unsaved input offers the new version instead", asy
   await expect(heading).toHaveText("Version 1");
   await expect(diorama.getByLabel("Draft")).toHaveValue("unsaved");
   await view.getByRole("button", { name: "Show latest" }).click();
-  await expect(heading).toHaveText("Version 2");
+  await expectTextInReplacedFrame(heading, "Version 2");
 });
 
 test("a view of a publish's version offers newer ones", async ({ page, mcp }) => {
@@ -218,5 +219,5 @@ test("a view of a publish's version offers newer ones", async ({ page, mcp }) =>
   await expect(view.getByText("Version 2 is available.")).toBeVisible();
   await expect(diorama.getByRole("heading")).toHaveText("First");
   await view.getByRole("button", { name: "Show latest" }).click();
-  await expect(diorama.getByRole("heading")).toHaveText("Second");
+  await expectTextInReplacedFrame(diorama.getByRole("heading"), "Second");
 });

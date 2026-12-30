@@ -13,6 +13,7 @@ import { alice, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, publish, publishVersion } from "../../src/mcp.ts";
 import { chooseFromMenu, type Scope, showStatus } from "../../src/menus.ts";
+import { expectTextInReplacedFrame } from "../../src/replaced-frame.ts";
 import { signIn } from "../../src/sign-in.ts";
 import { appUrl, orgSlug, versionUrl } from "../../src/stack.ts";
 
@@ -534,7 +535,7 @@ test("in a chat, a view opened before a newer version moves to it from its menu"
   await page.keyboard.press("Escape");
 
   await pickVersion(view, title, /^Version 2 · latest/);
-  await expect(diorama.getByRole("heading")).toHaveText("Second");
+  await expectTextInReplacedFrame(diorama.getByRole("heading"), "Second");
   await expect(notLatest).toBeHidden();
   await expect
     .poll(lastContext)
@@ -568,7 +569,7 @@ test("in a chat, opening in the browser keeps the version the view shows", async
   await expect(diorama.getByRole("heading")).toHaveText("First");
   await openInBrowser.click();
   await pickVersion(view, title, /^Version 2 · latest/);
-  await expect(diorama.getByRole("heading")).toHaveText("Second");
+  await expectTextInReplacedFrame(diorama.getByRole("heading"), "Second");
   await openInBrowser.click();
   await expect
     .poll(() => events.filter(({ type }) => type === "open-link"))

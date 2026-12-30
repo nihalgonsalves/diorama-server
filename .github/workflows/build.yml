@@ -110,10 +110,11 @@ jobs:
           echo "$exit_codes"
           test "$(echo "$exit_codes" | sort --unique)" = 0
       - name: Name the report
-        if: failure() || cancelled()
-        run: echo "REPORT=$E2E_STORAGE-$PROJECT-${SHARD%/*}" >> "$GITHUB_ENV"
+        if: always()
+        run: echo "REPORT=$E2E_STORAGE-$PROJECT-${SHARD%/*}-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7.0.2
-        if: failure() || cancelled()
+        if: always()
+        continue-on-error: true
         with:
           name: playwright-report-${{ env.REPORT }}
           path: |
