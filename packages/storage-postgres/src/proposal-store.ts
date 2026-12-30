@@ -71,18 +71,18 @@ export const createPostgresSharingProposalStore = (db: Database): SharingProposa
     return found && { ...found, additions: proposedAdditionsSchema.parse(found.additions) };
   },
 
-  deny: async (access, proposalId) =>
+  decide: async (access, proposalId, decision) =>
     db.transaction(async (tx) => {
       const current = await recheckAccess(tx, access, "no key update");
       if (current.outcome !== "allowed") return current;
-      const denied = await tx
+      const decided = await tx
         .update(sharingProposals)
-        .set({ status: "denied", expiresAt: expiresIn(keepDecisionsFor) })
+        .set({ status: decision, expiresAt: expiresIn(keepDecisionsFor) })
         .where(isPendingProposal(current, proposalId))
         .returning({ id: sharingProposals.id });
-      if (denied.length === 0) return { outcome: "proposal-ended" };
+      if (decided.length === 0) return { outcome: "proposal-ended" };
       await notifyChange(tx, current.dioramaId, "proposals", {});
-      return { outcome: "denied" };
+      return { outcome: "decided" };
     }),
 
   deleteExpired: async () => {

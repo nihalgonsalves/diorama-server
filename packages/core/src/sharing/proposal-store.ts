@@ -15,6 +15,9 @@ export const proposedAdditionsSchema = z.array(proposedAccessSchema);
 
 export type ProposedAccess = z.infer<typeof proposedAccessSchema>;
 
+export const emailsIn = (additions: readonly ProposedAccess[]) =>
+  additions.flatMap(({ to }) => (to.kind === "email" ? [to.email] : []));
+
 export const proposalStatuses = ["pending", "approved", "denied", "replaced"] as const;
 
 export type ProposalStatus = (typeof proposalStatuses)[number];
@@ -43,9 +46,11 @@ export type SharingProposalStore = {
     access: DioramaAccess<"propose_sharing" | "share">,
     proposalId: string,
   ) => Promise<SharingProposal | undefined>;
-  deny: (
+  /** Changes no access itself. */
+  decide: (
     access: DioramaAccess<"share">,
     proposalId: string,
-  ) => Promise<{ outcome: "denied" } | { outcome: "proposal-ended" } | Refusal>;
+    decision: "approved" | "denied",
+  ) => Promise<{ outcome: "decided" } | { outcome: "proposal-ended" } | Refusal>;
   deleteExpired: () => Promise<void>;
 };

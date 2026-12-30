@@ -21,6 +21,8 @@ export const now = sql<Temporal.Instant>`(cast(round(unixepoch('subsec') * 1000)
 export const isTrue = (condition: SQL | undefined) =>
   sql<boolean>`coalesce(${condition}, 0)`.mapWith(Boolean);
 
+export const lowerCase = (column: SQLiteColumn) => sql`lower(${column})`.mapWith(String);
+
 export const isAnyTrue = (column: SQLiteColumn) => sql`max(${column})`.mapWith(Boolean);
 
 export const excluded = <Column extends SQLiteColumn>(column: Column) =>

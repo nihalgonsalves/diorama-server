@@ -1,16 +1,18 @@
 import { authorLabel, inQuotes } from "@diorama-server/core/auth/display-names";
 import { type GuestRole, guestRoleSchema } from "@diorama-server/core/auth/roles";
 import type { Services } from "@diorama-server/core/services";
-import type { ProposedAccess } from "@diorama-server/core/sharing/proposal-store";
+import { emailsIn, type ProposedAccess } from "@diorama-server/core/sharing/proposal-store";
 import { typeId, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import type { Mode } from "../modes/mode.ts";
 import { listFormat } from "../shared/locale.ts";
 import { proposalHash } from "../shared/share-hash.ts";
 import {
   agentProposalSchema,
   proposalIdInputSchema,
+  proposeInvitationsInputSchema,
   proposeSharingInputSchema,
 } from "../shared/sharing-proposals.ts";
 
@@ -43,6 +45,9 @@ const approvalQuestion = (title: string, orgName: string, additions: readonly Pr
   return `Share ${inQuotes(authorLabel(title))} with ${listFormat.format(recipients)}? They can also see earlier versions and all comments.`;
 };
 
+const invitationQuestion = (title: string, additions: readonly ProposedAccess[]) =>
+  `Invite ${listFormat.format(emailsIn(additions))} to ${inQuotes(authorLabel(title))} by email? Anyone with an emailed link can accept it, and see earlier versions and all comments.`;
+
 const approvalFormSchema = z.object({ role: guestRoleSchema.default("viewer") });
 
 const approvalForm = (suggested: GuestRole) => ({
@@ -68,9 +73,11 @@ export const registerSharingProposalTools = (
   server: McpAppsServer,
   {
     proposals,
+    sharesWith,
     summarise,
   }: {
     proposals: ReturnType<Services["proposalsFor"]>;
+    sharesWith: Mode["sharesWith"];
     summarise: ReturnType<typeof summariseWith>;
   },
 ) => {
@@ -134,6 +141,12 @@ export const registerSharingProposalTools = (
     switch (answered.outcome) {
       case "shared":
         return resultOf(id, "approved", `The user approved this with the ${answered.role} role.`);
+      case "invited":
+        return resultOf(
+          id,
+          "approved",
+          `The user approved this with the ${answered.role} role. Some invitations may not arrive. The user can check them in sharing settings, at share_url from the diorama.`,
+        );
       case "read":
         return resultOf(id, answered.status);
       case "needs-browser":
@@ -148,76 +161,103 @@ export const registerSharingProposalTools = (
     }
   };
 
-  server.registerTool(
+  const propose = guarded(
     "propose_sharing",
-    {
-      title: "Propose sharing",
-      description:
-        "Ask the user to share a diorama they own with people in their organization, or with everyone in it, as viewers or commenters. Call it only when the user asks to share. Nothing is shared until the user approves it, in their browser or in a prompt that this tool shows. It can only add access. To make someone an editor or remove access, give the user share_url from the diorama instead.",
-      inputSchema: proposeSharingInputSchema,
-      outputSchema: agentProposalSchema,
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
-      _meta: { ui: modelOnly },
+    async (
+      {
+        diorama_id,
+        emails,
+        everyone = false,
+        suggested_role: role,
+      }: z.infer<typeof proposeInvitationsInputSchema> & { everyone?: boolean },
+      ctx: ServerContext,
+    ) => {
+      const linkOpened = inputResponse(ctx.mcpReq.inputResponses, linkOpenedKey);
+      const state = uuidFromTypeIdSchema("spr").safeParse(ctx.mcpReq.requestState());
+      if (linkOpened.kind === "elicit" && state.success) {
+        if (linkOpened.action === "accept") {
+          return waitForDecision(diorama_id, state.data, ctx.mcpReq.signal);
+        }
+        const read = await proposals.statusOf(diorama_id, state.data);
+        if (read.outcome !== "read") return refused(read);
+        return resultOf(
+          state.data,
+          read.status,
+          read.status === "pending" ? promptDeclined : undefined,
+        );
+      }
+
+      const approval = inputResponse(ctx.mcpReq.inputResponses, approveKey);
+      if (approval.kind === "elicit" && state.success) {
+        return answerFromChat(diorama_id, state.data, approval);
+      }
+
+      const additions: ProposedAccess[] = [
+        ...emails.map((email) => ({ to: { kind: "email" as const, email }, role })),
+        ...(everyone ? [{ to: { kind: "everyone" as const }, role }] : []),
+      ];
+      const proposed = await proposals.propose(diorama_id, additions);
+      if (proposed.outcome === "rate-limited") {
+        return failed("Too many sharing proposals in the last minute. Wait before you try again.");
+      }
+      if (proposed.outcome !== "proposed") return refused(proposed);
+      const { id, diorama } = proposed;
+
+      if (supportedPrompts().form) {
+        const prepared = await proposals.prepareChatPrompt(diorama_id, additions);
+        if (prepared.type === "ready") {
+          return inputRequired({
+            inputRequests: {
+              [approveKey]: inputRequired.elicit({
+                message:
+                  sharesWith === "guests"
+                    ? invitationQuestion(summarise(diorama).title, additions)
+                    : approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
+                requestedSchema: approvalForm(role),
+              }),
+            },
+            requestState: typeId("spr", id),
+          });
+        }
+      }
+      return askInBrowser(id, diorama, "proposed");
     },
-    guarded(
-      "propose_sharing",
-      async ({ diorama_id, emails, everyone, suggested_role: role }, ctx: ServerContext) => {
-        const linkOpened = inputResponse(ctx.mcpReq.inputResponses, linkOpenedKey);
-        const state = uuidFromTypeIdSchema("spr").safeParse(ctx.mcpReq.requestState());
-        if (linkOpened.kind === "elicit" && state.success) {
-          if (linkOpened.action === "accept") {
-            return waitForDecision(diorama_id, state.data, ctx.mcpReq.signal);
-          }
-          const read = await proposals.statusOf(diorama_id, state.data);
-          if (read.outcome !== "read") return refused(read);
-          return resultOf(
-            state.data,
-            read.status,
-            read.status === "pending" ? promptDeclined : undefined,
-          );
-        }
-
-        const approval = inputResponse(ctx.mcpReq.inputResponses, approveKey);
-        if (approval.kind === "elicit" && state.success) {
-          return answerFromChat(diorama_id, state.data, approval);
-        }
-
-        const additions: ProposedAccess[] = [
-          ...emails.map((email) => ({ to: { kind: "email" as const, email }, role })),
-          ...(everyone ? [{ to: { kind: "everyone" as const }, role }] : []),
-        ];
-        const proposed = await proposals.propose(diorama_id, additions);
-        if (proposed.outcome === "rate-limited") {
-          return failed(
-            "Too many sharing proposals in the last minute. Wait before you try again.",
-          );
-        }
-        if (proposed.outcome !== "proposed") return refused(proposed);
-        const { id, diorama } = proposed;
-
-        if (supportedPrompts().form) {
-          const prepared = await proposals.prepareChatPrompt(diorama_id, additions);
-          if (prepared.type === "ready") {
-            return inputRequired({
-              inputRequests: {
-                [approveKey]: inputRequired.elicit({
-                  message: approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
-                  requestedSchema: approvalForm(role),
-                }),
-              },
-              requestState: typeId("spr", id),
-            });
-          }
-        }
-        return askInBrowser(id, diorama, "proposed");
-      },
-    ),
   );
+
+  const proposeConfig = {
+    title: "Propose sharing",
+    outputSchema: agentProposalSchema,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: sharesWith === "guests",
+    },
+    _meta: { ui: modelOnly },
+  };
+  if (sharesWith === "guests") {
+    server.registerTool(
+      "propose_sharing",
+      {
+        ...proposeConfig,
+        description:
+          "Ask the user to invite people by email to a diorama they own, as viewers or commenters. Call it only when the user asks to share. No email is sent until the user approves it, in their browser or in a prompt that this tool shows. It can only add access. To remove access, give the user share_url from the diorama instead.",
+        inputSchema: proposeInvitationsInputSchema,
+      },
+      propose,
+    );
+  } else {
+    server.registerTool(
+      "propose_sharing",
+      {
+        ...proposeConfig,
+        description:
+          "Ask the user to share a diorama they own with people in their organization, or with everyone in it, as viewers or commenters. Call it only when the user asks to share. Nothing is shared until the user approves it, in their browser or in a prompt that this tool shows. It can only add access. To make someone an editor or remove access, give the user share_url from the diorama instead.",
+        inputSchema: proposeSharingInputSchema,
+      },
+      propose,
+    );
+  }
 
   server.registerTool(
     "check_sharing_proposal",

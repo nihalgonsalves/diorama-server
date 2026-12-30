@@ -68,7 +68,7 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
     return found && { ...found, additions: proposedAdditionsSchema.parse(found.additions) };
   },
 
-  deny: async (access, proposalId) =>
+  decide: async (access, proposalId, decision) =>
     retryWhileStale(async () => {
       const { current, isUnchanged } = await recheckAccess(db, access);
       if (current.outcome !== "allowed") return current;
@@ -76,16 +76,16 @@ export const createSqliteSharingProposalStore = (db: Database): SharingProposalS
       if ((await db.$count(sharingProposals, isPending)) === 0) {
         return { outcome: "proposal-ended" };
       }
-      const denied = await commitIf(
+      const decided = await commitIf(
         db,
         and(isUnchanged, existsIn(sharingProposals, isPending)),
         db
           .update(sharingProposals)
-          .set({ status: "denied", expiresAt: expiresIn(keepDecisionsFor) })
+          .set({ status: decision, expiresAt: expiresIn(keepDecisionsFor) })
           .where(isPending),
         recordChange(db, { dioramaId: current.dioramaId, topic: "proposals", change: {} }),
       );
-      return denied.type === "refused" ? "stale" : { outcome: "denied" };
+      return decided.type === "refused" ? "stale" : { outcome: "decided" };
     }),
 
   deleteExpired: async () => {

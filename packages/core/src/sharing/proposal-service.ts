@@ -1,5 +1,5 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
-import type { Principal } from "../auth/principal.ts";
+import type { Principal, ProviderAccount } from "../auth/principal.ts";
 import { type GuestRole, hasRole } from "../auth/roles.ts";
 import type { ChangeFeed } from "../changes/change-feed.ts";
 import { latest } from "../changes/latest.ts";
@@ -7,7 +7,8 @@ import { watchChanges } from "../changes/watch.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
-import type { ProposedAccess, SharingProposalStore } from "./proposal-store.ts";
+import type { createInvitationService } from "./invitation-service.ts";
+import { emailsIn, type ProposedAccess, type SharingProposalStore } from "./proposal-store.ts";
 import { maxSharingEntries, subjectKey } from "./sharing-changes.ts";
 import { personSearchLimit } from "./sharing-service.ts";
 import type { AccessEntry, SharingStore } from "./sharing-store.ts";
@@ -23,7 +24,7 @@ const entriesFor = async (
   access: DioramaAccess<"share">,
   additions: readonly ProposedAccess[],
 ): Promise<{ type: "certain"; entries: AccessEntry[] } | { type: "uncertain" }> => {
-  const emails = additions.flatMap(({ to }) => (to.kind === "email" ? [to.email] : []));
+  const emails = emailsIn(additions);
   const found =
     emails.length === 0
       ? { outcome: "found" as const, matches: [] }
@@ -50,13 +51,15 @@ export const createAgentProposalService =
     proposals,
     sharing,
     changes,
+    invitationsFor,
   }: {
     dioramas: DioramaStore;
     proposals: SharingProposalStore;
     sharing: SharingStore;
     changes: ChangeFeed;
+    invitationsFor: ReturnType<typeof createInvitationService> | undefined;
   }) =>
-  (principal: Principal, grant: ProposingGrant) => {
+  (principal: Principal & ProviderAccount, grant: ProposingGrant) => {
     const getAllowed = dioramaAuthorizer(dioramas, principal);
 
     const find = async (access: DioramaAccess<"propose_sharing" | "share">, proposalId: string) => {
@@ -119,9 +122,10 @@ export const createAgentProposalService =
         if (!grant.sharesFromChat) return needsBrowser;
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return needsBrowser;
+        const { orgName, orgKind } = await sharing.getSharing(access);
+        if (orgKind === "personal") return { type: "ready" as const, orgName };
         const added = await entriesFor(sharing, access, additions);
         if (added.type === "uncertain") return needsBrowser;
-        const { orgName } = await sharing.getSharing(access);
         return { type: "ready" as const, orgName };
       },
 
@@ -133,6 +137,18 @@ export const createAgentProposalService =
         if (status !== "pending") return { outcome: "read" as const, status };
         const needsBrowser = { outcome: "needs-browser" as const, diorama };
         if (!grant.sharesFromChat) return needsBrowser;
+        const { version, orgKind, entries: current } = await sharing.getSharing(access);
+        if (orgKind === "personal") {
+          if (!invitationsFor) return needsBrowser;
+          const invited = await invitationsFor(principal).approveProposal(dioramaId, proposalId, {
+            emails: emailsIn(additions),
+            role: chosenRole,
+          });
+          if (invited.outcome === "proposal-ended") return readStatus(access, proposalId);
+          return invited.outcome === "invited"
+            ? { outcome: "invited" as const, role: chosenRole }
+            : invited;
+        }
         const added = await entriesFor(
           sharing,
           access,
@@ -140,7 +156,6 @@ export const createAgentProposalService =
         );
         if (added.type === "uncertain") return needsBrowser;
 
-        const { version, entries: current } = await sharing.getSharing(access);
         const entries = new Map<string, AccessEntry>(
           current.map(({ subject, role }) => [subjectKey(subject), { subject, role }]),
         );
@@ -179,8 +194,8 @@ export const createAgentProposalService =
         if (access.outcome !== "allowed") return access;
         const read = await readStatus(access, proposalId);
         if (read.status !== "pending") return read;
-        const denied = await proposals.deny(access, proposalId);
-        if (denied.outcome === "denied") {
+        const denied = await proposals.decide(access, proposalId, "denied");
+        if (denied.outcome === "decided") {
           return { outcome: "read" as const, status: "denied" as const };
         }
         return denied.outcome === "proposal-ended" ? readStatus(access, proposalId) : denied;

@@ -28,6 +28,7 @@ import {
   acceptedInvitationSchema,
   acceptInvitationInputSchema,
   invitationInputSchema,
+  approveInvitationsInputSchema,
   inviteInputSchema,
   inviteResultSchema,
 } from "./invitations.ts";
@@ -306,6 +307,14 @@ export const apiContract = {
     send: procedure
       .route({ method: "POST", path: "/dioramas/{diorama_id}/invitations" })
       .input(inviteInputSchema)
+      .output(inviteResultSchema),
+    approveProposal: procedure
+      .route({
+        method: "POST",
+        path: "/dioramas/{diorama_id}/sharing/proposals/{proposal_id}/invitations",
+      })
+      .errors({ PROPOSAL_ENDED: { status: 410 } })
+      .input(approveInvitationsInputSchema)
       .output(inviteResultSchema),
     remove: procedure
       .route({

@@ -66,6 +66,9 @@ export const createServices = ({
     scheduler: deliveryScheduler,
     webhooks,
   });
+  const invitationsFor =
+    sendInvitation &&
+    createInvitationService({ dioramas, invitations, proposals, sharing, sendInvitation });
   const dioramasFor = createDioramaService({ dioramas, files, drafts, comments, changes });
   return {
     dioramasFor,
@@ -82,9 +85,14 @@ export const createServices = ({
     }),
     webhookDeliveries,
     sharingFor: createSharingService({ dioramas, sharing, proposals }),
-    proposalsFor: createAgentProposalService({ dioramas, proposals, sharing, changes }),
-    invitationsFor:
-      sendInvitation && createInvitationService({ dioramas, invitations, sendInvitation }),
+    proposalsFor: createAgentProposalService({
+      dioramas,
+      proposals,
+      sharing,
+      changes,
+      invitationsFor,
+    }),
+    invitationsFor,
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

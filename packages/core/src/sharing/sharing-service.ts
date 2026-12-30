@@ -74,7 +74,9 @@ export const createSharingService =
 
       denyProposal: async (dioramaId: string, proposalId: string) => {
         const access = await getAllowed(dioramaId, "share");
-        return access.outcome === "allowed" ? proposals.deny(access, proposalId) : access;
+        return access.outcome === "allowed"
+          ? proposals.decide(access, proposalId, "denied")
+          : access;
       },
 
       leave: async (dioramaId: string) => {

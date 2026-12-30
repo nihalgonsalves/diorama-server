@@ -7,8 +7,9 @@ import { and, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { recheckAccess } from "./access.ts";
 import { ago, countInWindow, expiresIn, isExpired, isLive } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
-import { excluded, existsIn, now } from "./expressions.ts";
+import { excluded, existsIn, lowerCase, now } from "./expressions.ts";
 import {
+  dioramas,
   dioramaVersions,
   emailCounts,
   emailOptOuts,
@@ -39,6 +40,35 @@ export const createSqliteInvitationStore = (db: Database): InvitationStore => ({
       .from(users)
       .where(and(eq(users.id, userId), eq(users.emailVerified, true)));
     return user?.email ?? undefined;
+  },
+
+  findKnownEmails: async (ownerId, emails) => {
+    const folded = emails.map(foldEmail);
+    const ownDioramas = db
+      .select({ id: dioramas.id })
+      .from(dioramas)
+      .where(eq(dioramas.ownerId, ownerId));
+    const [invited, guests] = await Promise.all([
+      db
+        .selectDistinct({ email: invitations.foldedEmail })
+        .from(invitations)
+        .where(
+          and(
+            inArray(invitations.dioramaId, ownDioramas),
+            inArray(invitations.foldedEmail, folded),
+          ),
+        ),
+      db
+        .selectDistinct({ email: lowerCase(guestAccess.invitedEmail) })
+        .from(guestAccess)
+        .where(
+          and(
+            inArray(guestAccess.dioramaId, ownDioramas),
+            inArray(lowerCase(guestAccess.invitedEmail), folded),
+          ),
+        ),
+    ]);
+    return [...invited, ...guests].map(({ email }) => email);
   },
 
   countEmail: async (counter, limit) => {

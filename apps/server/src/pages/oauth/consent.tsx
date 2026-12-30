@@ -1,4 +1,4 @@
-import { Check, CircleAlert, X } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -30,7 +30,7 @@ const styles = {
   account: hstack({ gap: "3", justify: "space-between" }),
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
   label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
-  change: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
+  change: cx(button({ variant: "ghost" }), css({ flexShrink: "0", marginInlineEnd: "-3" })),
   permission: hstack({ gap: "3", alignItems: "flex-start" }),
   marker: grid({ flexShrink: "0", placeItems: "center", height: "[1lh]" }),
   choice: css({ cursor: "pointer" }),
@@ -48,19 +48,16 @@ const Notice = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-const Permission = ({ type, children }: { type: "can" | "cannot"; children: ReactNode }) => {
-  const Icon = type === "can" ? Check : X;
-  return (
-    <CardRow>
-      <div className={styles.permission}>
-        <span className={styles.marker}>
-          <Icon className={iconStyle} aria-hidden="true" />
-        </span>
-        <span>{children}</span>
-      </div>
-    </CardRow>
-  );
-};
+const Permission = ({ children }: { children: ReactNode }) => (
+  <CardRow>
+    <div className={styles.permission}>
+      <span className={styles.marker}>
+        <Check className={iconStyle} aria-hidden="true" />
+      </span>
+      <span>{children}</span>
+    </div>
+  </CardRow>
+);
 
 const AccountLink = () => (
   <a href={accountPath} target="_blank" rel="noopener noreferrer">
@@ -114,8 +111,7 @@ export default async function ConsentPage() {
     requestNotFound();
     return null;
   }
-  const { consentId, client, returnsTo, principal, provider, browser, offersSharingFromChat } =
-    consent;
+  const { consentId, client, returnsTo, principal, provider, browser } = consent;
   const org = await data.orgOf(principal);
   const account = accountName(principal);
   const showsProviders = org.kind === "personal";
@@ -179,30 +175,26 @@ export default async function ConsentPage() {
             </a>
           </div>
         </CardRow>
-        <Permission type="can">Read, create, change and delete dioramas and their data</Permission>
-        <Permission type="can">Write, resolve and delete comments</Permission>
-        {offersSharingFromChat ? (
-          <CardRow>
-            <label className={cx(styles.permission, styles.choice)} htmlFor={sharingId}>
-              <span className={styles.marker}>
-                <GuardedCheckbox
-                  id={sharingId}
-                  name="shares_from_chat"
-                  form={formId}
-                  autoComplete="off"
-                />
+        <Permission>Read, create, change and delete dioramas and their data</Permission>
+        <Permission>Write, resolve and delete comments</Permission>
+        <CardRow>
+          <label className={cx(styles.permission, styles.choice)} htmlFor={sharingId}>
+            <span className={styles.marker}>
+              <GuardedCheckbox
+                id={sharingId}
+                name="shares_from_chat"
+                form={formId}
+                autoComplete="off"
+              />
+            </span>
+            <span>
+              {org.kind === "personal" ? "Invite people by email" : `Share within ${org.name}`}
+              <span className={cx(styles.label, styles.hint)}>
+                The app must ask you first. Allow only if you trust it to.
               </span>
-              <span>
-                Share within {org.name}
-                <span className={cx(styles.label, styles.hint)}>
-                  The app must ask you first. Allow only if you trust it to.
-                </span>
-              </span>
-            </label>
-          </CardRow>
-        ) : (
-          <Permission type="cannot">Can’t change who a diorama is shared with</Permission>
-        )}
+            </span>
+          </label>
+        </CardRow>
       </CardRows>
       <BrowserNotice
         appName={appName}

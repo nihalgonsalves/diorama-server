@@ -27,6 +27,8 @@ export type AcceptOutcome =
 
 export type InvitationStore = {
   verifiedEmailOf: (userId: string) => Promise<string | undefined>;
+  /** Those that already lead to one of the owner's dioramas, in lower case. */
+  findKnownEmails: (ownerId: string, emails: readonly string[]) => Promise<string[]>;
   countEmail: (
     counter: EmailCounter,
     limit: { count: number; per: Temporal.Duration },

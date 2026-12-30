@@ -6,7 +6,7 @@ import { orpc } from "../api-client.ts";
 
 import type { Status } from "./use-access-changes.tsx";
 
-const notAllSent =
+export const notAllSent =
   "Some invitations weren’t sent. Check the addresses and the list, or try again tomorrow.";
 const notRemoved = "Couldn’t remove the invitation. Try again.";
 

@@ -16,6 +16,10 @@ export const inviteInputSchema = z.object({
   role: guestRoleSchema,
 });
 
+export const approveInvitationsInputSchema = inviteInputSchema.extend({
+  proposal_id: uuidFromTypeIdSchema("spr"),
+});
+
 export const inviteResultSchema = z.object({ unsent: z.array(z.string()) });
 
 export const invitationInputSchema = z.object({

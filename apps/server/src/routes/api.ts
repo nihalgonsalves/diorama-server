@@ -14,6 +14,7 @@ import {
 import type { PrivateArea } from "@diorama-server/core/data/private-areas";
 import { viewerPath } from "@diorama-server/core/orgs/org-paths";
 import type { Services } from "@diorama-server/core/services";
+import { emailsIn } from "@diorama-server/core/sharing/proposal-store";
 import type {
   AccessEntry,
   ChangeGuestOutcome,
@@ -91,6 +92,9 @@ const sharingSummary = (sharing: DioramaSharing) => ({
     expires_at: expiresAt.toString(),
   })),
 });
+
+const unsentIn = ({ deliveries }: { deliveries: { email: string; outcome: string }[] }) =>
+  deliveries.flatMap(({ email, outcome }) => (outcome === "sent" ? [] : email));
 
 const changedGuests = (
   errors: Parameters<typeof refusalError>[0] & {
@@ -322,7 +326,11 @@ const createApiRouter = ({
         if (read.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
         if (read.outcome !== "read") throw refusalError(errors, read);
         const { clientId, additions, status } = read.proposal;
-        return { client: await clientNames(clientId), additions, status };
+        const [client, new_emails] = await Promise.all([
+          clientNames(clientId),
+          invitationsFor?.(context.principal).withoutKnown(emailsIn(additions)),
+        ]);
+        return { client, additions, status, new_emails };
       }),
       denyProposal: api.sharing.denyProposal.handler(async ({ context, input, errors }) => {
         const denied = await sharingFor(context.principal).denyProposal(
@@ -330,7 +338,7 @@ const createApiRouter = ({
           input.proposal_id,
         );
         if (denied.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
-        if (denied.outcome !== "denied") throw refusalError(errors, denied);
+        if (denied.outcome !== "decided") throw refusalError(errors, denied);
       }),
       findPeople: api.sharing.findPeople.handler(async ({ context, input, errors }) => {
         const found = await sharingFor(context.principal).findPeople(
@@ -358,12 +366,22 @@ const createApiRouter = ({
         const { diorama_id, ...invitation } = input;
         const invited = await invitationsFor(context.principal).invite(diorama_id, invitation);
         if (invited.outcome !== "invited") throw refusalError(errors, invited);
-        return {
-          unsent: invited.deliveries.flatMap(({ email, outcome }) =>
-            outcome === "sent" ? [] : email,
-          ),
-        };
+        return { unsent: unsentIn(invited) };
       }),
+      approveProposal: api.invitations.approveProposal.handler(
+        async ({ context, input, errors }) => {
+          if (!invitationsFor) throw errors.NOT_FOUND();
+          const { diorama_id, proposal_id, ...invitation } = input;
+          const invited = await invitationsFor(context.principal).approveProposal(
+            diorama_id,
+            proposal_id,
+            invitation,
+          );
+          if (invited.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
+          if (invited.outcome !== "invited") throw refusalError(errors, invited);
+          return { unsent: unsentIn(invited) };
+        },
+      ),
       remove: api.invitations.remove.handler(async ({ context, input, errors }) => {
         if (!invitationsFor) throw errors.NOT_FOUND();
         const removed = await invitationsFor(context.principal).remove(

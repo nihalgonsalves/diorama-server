@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 import type { Config } from "../config.ts";
+import type { Mode } from "../modes/mode.ts";
 import type { ClientNames } from "../oauth/client-names.ts";
 import { clientInfoSchema } from "../shared/client-info.ts";
 import { version } from "../shared/version.ts";
@@ -70,6 +71,7 @@ export const createMcpServer = ({
   commentEventsFor,
   dataFor,
   proposalsFor,
+  sharesWith,
   orgs,
   viewRouter,
   clientNames,
@@ -85,7 +87,8 @@ export const createMcpServer = ({
   commentsFor: Services["commentsFor"];
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
-  proposalsFor: Services["proposalsFor"] | undefined;
+  proposalsFor: Services["proposalsFor"];
+  sharesWith: Mode["sharesWith"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -143,12 +146,11 @@ export const createMcpServer = ({
     clientName: async () => clientNameOr("Unnamed app"),
   });
 
-  if (proposalsFor) {
-    registerSharingProposalTools(server, {
-      proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
-      summarise: summariseWith(config, principal),
-    });
-  }
+  registerSharingProposalTools(server, {
+    proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
+    sharesWith,
+    summarise: summariseWith(config, principal),
+  });
 
   if (config.nodeEnv !== "production") {
     server.registerTool(

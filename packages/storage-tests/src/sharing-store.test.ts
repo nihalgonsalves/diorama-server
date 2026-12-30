@@ -651,7 +651,7 @@ describe("sharing proposals", () => {
       approve(0),
       sharingAs(owner).denyProposal(diorama.id, id),
     ]);
-    const won = answers.filter(({ outcome }) => outcome === "saved" || outcome === "denied");
+    const won = answers.filter(({ outcome }) => outcome === "saved" || outcome === "decided");
     expect(won).toHaveLength(1);
     await expect(status()).resolves.toStrictEqual({
       outcome: "read",

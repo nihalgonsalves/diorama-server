@@ -13,10 +13,10 @@ the access you grant. Even your own agent can be misled.
 
 - **Roles.** Only people with a role can read or change a diorama. External guests can only view or
   comment on the diorama shared with them.
-- **Sharing.** Only the owner can share: in their browser or, in `single`, through an app that they
-  allowed to share after asking them in chat. The first signed-in account to accept an invitation
-  gets access, even if someone forwarded it. For that reason, the app sends the link only by email
-  and never shows it to the owner. The owner can see who accepted and revoke access.
+- **Sharing.** Only the owner can share: in their browser, or through an app that they allowed to
+  share after asking them in chat. The first signed-in account to accept an invitation gets access,
+  even if someone forwarded it. For that reason, the app sends the link only by email and never
+  shows it to the owner. The owner can see who accepted and revoke access.
 - **Consent.** An MCP app gets access only after you click Allow. Sharing from chat needs a separate
   checkbox, which starts unticked.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
@@ -27,11 +27,17 @@ chat. At `/mcp`, a bearer token identifies the app's grant. Neither an answer to
 nor a host's approval prompt proves to the server that the owner agreed to a particular change.
 
 We rely on an app that may share from chat to ask you first. Without asking, it or anyone with its
-token could make members of your org, or everyone in it, viewers or commenters of your dioramas. So
-could a misled agent, if the app answers prompts for you. The app can also find out who is a member.
-None of them can share with guests, make anyone an editor, or lower or remove access. To end the
-permission, disconnect the app: connecting it again without the checkbox isn't enough. People who
-already have access keep it until you remove them.
+token could give people access to your dioramas as viewers or commenters. So could a misled agent,
+if the app answers prompts for you.
+
+- **`single`.** They could share with members of your org, or everyone in it, but not with guests.
+  The app can also find out who is a member.
+- **`hosted`.** They could email invitations to anyone in your name, within the daily limits. The
+  app isn't told whether an email was sent or who accepted.
+
+None of them can make anyone an editor, or lower or remove access. To end the permission, disconnect
+the app. People who already have access keep it, and invitations already sent still work, until you
+remove them.
 
 A misled agent can publish, comment, change page data, and delete or restore dioramas within your
 role. Unless its app may share from chat, it can only ask you to share. It can permanently delete

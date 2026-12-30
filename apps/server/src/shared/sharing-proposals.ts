@@ -14,29 +14,41 @@ const maxProposedPeople = 10;
 
 const proposal_id = uuidFromTypeIdSchema("spr");
 
+const emailsSchema = z
+  .array(emailSchema)
+  .max(maxProposedPeople)
+  .refine(
+    (emails) => new Set(emails.map((email) => email.toLowerCase())).size === emails.length,
+    "Give each email once",
+  );
+
+const suggested_role = guestRoleSchema
+  .default("viewer")
+  .describe("The role the user asked for, if they did. They can change it when they approve.");
+
 export const proposeSharingInputSchema = z
   .object({
     diorama_id,
-    emails: z
-      .array(emailSchema)
-      .max(maxProposedPeople)
-      .refine(
-        (emails) => new Set(emails.map((email) => email.toLowerCase())).size === emails.length,
-        "Give each email once",
-      )
+    emails: emailsSchema
       .default([])
       .describe("Members of the organization. Only those the user named."),
     everyone: z
       .boolean()
       .default(false)
       .describe("Share with everyone in the organization. Only if the user asked for that."),
-    suggested_role: guestRoleSchema
-      .default("viewer")
-      .describe("The role the user asked for, if they did. They can change it when they approve."),
+    suggested_role,
   })
   .refine(({ emails, everyone }) => emails.length > 0 || everyone, {
     error: "Give emails, everyone or both",
   });
+
+export const proposeInvitationsInputSchema = z.object({
+  diorama_id,
+  emails: emailsSchema
+    .min(1)
+    .describe("The people to invite. Only addresses that the user gave you: never guess one."),
+  suggested_role,
+});
 
 export const proposalIdInputSchema = z.object({ diorama_id, proposal_id });
 
@@ -51,6 +63,7 @@ export const sharingProposalSchema = z.object({
   client: clientNameSchema,
   additions: proposedAdditionsSchema,
   status: z.enum(proposalStatuses),
+  new_emails: z.array(z.string()).optional(),
 });
 
 export type SharingProposal = z.infer<typeof sharingProposalSchema>;

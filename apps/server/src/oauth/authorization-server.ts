@@ -228,7 +228,7 @@ export const createAuthorizationServer = ({
   mode,
 }: {
   config: Config;
-  mode: Pick<Mode, "useExtendsAccess" | "sharesWith">;
+  mode: Pick<Mode, "useExtendsAccess">;
   store: OAuthStore;
   pendingConsents: PendingConsents;
   browserSessions: BrowserSessions;
@@ -331,8 +331,6 @@ export const createAuthorizationServer = ({
     }
   };
 
-  const offersSharingFromChat = mode.sharesWith === "members";
-
   const askForConsent = async (
     c: Context,
     request: AuthorizationRequest,
@@ -363,7 +361,6 @@ export const createAuthorizationServer = ({
           provider: await upstreamLogin.providerNameOf(member.principal),
           account,
           browser,
-          offersSharingFromChat,
         });
         return { type: "asked", response };
       }
@@ -478,7 +475,7 @@ export const createAuthorizationServer = ({
       hashSecret(code),
       {
         ...authorization,
-        sharesFromChat: offersSharingFromChat && form.shares_from_chat === "on",
+        sharesFromChat: form.shares_from_chat === "on",
       },
       codeTtl,
     );
