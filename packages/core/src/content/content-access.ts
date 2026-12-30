@@ -162,6 +162,20 @@ export const createContentAccess = ({
         },
       ),
 
+    /** For the browser to fetch the web app manifest without cookies. Nobody holds the binding's secret, so the token opens no page. */
+    beginInstalling: async (
+      principal: Principal,
+      { dioramaId, heldBy }: { dioramaId: string; heldBy: ContentGrantHolder },
+    ) =>
+      begin(
+        principal,
+        { dioramaId },
+        {
+          binding: { kind: "browser", hash: hashSecret(generateSecret()) },
+          grant: { heldBy, frameAncestors: undefined },
+        },
+      ),
+
     /** Any browser can redeem the token. The token goes only to the agent that asked, for the agent's own browser. */
     beginAgentOpening: async (
       principal: Principal,
@@ -285,6 +299,21 @@ export const createContentReader = ({
     );
   };
 
+  const installableApp = async (grant: ContentGrant, host: PageHost) => {
+    if (grant.kind === "draft" || host.kind !== "diorama" || !grantIsFor(grant, host)) {
+      return undefined;
+    }
+    const access = allowedToRead(await content.resolveFile(grant, manifestPath));
+    if (!access) return undefined;
+    const { diorama } = access;
+    const settings = await readAppSettings(diorama, diorama.file);
+    return {
+      name: displayTitle(diorama),
+      settings,
+      icon: settings?.icon === undefined ? undefined : await readAppIcon(grant, settings.icon),
+    };
+  };
+
   return {
     findAgentLink: async (token: string, host: PageHost) => {
       if (!isToken("browserLink", token)) return undefined;
@@ -327,19 +356,14 @@ export const createContentReader = ({
       return grant.kind === "draft" ? resolveDraft(grant, path) : resolveVersion(grant, path);
     },
 
-    installableApp: async (grant: ContentGrant, host: PageHost) => {
-      if (grant.kind === "draft" || host.kind !== "diorama" || !grantIsFor(grant, host)) {
-        return undefined;
-      }
-      const access = allowedToRead(await content.resolveFile(grant, manifestPath));
-      if (!access) return undefined;
-      const { diorama } = access;
-      const settings = await readAppSettings(diorama, diorama.file);
-      return {
-        name: displayTitle(diorama),
-        settings,
-        icon: settings?.icon === undefined ? undefined : await readAppIcon(grant, settings.icon),
-      };
+    installableApp,
+
+    /** Browsers can fetch a manifest again while they install it, so this doesn't use up the token. */
+    installableAppForToken: async (token: string, host: PageHost) => {
+      const found = await content.findBootstrap(hashSecret(token));
+      return found?.bootstrap.binding.kind === "browser"
+        ? installableApp(found.bootstrap.grant, host)
+        : undefined;
     },
 
     currentVersionId: async (grant: ContentGrant, host: PageHost) => {

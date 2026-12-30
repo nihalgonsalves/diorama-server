@@ -1681,6 +1681,64 @@ describe("the content server", () => {
     });
   });
 
+  it("the app can install a diorama with a link that shows only its manifest, while access lasts", async () => {
+    const diorama = await publish(alice, { "index.html": "<title>Chores</title>" });
+    const other = await publish(alice, { "index.html": "<title>Other</title>" });
+    const hostOf = ({ id }: Diorama) => new URL(hosts.dioramaOrigin(id)).host;
+    const sessionIdHash = await signInToApp(alice);
+    const begun = await contentAccess.beginInstalling(alice, {
+      dioramaId: diorama.id,
+      heldBy: inShell(sessionIdHash),
+    });
+    if (!begun) throw new Error("Installing was refused");
+    const fetchManifest = async (host: string, token: string) =>
+      requestHost(host, `${contentEndpoints.installManifest}?token=${token}`, {
+        headers: { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" },
+      });
+
+    for (const attempt of ["first", "retry"]) {
+      const response = await fetchManifest(hostOf(diorama), begun.token);
+      expect(response.status, attempt).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/manifest+json");
+      expect(response.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toMatchObject({
+        name: "Chores",
+        id: "/",
+        start_url: "/",
+      });
+    }
+
+    const versionHost = new URL(hosts.versionOrigin(versionOf(diorama))).host;
+    for (const host of [hostOf(other), versionHost]) {
+      expect((await fetchManifest(host, begun.token)).status, host).toBe(404);
+    }
+    expect((await fetchManifest(hostOf(diorama), generateSecret())).status).toBe(404);
+
+    await storage().sessions.deleteSession(sessionIdHash);
+    expect((await fetchManifest(hostOf(diorama), begun.token)).status).toBe(404);
+
+    const unopenable = await contentAccess.beginInstalling(alice, {
+      dioramaId: diorama.id,
+      heldBy: inShell(await signInToApp(alice)),
+    });
+    const opened = await requestHost(
+      hostOf(diorama),
+      `${contentEndpoints.bootstrap}?token=${unopenable?.token}`,
+      { headers: navigation },
+    );
+    expect(opened.status).toBe(403);
+    expect(grantCookie(opened)).toBeUndefined();
+
+    await expect(
+      contentAccess.beginInstalling(bob, {
+        dioramaId: diorama.id,
+        heldBy: inShell(await signInToApp(bob)),
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it("on the diorama's own host, page loads renew an hour-old grant through the app, and open pages keep working", async () => {
     const diorama = await publish(alice, { "index.html": "first", "page.css": "" });
     const host = new URL(hosts.dioramaOrigin(diorama.id)).host;

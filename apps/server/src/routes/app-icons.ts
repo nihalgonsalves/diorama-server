@@ -9,6 +9,7 @@ import {
   versionedImagePath,
 } from "../assets/app-images.ts";
 import { manifestPath } from "../assets/paths.ts";
+import { themeColors } from "../assets/theme-colors.ts";
 
 const briefCacheControl = "public, max-age=3600";
 const immutableCacheControl = "public, max-age=31536000, immutable";
@@ -29,6 +30,7 @@ const manifestFor = async (appName: string) => ({
   start_url: "/",
   scope: "/",
   display: "standalone",
+  theme_color: themeColors.light,
   icons: [
     {
       src: await versionedImagePath(fullBleedPng),

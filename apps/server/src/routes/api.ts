@@ -6,7 +6,11 @@ import { latest } from "@diorama-server/core/changes/latest";
 import type { DioramaComments } from "@diorama-server/core/comments/comment-service";
 import { createConcurrencyLimiter } from "@diorama-server/core/concurrency";
 import type { ContentAccess } from "@diorama-server/core/content/content-access";
-import { bootstrapUrl, createContentHosts } from "@diorama-server/core/content/content-hosts";
+import {
+  bootstrapUrl,
+  createContentHosts,
+  installManifestUrl,
+} from "@diorama-server/core/content/content-hosts";
 import type { PrivateArea } from "@diorama-server/core/data/private-areas";
 import { viewerPath } from "@diorama-server/core/orgs/org-paths";
 import type { Services } from "@diorama-server/core/services";
@@ -206,6 +210,15 @@ const createApiRouter = ({
         if (restored.outcome === "invalid") throw errors.BAD_REQUEST({ message: restored.message });
         if (restored.outcome !== "published") throw refusalError(errors, restored);
         return { diorama: summariseWith(config, context.principal)(restored.diorama) };
+      }),
+      beginInstalling: api.dioramas.beginInstalling.handler(async ({ context, input, errors }) => {
+        const begun = await contentAccess.beginInstalling(context.principal, {
+          dioramaId: input.diorama_id,
+          heldBy: { kind: "session", sessionIdHash: context.sessionIdHash },
+        });
+        if (!begun) throw errors.NOT_FOUND();
+        const origin = hosts.dioramaOrigin(begun.version.dioramaId);
+        return { manifest_url: installManifestUrl(origin, begun.token) };
       }),
       watchVersions: api.dioramas.watchVersions.handler(async function* (options) {
         const { context, input } = options;

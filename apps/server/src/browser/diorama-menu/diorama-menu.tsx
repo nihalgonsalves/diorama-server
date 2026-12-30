@@ -17,6 +17,7 @@ import {
   History,
   Link2,
   LogOut,
+  MonitorDown,
   Pencil,
   Pin,
   PinOff,
@@ -333,6 +334,7 @@ export const DioramaMenu = ({
   download,
   copyLink,
   openCurrentVersion,
+  installation,
   versionChoice,
 }: {
   role: Role;
@@ -353,6 +355,7 @@ export const DioramaMenu = ({
   download: { href: string } | { open: () => void } | undefined;
   copyLink?: (() => void) | undefined;
   openCurrentVersion: { href: string } | { open: () => void } | undefined;
+  installation?: { onClick: () => void; isPending: boolean } | undefined;
   versionChoice?: VersionChoice | undefined;
 }) => {
   const isHydrated = useIsHydrated();
@@ -498,6 +501,16 @@ export const DioramaMenu = ({
                     Open on its own
                   </Menu.Item>
                 ))}
+              {installation && !behindLatest && (
+                <Menu.Item
+                  className={styles.item}
+                  disabled={installation.isPending}
+                  onClick={installation.onClick}
+                >
+                  <MonitorDown className={iconStyle} />
+                  Install as app…
+                </Menu.Item>
+              )}
               {download && (
                 <>
                   <Menu.Separator className={styles.separator} />

@@ -12,16 +12,20 @@ import { useRouter } from "waku/router/client";
 
 import { downloadPath } from "../../shared/downloads.ts";
 import { thumbnailPath } from "../../shared/thumbnails.ts";
+import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { copyAppLink } from "../clipboard.ts";
+import { installMethod, installWebApp, type ManualInstallMethod } from "../install-web-app.ts";
 import { refusalReason } from "../refusal-reason.ts";
 import { ShareDialog } from "../sharing/share-dialog.tsx";
 import { setShareLink, useShareLink } from "../shell/shell-url.ts";
+import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefresh } from "../use-refresh.ts";
 import { linkedVersionId, type VersionChoice } from "../versions.ts";
 
 import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
+import { installSteps } from "./install-steps.ts";
 
 export type Toggled = { pinned?: boolean; archived?: boolean };
 
@@ -134,6 +138,29 @@ export const AppDioramaMenu = ({
     mutationFn: async (pin: boolean) => orpc.dioramas.pin.call({ diorama_id: id, pinned: pin }),
     onSuccess: async (_, pin) => showToggled({ pinned: pin }),
   });
+  const installation = useMutation({
+    mutationFn: async () => {
+      const { manifest_url } = await orpc.dioramas.beginInstalling.call({ diorama_id: id });
+      await installWebApp(manifest_url);
+    },
+    onError: (error) => {
+      console.error(error);
+      notify(`“${title}” couldn’t be installed. Try again.`, { type: "error" });
+    },
+  });
+  const method = useIsHydrated() ? installMethod() : "unavailable";
+  const [stepsShown, setStepsShown] = useState<ManualInstallMethod>();
+  const installItem =
+    method === "unavailable"
+      ? undefined
+      : {
+          isPending: installation.isPending,
+          onClick: () => {
+            if (method === "prompt") installation.mutate();
+            else setStepsShown(method);
+          },
+        };
+  const openUrl = openPath(uuidFromTypeId(id));
   const setArchived = async (archive: boolean) =>
     orpc.dioramas.setArchived.call({ diorama_id: id, archived: archive });
   const archiving = useMutation({
@@ -198,11 +225,21 @@ export const AppDioramaMenu = ({
         copyLink={() => {
           copyAppLink(viewerPath(orgSlug, id, linkedVersionId(versionChoice)));
         }}
-        openCurrentVersion={{ href: openPath(uuidFromTypeId(id)) }}
+        installation={installItem}
+        openCurrentVersion={{ href: openUrl }}
         download={
           versionId === undefined ? undefined : { href: downloadPath(orgSlug, id, versionId) }
         }
       />
+      {stepsShown !== undefined && (
+        <StepsDialog
+          title={`Install “${title}”`}
+          steps={installSteps(stepsShown, openUrl)}
+          onClose={() => {
+            setStepsShown(undefined);
+          }}
+        />
+      )}
       {sharing && (
         <ShareDialog
           dioramaId={id}
