@@ -61,7 +61,7 @@ const growsToFitAtom = atom(
     !isFixedHeight(get(hostContextAtom)?.containerDimensions),
 );
 
-const DioramaList = () => {
+const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const [search, setSearch] = useAtom(listSearchAtom);
   const [pickedLayout, pickLayout] = useAtom(pickedListLayoutAtom);
   const [listStart, setListStart] = useAtom(listStartAtom);
@@ -91,7 +91,7 @@ const DioramaList = () => {
     };
   }, []);
 
-  const listedHere = useRef(false);
+  const listedHere = useRef(tellModel);
   useEffect(() => {
     if (listedHere.current && listed) updateListContext(listSummary(listed)).catch(console.error);
   }, [listed]);
@@ -141,7 +141,7 @@ const DioramaList = () => {
     } else if (opensElsewhere(event)) {
       if (capabilities?.openLinks) openThroughHost(to.diorama.url);
     } else {
-      setScreen({ kind: "diorama", diorama: shownDiorama(to.diorama, "opened") });
+      setScreen({ kind: "diorama", diorama: shownDiorama(to.diorama, "person") });
     }
   };
 
@@ -250,7 +250,7 @@ const Screen = () => {
     case "status":
       return <p className={statusStyle}>{screen.message}</p>;
     case "list":
-      return <DioramaList />;
+      return <DioramaList tellModel={screen.tellModel} />;
     case "card":
       return <PublishedCard diorama={screen.diorama} />;
     case "diorama":

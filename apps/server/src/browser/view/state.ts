@@ -13,9 +13,10 @@ import type { Authorship } from "../../shared/untrusted.ts";
 import { createQueryClient } from "../query-client.ts";
 import type { connectRuntimeHost } from "../runtime-host.ts";
 
-type ShownBy = "opened" | "moved" | "picked" | "published";
+type ShownBy = "tool" | "person" | "edit" | "moved" | "picked" | "published";
 
-export const followsVersions = (shownBy: ShownBy) => shownBy === "opened" || shownBy === "moved";
+export const followsVersions = (shownBy: ShownBy) =>
+  shownBy !== "picked" && shownBy !== "published";
 
 export type ShownDiorama = {
   id: TypeId<"dio">;
@@ -65,7 +66,7 @@ export const shownDiorama = (
 export type Screen =
   | { kind: "loading" }
   | { kind: "status"; message: string }
-  | { kind: "list" }
+  | { kind: "list"; tellModel: boolean }
   | { kind: "diorama"; diorama: ShownDiorama }
   | { kind: "card"; diorama: DioramaSummary }
   | { kind: "debug"; clientInfo: ClientInfo }

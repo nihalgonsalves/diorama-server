@@ -77,7 +77,7 @@ export const ViewDioramaMenu = ({
         return;
       }
       await reloadDioramaLists(queryClient);
-      viewStore.set(screenAtom, { kind: "list" });
+      viewStore.set(screenAtom, { kind: "list", tellModel: false });
       tellListedModel(deleted);
     },
   });
@@ -91,7 +91,7 @@ export const ViewDioramaMenu = ({
       if (screen.kind === "diorama" && screen.diorama.id === id) {
         viewStore.set(screenAtom, {
           kind: "diorama",
-          diorama: shownDiorama(diorama, "opened"),
+          diorama: shownDiorama(diorama, "edit"),
         });
         return;
       }
@@ -113,15 +113,15 @@ export const ViewDioramaMenu = ({
         })
       ).diorama,
     onSuccess: async (copy) => {
+      await reloadDioramaLists(queryClient);
       const screen = viewStore.get(screenAtom);
       if (screen.kind === "diorama" && screen.diorama.id === id) {
         viewStore.set(screenAtom, {
           kind: "diorama",
-          diorama: shownDiorama(copy, "opened"),
+          diorama: shownDiorama(copy, "person"),
         });
         return;
       }
-      await reloadDioramaLists(queryClient);
       tellListedModel([
         "The person duplicated ",
         ...titled,

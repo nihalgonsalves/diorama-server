@@ -65,7 +65,7 @@ export const ViewTopBar = ({
       type="button"
       className={className}
       onClick={() => {
-        setScreen({ kind: "list" });
+        setScreen({ kind: "list", tellModel: true });
       }}
     >
       {children}
