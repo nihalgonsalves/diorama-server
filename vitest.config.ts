@@ -20,6 +20,8 @@ export default defineConfig({
             "packages/storage-cloudflare/**",
           ],
           setupFiles,
+          // Vitest empties other stylesheets, even imported as text.
+          css: { include: /\/tokens\.css/ },
           provide: { storage: "postgres" },
         },
       },

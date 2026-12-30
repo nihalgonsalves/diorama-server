@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { favicon, fullBleedPng, versionedImagePath } from "../assets/app-images.ts";
 import cube from "../assets/cube.svg?inline";
 import { manifestPath } from "../assets/paths.ts";
+import { themeColors } from "../assets/theme-colors.ts";
 import { PageErrorBoundary, ReloadButton } from "../browser/page-error-boundary.tsx";
 import { QueryProvider } from "../browser/query-provider.tsx";
 import { Toasts } from "../browser/toasts.tsx";
@@ -19,6 +20,12 @@ export default async function Root({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+          name="theme-color"
+          content={themeColors.light}
+          media="(prefers-color-scheme: light)"
+        />
+        <meta name="theme-color" content={themeColors.dark} media="(prefers-color-scheme: dark)" />
         <link
           rel="icon"
           href={await versionedImagePath(favicon)}
