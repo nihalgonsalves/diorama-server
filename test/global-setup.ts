@@ -1,28 +1,18 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { glob, mkdir, mkdtempDisposable, readFile, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { createTemplateDatabase } from "@diorama-server/storage-postgres/testing";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { GenericContainer, Wait } from "testcontainers";
+import { GenericContainer, RandomPortGenerator, Wait } from "testcontainers";
 import type { TestProject } from "vitest/node";
 
 const s3Bucket = "diorama";
 
 const devCallback = "      - https://localhost:4000/auth/callback";
-/** Each run stops its containers at the end, so checkouts can't share them. */
-const checkoutId = createHash("sha256")
-  .update(import.meta.dirname)
-  .digest("hex")
-  .slice(0, 8);
-const containerName = (service: string) => `vitest-diorama-${checkoutId}-${service}`;
-
-// Dex's issuer must name the port clients reach it on, so the port is known before Dex starts.
-const testPort = 20_000 + (Number.parseInt(checkoutId, 16) % 10_000);
-const testIssuer = `http://localhost:${testPort}/dex`;
-const persistentIssuer = `http://localhost:${testPort + 10_000}/dex`;
+const ports = new RandomPortGenerator();
 
 const replaceOnce = (config: string, from: string | RegExp, to: string) => {
   const replaced = config.replace(from, to);
@@ -54,63 +44,68 @@ const extraPeople = ["erin", "frank", "grace", "heidi", "ivan"]
   )
   .join("");
 
-const startDex = async (name: string, issuer: string, storage: string) => {
+const startDex = async (storage: string) => {
+  // Dex's issuer must name the port clients reach it on, so the port is known before Dex starts.
+  const port = await ports.generatePort();
+  const issuer = `http://localhost:${port}/dex`;
   const devConfig = await readFile(new URL("../dev/dex/config.yaml", import.meta.url), "utf8");
   const config = [
     [/^issuer: .*$/m, `issuer: ${issuer}`] as const,
     [postgresStorage("dex-postgres", "dex"), storage] as const,
     [devCallback, `${devCallback}\n${devCallback}/google`] as const,
   ].reduce((text, [from, to]) => replaceOnce(text, from, to), devConfig);
-  return new GenericContainer("ghcr.io/dexidp/dex:v2.46.1")
-    .withName(containerName(name))
-    .withReuse()
+  const container = await new GenericContainer("ghcr.io/dexidp/dex:v2.46.1")
     .withCommand(["dex", "serve", "/etc/dex/config.yaml"])
     .withCopyContentToContainer([
       { content: `${config}${extraPeople}`, target: "/etc/dex/config.yaml" },
     ])
-    .withExposedPorts({ container: 5556, host: Number(new URL(issuer).port) })
+    .withExposedPorts({ container: 5556, host: port })
     .withWaitStrategy(Wait.forHttp("/dex/.well-known/openid-configuration", 5556))
     .start();
+  return { container, issuer };
 };
 
-const runBuild = async (script: string) =>
-  promisify(execFile)(process.execPath, [fileURLToPath(new URL(script, import.meta.url))]);
+/** Renames each file into place, as another run's tests may be reading the last build. */
+const runBuild = async (script: string, buildFolder: string) => {
+  const outDir = fileURLToPath(new URL(buildFolder, import.meta.url));
+  await mkdir(outDir, { recursive: true });
+  await using staging = await mkdtempDisposable(join(outDir, "staging-"));
+  await promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL(script, import.meta.url)),
+    "--out-dir",
+    staging.path,
+  ]);
+  for await (const file of glob("*/*", { cwd: staging.path })) {
+    await mkdir(dirname(join(outDir, file)), { recursive: true });
+    await rename(join(staging.path, file), join(outDir, file));
+  }
+};
 
 const buildBrowserAssets = async () =>
   Promise.all([
-    runBuild("../apps/server/src/view/build.ts"),
-    runBuild("../apps/content/src/build.ts"),
+    runBuild("../apps/server/src/view/build.ts", "../apps/server/build"),
+    runBuild("../apps/content/src/build.ts", "../apps/content/build"),
   ]);
 
 export const setup = async (project: TestProject) => {
   await buildBrowserAssets();
 
   const smokescreen = await new GenericContainer("ghcr.io/stripe/smokescreen:v1.0.1")
-    .withName(containerName("smokescreen"))
-    .withReuse()
     .withExposedPorts(4750)
     .withWaitStrategy(Wait.forLogMessage("Self-connection detection initialized"))
     .start();
 
   const postgres = await new PostgreSqlContainer("postgres:19-alpine")
-    .withName(containerName("postgres"))
     // Dropping a database flushes it to disk, which can outlast a hook's timeout on a busy machine.
     .withCommand(["postgres", "-c", "fsync=off", "-c", "full_page_writes=off"])
-    .withReuse()
     .start();
-  const template = await createTemplateDatabase(postgres.getConnectionUri());
+  await createTemplateDatabase(postgres.getConnectionUri());
 
   // Dex on Postgres fails some of one person's sign-ins when they overlap, as test files' do.
-  const dex = await startDex("dex", testIssuer, "storage:\n  type: memory");
-  const persistentDex = await startDex(
-    "persistent-dex",
-    persistentIssuer,
-    postgresStorage(postgres.getIpAddress("bridge"), "test"),
-  );
+  const dex = await startDex("storage:\n  type: memory");
+  const persistentDex = await startDex(postgresStorage(postgres.getIpAddress("bridge"), "test"));
 
   const s3 = await new GenericContainer("chrislusf/seaweedfs:4.56")
-    .withName(containerName("seaweedfs"))
-    .withReuse()
     .withCommand(["server", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/seaweedfs/s3.json"])
     .withCopyFilesToContainer([
       {
@@ -124,26 +119,24 @@ export const setup = async (project: TestProject) => {
   const createBucket = await s3.exec([
     "sh",
     "-c",
-    `echo 's3.bucket.list' | weed shell -master=localhost:9333 | grep -qw ${s3Bucket} || echo 's3.bucket.create -name ${s3Bucket}' | weed shell -master=localhost:9333`,
+    `echo 's3.bucket.create -name ${s3Bucket}' | weed shell -master=localhost:9333`,
   ]);
   if (createBucket.exitCode !== 0)
     throw new Error(`Creating the bucket failed: ${createBucket.output}`);
 
-  project.provide("oidcIssuer", testIssuer);
-  project.provide("persistentOidcIssuer", persistentIssuer);
+  project.provide("oidcIssuer", dex.issuer);
+  project.provide("persistentOidcIssuer", persistentDex.issuer);
   project.provide("postgresUrl", postgres.getConnectionUri());
   project.provide("s3Endpoint", `http://${s3.getHost()}:${s3.getMappedPort(8333)}`);
-  project.provide("postgresTemplateDatabase", template.templateDatabase);
   project.provide(
     "egressProxy",
     `http://${smokescreen.getHost()}:${smokescreen.getMappedPort(4750)}`,
   );
 
   return async () => {
-    await template.drop();
     await Promise.all([
-      dex.stop(),
-      persistentDex.stop(),
+      dex.container.stop(),
+      persistentDex.container.stop(),
       smokescreen.stop(),
       postgres.stop(),
       s3.stop(),

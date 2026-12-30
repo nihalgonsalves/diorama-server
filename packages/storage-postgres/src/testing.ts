@@ -20,27 +20,20 @@ const databaseUrl = (adminUrl: string, database: string) => {
   return url.href;
 };
 
+const templateDatabase = "diorama_template";
+
 const contentLogin = { user: "diorama_content_test", password: "diorama_content_test" };
 
-/** A login with the content server's privileges only; roles are cluster-wide and may exist. */
-const ensureContentLogin = async (client: Client) =>
-  client.query(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${contentLogin.user}') THEN
-        CREATE ROLE ${contentLogin.user} LOGIN PASSWORD '${contentLogin.password}' IN ROLE diorama_content;
-      END IF;
-    -- Test workers race to create the shared login.
-    EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
-    END
-    $$`);
+/** A login with the content server's privileges only. */
+const createContentLogin = async (client: Client) =>
+  client.query(
+    `CREATE ROLE ${contentLogin.user} LOGIN PASSWORD '${contentLogin.password}' IN ROLE diorama_content`,
+  );
 
 const available = (database: Database | undefined) => {
   if (!database) throw new Error("The test database is only available inside tests");
   return database;
 };
-
-const uniqueName = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll("-", "")}`;
 
 const createNamedDatabase = async (adminUrl: string, name: string, template = "template1") =>
   withAdminClient(adminUrl, async (client) =>
@@ -53,7 +46,6 @@ const dropDatabase = async (adminUrl: string, name: string) =>
   );
 
 export const createTemplateDatabase = async (adminUrl: string) => {
-  const templateDatabase = uniqueName("template");
   await createNamedDatabase(adminUrl, templateDatabase);
   const db = createDatabase(databaseUrl(adminUrl, templateDatabase));
   try {
@@ -61,17 +53,12 @@ export const createTemplateDatabase = async (adminUrl: string) => {
   } finally {
     await db.$client.end();
   }
-  await withAdminClient(adminUrl, ensureContentLogin);
-  return {
-    templateDatabase,
-    drop: async () => dropDatabase(adminUrl, templateDatabase),
-  };
+  await withAdminClient(adminUrl, createContentLogin);
 };
 
 export const useTestDatabase = () => {
   const adminUrl = inject("postgresUrl");
-  const templateDatabase = inject("postgresTemplateDatabase");
-  const name = uniqueName("test");
+  const name = `test_${crypto.randomUUID().replaceAll("-", "")}`;
   let db: Database | undefined;
   let contentDb: Database | undefined;
 

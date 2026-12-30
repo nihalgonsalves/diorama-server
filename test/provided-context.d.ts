@@ -8,7 +8,6 @@ declare module "vitest" {
     persistentOidcIssuer: string;
     egressProxy: string;
     postgresUrl: string;
-    postgresTemplateDatabase: string;
     s3Endpoint: string;
     storage: "postgres" | "sqlite" | "durable-object";
   }
