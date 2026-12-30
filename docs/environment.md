@@ -27,6 +27,7 @@ several settings.
 | `PAGE_SOURCES`                | Defaults[^1]               | JSON overrides for [external origins](deployment.md#page-isolation).             |
 | `PORT`                        | App `4000`, content `4003` | HTTP port behind the reverse proxy.                                              |
 | `S3_REGION`                   | `us-east-1`                | Signing region.                                                                  |
+| `VIEW_FONT_ORIGINS`           | `https://assets.claude.ai` | Comma-separated HTTPS origins for [chat fonts](deployment.md#page-isolation).    |
 
 ### Content
 
@@ -50,7 +51,6 @@ several settings.
 | `PRIVACY_URL`                 | Optional                                           | Link to your privacy policy, shown in the app, in invitation emails and before connecting an agent. |
 | `SOURCE_URL`                  | `https://github.com/nihalgonsalves/diorama-server` | Source code link in the app. If you run a modified version, link to its source.                     |
 | `TERMS_URL`                   | Optional                                           | Link to your terms of service, shown in the app.                                                    |
-| `VIEW_FONT_ORIGINS`           | `https://assets.claude.ai`                         | Comma-separated HTTPS origins for chat fonts.                                                       |
 
 ## Single-organisation mode
 

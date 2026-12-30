@@ -869,6 +869,47 @@ test("the agent isn't told of the errors of a page left at once", async ({ page,
   await expect.poll(lastContext).toContain("From the next page");
 });
 
+const fontFace = (family: string, url: string) =>
+  `@font-face { font-family: "${family}"; src: url("${url}"); }`;
+
+test("pages load the chat's fonts, and the agent hears once of a host whose fonts are blocked", async ({
+  page,
+  mcp,
+}) => {
+  const requested: string[] = [];
+  await page.route("https://assets.claude.ai/**", async (route) => {
+    requested.push(new URL(route.request().url()).pathname);
+    await route.abort();
+  });
+  const { events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: {
+      content: `<p style="font-family: 'Allowed'">One</p>
+        <p style="font-family: 'Blocked A'">Two</p>
+        <p style="font-family: 'Blocked B'">Three</p>`,
+    },
+    capabilities: allModelCapabilities,
+    hostContext: {
+      styles: {
+        css: {
+          fonts: [
+            fontFace("Allowed", "https://assets.claude.ai/allowed.woff2"),
+            fontFace("Blocked A", "https://fonts.blocked.example/a.woff2"),
+            fontFace("Blocked B", "https://fonts.blocked.example/b.woff2"),
+          ].join("\n"),
+        },
+      },
+    },
+  });
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+
+  await expect.poll(() => requested).toContain("/allowed.woff2");
+  await expect.poll(lastContext).toContain("font-src policy: https://fonts.blocked.example/");
+  expect(lastContext().split("font-src policy")).toHaveLength(2);
+  expect(lastContext()).not.toContain("assets.claude.ai");
+});
+
 test("a view reporting ancestors the browser doesn't see gets no binding", async ({
   page,
   mcp,

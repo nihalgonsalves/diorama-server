@@ -142,7 +142,7 @@ export const createContentApp = ({
   requestLimiter: RequestLimiter;
 }) => {
   const hosts = createContentHosts(config);
-  const pagePolicy = dioramaPagePolicy(config.pageSources);
+  const pagePolicy = dioramaPagePolicy(config);
 
   /** Pages name the current build, so it's cached for good; any other build gets this one briefly. */
   const serveAsset = (name: "runtime" | "theme") => async (c: Context) => {

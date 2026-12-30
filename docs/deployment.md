@@ -54,8 +54,10 @@ External assets need `Cross-Origin-Resource-Policy: cross-origin` or CORS permis
 `crossorigin` tag. Pages can run inline scripts and send data to allowed destinations. See the
 [security model](security.md) for browser limitations and navigation risks.
 
-`VIEW_FONT_ORIGINS` applies to MCP Apps views. Include only the chat hosts' own asset origins, since
-hosts may also allow scripts and styles from them.
+Both servers also use the same `VIEW_FONT_ORIGINS`, which lets MCP Apps views and all pages load the
+chat's fonts, in addition to the `font` origins above. Include only the chat hosts' own asset
+origins, since hosts may also allow scripts and styles from them in the view. Pages can load only
+fonts from them. Set it to an empty string to allow none.
 
 ## Storage
 

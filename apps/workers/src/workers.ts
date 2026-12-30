@@ -43,6 +43,7 @@ export const workers = (
   const storageName = `${namePrefix}-storage`;
   const deliveries = `${namePrefix}-deliveries`;
   const email = appSettings["EMAIL_FROM"];
+  const viewFontOrigins = appSettings["VIEW_FONT_ORIGINS"];
   const DB = bindings.d1({ name: namePrefix, id: deployment.databaseId });
   const site = {
     ...textBindings({
@@ -50,6 +51,7 @@ export const workers = (
       APP_URL: deployment.appUrl,
       CONTENT_URL: deployment.contentUrl,
       PAGE_SOURCES: deployment.pageSources,
+      ...(viewFontOrigins !== undefined && { VIEW_FONT_ORIGINS: viewFontOrigins }),
       ...(deployment.objectLocation !== undefined && {
         DIORAMA_LOCATION: deployment.objectLocation,
       }),

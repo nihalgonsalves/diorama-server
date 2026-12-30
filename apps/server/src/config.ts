@@ -1,11 +1,7 @@
 import { pageSourcesEnvSchema } from "@diorama-server/core/config/page-sources";
-import {
-  embedUrlFor,
-  originListSchema,
-  siteUrlsSchema,
-} from "@diorama-server/core/config/site-urls";
+import { embedUrlFor, siteUrlsSchema } from "@diorama-server/core/config/site-urls";
 import { secretListSchema } from "@diorama-server/core/crypto/keys";
-import { httpsDomainUrlSchema, httpUrlSchema } from "@diorama-server/core/urls";
+import { httpUrlSchema } from "@diorama-server/core/urls";
 import { s3EnvSchema } from "@diorama-server/storage-s3/config";
 import { databaseLocationSchema } from "@diorama-server/storage/database-location";
 import { telemetryEnvSchema, telemetrySettingsFrom } from "@diorama-server/telemetry/settings";
@@ -68,15 +64,6 @@ export const sharedEnvSchema = z.object({
   LEGAL_NOTICE_URL: httpUrlSchema()
     .optional()
     .describe("Link to your legal notice (Impressum), shown in the app."),
-  /**
-   * Origins hosts load their fonts from (`styles.css.fonts`). Allowed in the view's CSP, which hosts
-   * also apply to scripts and styles, so it must name only hosts' own asset origins.
-   */
-  VIEW_FONT_ORIGINS: originListSchema(
-    "VIEW_FONT_ORIGINS",
-    httpsDomainUrlSchema("VIEW_FONT_ORIGINS must be comma-separated https URLs on domains"),
-    ["https://assets.claude.ai"],
-  ).describe("Comma-separated HTTPS origins for chat fonts."),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
     .union([z.literal("none"), httpUrlSchema()], {
