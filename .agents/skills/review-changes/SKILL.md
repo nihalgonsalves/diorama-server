@@ -19,8 +19,8 @@ yourself from its description.
    rules.
 3. **Security**, with `security-audit` in diff review mode. Do this only if the change affects an
    entry point, a trust boundary, sign-in, access or content isolation. Check the promises in
-   [docs/security.md](../../../docs/security.md) that the change can affect, and say which ones you
-   checked.
+   [the security model](../../../apps/server/content/docs/security.mdx) that the change can affect,
+   and say which ones you checked.
 4. **Comments**, against the comment rules in [AGENTS.md](../../../AGENTS.md): prefer a clearer name
    to a comment, and delete before you reword. A smaller model is enough.
 

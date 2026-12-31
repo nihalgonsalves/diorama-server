@@ -1,6 +1,20 @@
 ---
-title: Documentation
+title: Introduction
+description: An open-source, self-hostable server for interactive pages, built for any AI agent.
 ---
 
-For now, the documentation is in the
-[README on GitHub](https://github.com/nihalgonsalves/diorama-server#readme).
+A diorama is a web page that your agent makes and publishes, such as a dashboard, a report or a
+small tool. It has its own link, keeps its own data, and doesn't depend on the agent that made it.
+
+- **Use any agent.** MCP clients that support tools can create and edit dioramas.
+- **Open them anywhere.** View a diorama in your browser, inside a chat that supports MCP Apps, or
+  installed as an app.
+- **Work together.** Share dioramas, see changes live and leave comments for your agent.
+- **Keep them private.** Only you can open a new diorama, until you share it. Each version runs in a
+  sandbox on its own origin.
+
+## Run your own server
+
+Follow the guide for [Docker Compose](./self-hosting/docker-compose.mdx) or
+[Cloudflare Workers](./self-hosting/cloudflare.mdx). The [security model](./security.mdx) says what
+the server protects and what it can't.

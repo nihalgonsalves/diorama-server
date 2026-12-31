@@ -14,7 +14,7 @@ Include what you can of the following:
 
 ## Scope
 
-Read the [security model](docs/security.md) first.
+Read the [security model](apps/server/content/docs/security.mdx) first.
 
 ## Testing
 

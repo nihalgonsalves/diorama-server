@@ -33,8 +33,8 @@ pages read, write and watch data shared across versions of the same diorama.
 
 In a chat, the MCP Apps view runs inside the host's sandbox. It frames a relay on the content
 domain, which in turn frames the version. This gives the host one fixed origin to allow. See
-[how MCP Apps display dioramas](docs/frame-architecture.md) and the
-[security model](docs/security.md).
+[how MCP Apps display dioramas](apps/server/content/docs/frame-architecture.mdx) and the
+[security model](apps/server/content/docs/security.mdx).
 
 ## Organisations
 
@@ -64,10 +64,11 @@ out of URLs.
 
 ## Storage
 
-The [Node deployment](docs/deployment.md) uses PostgreSQL or SQLite for metadata and page data, and
-S3-compatible storage for files. PostgreSQL restricts the content server through a database role.
-With SQLite, the content server restricts its own connection.
+The [Node deployment](apps/server/content/docs/self-hosting/network.mdx) uses PostgreSQL or SQLite
+for metadata and page data, and S3-compatible storage for files. PostgreSQL restricts the content
+server through a database role. With SQLite, the content server restricts its own connection.
 
-On [Cloudflare Workers](docs/workers.md), D1 stores metadata and R2 stores files. A Durable Object
-per diorama stores page data and notifies watchers of changes. A separate class of object, one per
-org and person, only notifies watchers of their libraries and accounts.
+On [Cloudflare Workers](apps/server/content/docs/self-hosting/cloudflare.mdx), D1 stores metadata
+and R2 stores files. A Durable Object per diorama stores page data and notifies watchers of changes.
+A separate class of object, one per org and person, only notifies watchers of their libraries and
+accounts.
