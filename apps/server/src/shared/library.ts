@@ -1,3 +1,4 @@
+import { uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { z } from "zod";
 
 import {
@@ -26,6 +27,18 @@ export const librarySchema = listDioramasOutputSchema
   .extend({ has_next: z.boolean() });
 
 export type Library = z.infer<typeof librarySchema>;
+
+export const spaceLibraryQuerySchema = libraryInputSchema.omit({ scope: true });
+
+export type SpaceLibraryQuery = z.infer<typeof spaceLibraryQuerySchema>;
+
+export const spaceLibraryInputSchema = spaceLibraryQuerySchema.extend({
+  space_id: uuidFromTypeIdSchema("spc"),
+});
+
+export const spaceLibrarySchema = librarySchema.omit({ scope: true, pinned_dioramas: true });
+
+export type SpaceLibrary = z.infer<typeof spaceLibrarySchema>;
 
 export const pagedInputSchema = z.object({ page: pageNumberSchema.optional() });
 

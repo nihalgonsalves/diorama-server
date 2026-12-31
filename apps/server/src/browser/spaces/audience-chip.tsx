@@ -3,18 +3,12 @@ import { Building2, Users } from "lucide-react";
 
 import { css, cx } from "#styled-system/css";
 
+import { inlineIconStyle } from "../../shared/icon.ts";
 import { pillStyle } from "../../shared/pill.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 const styles = {
   chip: cx(pillStyle, css({ maxWidth: "full", overflowWrap: "anywhere" })),
-  icon: css({
-    display: "inline-block",
-    width: "3",
-    height: "3",
-    marginInlineEnd: "1",
-    verticalAlign: "middle",
-  }),
   kind: css({ srOnly: true }),
 };
 
@@ -28,7 +22,7 @@ export const AudienceChip = ({
   const Icon = audience.type === "group" ? Users : Building2;
   return (
     <span className={styles.chip}>
-      <Icon className={styles.icon} aria-hidden="true" />
+      <Icon className={inlineIconStyle} aria-hidden="true" />
       {audience.type === "group" ? (
         <>
           <span className={styles.kind}>Group: </span>

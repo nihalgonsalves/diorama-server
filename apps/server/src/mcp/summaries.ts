@@ -141,10 +141,11 @@ export const memberSummary = (member: OrgMember): z.infer<typeof memberSummarySc
   orgId: typeId("org", member.orgId),
 });
 
-export const deletedSummary = (diorama: DeletedDiorama): DeletedSummary => ({
+export const deletedSummary = (diorama: DeletedDiorama & DioramaForMember): DeletedSummary => ({
   id: typeId("dio", diorama.id),
   title: displayTitle(diorama.currentVersion),
   deleted_at: diorama.deletedAt.toString(),
+  ...(diorama.owner.type === "space" ? { space: diorama.ownerName ?? "" } : {}),
 });
 
 export const versionEntryFor =

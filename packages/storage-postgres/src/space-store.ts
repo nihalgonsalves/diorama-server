@@ -4,18 +4,22 @@ import { type OrgEventDetail, orgEventFromRow } from "@diorama-server/core/orgs/
 import {
   compareSpace,
   eventOfNewSpace,
+  isSameSettings,
   type AudienceForActor,
   settingsAfter,
 } from "@diorama-server/core/orgs/space-changes";
 import {
   audienceColumns,
   type SpaceAudience,
+  type SpaceCreator,
   spaceFromRow,
   type SpaceStore,
 } from "@diorama-server/core/orgs/space-store";
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, gt, or } from "drizzle-orm";
 
+import { isSpaceOpenTo } from "./access.ts";
 import { librariesWith, notifyChanges } from "./change-feed.ts";
+import { ago } from "./columns.ts";
 import { lockPageDataOfEach } from "./data-store.ts";
 import type { Database, Transaction } from "./database.ts";
 import { existsIn, falseIfNull } from "./expressions.ts";
@@ -62,6 +66,26 @@ const recordEvents = async (tx: Transaction, actor: Principal, details: OrgEvent
     .values(details.map((detail) => ({ orgId: actor.orgId, actorId: actor.id, detail })));
 };
 
+const checkLimit = async (
+  tx: Transaction,
+  { id, orgId }: Principal,
+  creator: SpaceCreator,
+): Promise<"within" | "over"> => {
+  if (creator.type === "admin") return "within";
+  const { count, per } = creator.limit;
+  // Makes one person's creations wait for each other, so that they can't pass the limit together.
+  await tx
+    .select({ userId: memberships.userId })
+    .from(memberships)
+    .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, id)))
+    .for("no key update");
+  const recent = await tx.$count(
+    orgEvents,
+    and(eq(orgEvents.orgId, orgId), eq(orgEvents.actorId, id), gt(orgEvents.createdAt, ago(per))),
+  );
+  return recent < count ? "within" : "over";
+};
+
 const lockDioramasIn = async (tx: Transaction, spaceId: string) => {
   const inSpace = await tx
     .select({ id: dioramas.id })
@@ -73,7 +97,7 @@ const lockDioramasIn = async (tx: Transaction, spaceId: string) => {
 };
 
 export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
-  listSpaces: async (reader) =>
+  listSpaces: async (reader, scope) =>
     db.transaction(
       async (tx) => {
         const { orgId } = reader;
@@ -90,10 +114,12 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
             .where(
               and(
                 eq(groups.orgId, orgId),
-                or(
-                  existsIn(membershipGroups, eq(membershipGroups.groupId, groups.id)),
-                  existsIn(spaces, eq(spaces.groupId, groups.id)),
-                ),
+                scope === "usable"
+                  ? includes(reader)
+                  : or(
+                      existsIn(membershipGroups, eq(membershipGroups.groupId, groups.id)),
+                      existsIn(spaces, eq(spaces.groupId, groups.id)),
+                    ),
               ),
             ),
           spaces: (
@@ -105,28 +131,46 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
                 dioramas: tx.$count(liveDioramas, eq(liveDioramas.spaceId, spaces.id)),
               })
               .from(spaces)
-              .where(eq(spaces.orgId, orgId))
+              .where(
+                and(
+                  eq(spaces.orgId, orgId),
+                  scope === "usable" ? isSpaceOpenTo(reader.id) : undefined,
+                ),
+              )
           ).map(spaceFromRow),
         };
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     ),
 
-  createSpace: async (actor, spaceId, settings) =>
+  createSpace: async (actor, spaceId, settings, creator) =>
     db.transaction(async (tx) => {
       const audience = await readAudience(tx, actor, settings.audience);
-      if (!audience) return notFound;
-      const [space] = await tx
-        .insert(spaces)
-        .values({
-          id: spaceId,
-          orgId: actor.orgId,
-          name: settings.name,
-          ...audienceColumns(settings.audience),
-        })
-        .onConflictDoNothing({ target: spaces.id })
-        .returning({ id: spaces.id });
-      if (!space) return { outcome: "id-taken" };
+      if (!audience || (creator.type === "member" && !audience.includesActor)) return notFound;
+      const limit = await checkLimit(tx, actor, creator);
+      const [space] =
+        limit === "over"
+          ? []
+          : await tx
+              .insert(spaces)
+              .values({
+                id: spaceId,
+                orgId: actor.orgId,
+                name: settings.name,
+                ...audienceColumns(settings.audience),
+              })
+              .onConflictDoNothing({ target: spaces.id })
+              .returning({ id: spaces.id });
+      if (!space) {
+        const [existing] = await tx
+          .select({ name: spaces.name, groupId: spaces.groupId })
+          .from(spaces)
+          .where(and(eq(spaces.id, spaceId), eq(spaces.orgId, actor.orgId)));
+        if (existing && isSameSettings(spaceFromRow(existing), settings)) {
+          return { outcome: "saved" };
+        }
+        return limit === "over" ? { outcome: "rate-limited" } : notFound;
+      }
       await recordEvents(tx, actor, [eventOfNewSpace(spaceId, { settings, audience })]);
       return { outcome: "saved" };
     }),

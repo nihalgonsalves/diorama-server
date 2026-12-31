@@ -43,6 +43,7 @@ export const useLiveQuery = <T>(
   const renderedAt = rendered ? Temporal.Instant.from(rendered.at).epochMilliseconds : 0;
   return {
     data,
+    error,
     now: Temporal.Instant.fromEpochMilliseconds(Math.max(renderedAt, dataUpdatedAt)),
   };
 };

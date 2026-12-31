@@ -10,6 +10,9 @@ const isSameAudience = (one: SpaceAudience, other: SpaceAudience) =>
     ? other.type === "group" && one.groupId === other.groupId
     : other.type === "everyone";
 
+export const isSameSettings = (one: SpaceSettings, other: SpaceSettings) =>
+  one.name === other.name && isSameAudience(one.audience, other.audience);
+
 export const eventOfNewSpace = (
   spaceId: string,
   { settings, audience }: SpaceState,

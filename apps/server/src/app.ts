@@ -55,7 +55,7 @@ import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
-import { createIndexData } from "./routes/index-page.ts";
+import { createIndexData, createSpaceLibraryData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
 import { createOpenRoutes } from "./routes/open.ts";
@@ -157,6 +157,7 @@ export const createApp = ({
 
   const unsubscribeLinks = createUnsubscribeLinks(config);
   const libraryData = createIndexData({ config, dioramasFor });
+  const spaceLibraryData = createSpaceLibraryData({ config, dioramasFor });
   const deletedData = createDeletedData({ dioramasFor });
   const connectedAppsData = createConnectedAppsData({ store, clientNames });
   const signedInBrowsersData = createSignedInBrowsersData({ sessions });
@@ -167,6 +168,7 @@ export const createApp = ({
     renderer: pageRenderer,
     data: {
       index: libraryData,
+      spaceLibrary: spaceLibraryData,
       shell: createShellData({ config, dioramasFor }),
       deleted: deletedData,
       connectedApps: connectedAppsData,
@@ -304,6 +306,7 @@ export const createApp = ({
       invitationsFor,
       dataFor,
       libraryData,
+      spaceLibraryData,
       deletedData,
       connectedAppsData,
       signedInBrowsersData,

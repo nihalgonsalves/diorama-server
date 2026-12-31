@@ -120,9 +120,29 @@ const upArrow = (
   </span>
 );
 
+const LinkCrumb = ({ crumb, isCollapsed }: { crumb: Home; isCollapsed: boolean }) => (
+  <>
+    <li className={cx(styles.homeItem, isCollapsed && styles.collapsed)}>
+      {crumb.render({
+        className: styles.home,
+        children: (
+          <>
+            {upArrow}
+            <span className={cx(styles.upLabel, styles.homeLabel)}>{crumb.label}</span>
+          </>
+        ),
+      })}
+    </li>
+    <li role="presentation" aria-hidden="true" className={styles.separator}>
+      /
+    </li>
+  </>
+);
+
 export const Breadcrumb = ({
   title,
   home,
+  parent,
   entryLink,
   subpage,
   loading,
@@ -133,6 +153,7 @@ export const Breadcrumb = ({
 }: {
   title: string;
   home?: Home | undefined;
+  parent?: Home | undefined;
   entryLink?: EntryLink | undefined;
   subpage?: Subpage | undefined;
   loading?: Subpage | undefined;
@@ -144,24 +165,8 @@ export const Breadcrumb = ({
   <div className={styles.root}>
     <nav aria-label="Breadcrumb" className={styles.item}>
       <ol className={styles.list}>
-        {home && (
-          <>
-            <li className={cx(styles.homeItem, subpage && styles.collapsed)}>
-              {home.render({
-                className: styles.home,
-                children: (
-                  <>
-                    {upArrow}
-                    <span className={cx(styles.upLabel, styles.homeLabel)}>{home.label}</span>
-                  </>
-                ),
-              })}
-            </li>
-            <li role="presentation" aria-hidden="true" className={styles.separator}>
-              /
-            </li>
-          </>
-        )}
+        {home && <LinkCrumb crumb={home} isCollapsed={(parent ?? subpage) !== undefined} />}
+        {parent && <LinkCrumb crumb={parent} isCollapsed={subpage !== undefined} />}
         <li className={cx(styles.item, subpage && styles.ancestor)}>
           {entryLink ? (
             <a

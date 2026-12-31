@@ -1,7 +1,7 @@
 import { displayName } from "@diorama-server/core/auth/display-names";
 import type { OrgSession } from "@diorama-server/core/auth/session-store";
 import type { OrgEvent } from "@diorama-server/core/orgs/org-events";
-import type { SpaceAudience } from "@diorama-server/core/orgs/space-store";
+import type { SpaceAudience, SpaceListScope } from "@diorama-server/core/orgs/space-store";
 import type { Services } from "@diorama-server/core/services";
 import { typeId } from "@diorama-server/core/type-ids";
 
@@ -20,8 +20,8 @@ export const audienceFrom = (audience: SpaceAudienceInput): SpaceAudience =>
 
 export const createSpacesData =
   ({ spacesFor }: { spacesFor: Services["spacesFor"] }) =>
-  async (session: OrgSession, orgId: string) => {
-    const listed = await spacesFor(session, orgId).list();
+  async (session: OrgSession, orgId: string, scope: SpaceListScope) => {
+    const listed = await spacesFor(session, orgId).list(scope);
     if (listed.outcome === "not-found") return listed;
     const { people, groups, spaces } = listed;
     const list: SpaceList = {

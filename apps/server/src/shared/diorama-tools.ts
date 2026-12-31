@@ -456,6 +456,7 @@ export const deletedSummarySchema = z.object({
   id: dioramaIdSchema,
   title: z.string(),
   deleted_at: z.string(),
+  space: z.string().optional(),
 });
 
 export type DeletedSummary = z.infer<typeof deletedSummarySchema>;

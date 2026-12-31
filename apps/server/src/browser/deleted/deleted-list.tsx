@@ -2,13 +2,16 @@
 
 import { deletedPath } from "@diorama-server/core/orgs/org-paths";
 import { useMutation } from "@tanstack/react-query";
+import { Box } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 
+import { css } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
 
 import type { DeletedSummary } from "../../shared/diorama-tools.ts";
 import { emptyListStyle } from "../../shared/empty-list.tsx";
+import { inlineIconStyle } from "../../shared/icon.ts";
 import { ItemRow } from "../../shared/item-row.tsx";
 import type { pagedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
 import { CardRows } from "../../shared/section.tsx";
@@ -21,6 +24,12 @@ import { PageLinks } from "../page-links.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
+import { withVisibleCharacters } from "../visible-characters.ts";
+
+const styles = {
+  space: css({ color: "text-secondary", fontSize: "text-xs", overflowWrap: "anywhere" }),
+  spaceLabel: css({ srOnly: true }),
+};
 
 const PurgeDialog = ({ diorama, onClose }: { diorama: DeletedSummary; onClose: () => void }) => {
   const refreshUnlessLive = useRefreshUnlessLive();
@@ -63,9 +72,13 @@ export const DeletedList = ({
   input: z.input<typeof pagedInputSchema>;
   rendered: Rendered<Deleted>;
 }) => {
-  const { data: { dioramas, has_next: hasNext } = rendered.data, now } = useLiveQuery(
+  const { data: deleted = rendered.data, now } = useLiveQuery(
     orpc.library.watchDeleted.experimental_liveOptions({ input }),
     rendered,
+  );
+  const { has_next: hasNext } = deleted;
+  const dioramas = deleted.dioramas.map(({ title, ...diorama }) =>
+    Object.assign(diorama, { title: withVisibleCharacters(title) }),
   );
   const refreshUnlessLive = useRefreshUnlessLive();
   const guard = useStolenClickGuard(dioramas.map(({ id }) => id).join());
@@ -93,6 +106,15 @@ export const DeletedList = ({
             <ItemRow
               key={diorama.id}
               name={diorama.title}
+              tags={
+                diorama.space !== undefined && (
+                  <span className={styles.space}>
+                    <Box className={inlineIconStyle} aria-hidden="true" />
+                    <span className={styles.spaceLabel}>Space: </span>
+                    <bdi>{withVisibleCharacters(diorama.space)}</bdi>
+                  </span>
+                )
+              }
               detail={
                 <>
                   Deleted{" "}
@@ -112,17 +134,19 @@ export const DeletedList = ({
                   >
                     Restore
                   </button>
-                  <button
-                    type="button"
-                    className={button({ variant: "danger" })}
-                    aria-label={`Delete “${diorama.title}” permanently`}
-                    disabled={!isHydrated}
-                    onClick={() => {
-                      setPurging(diorama);
-                    }}
-                  >
-                    Delete permanently…
-                  </button>
+                  {diorama.space === undefined && (
+                    <button
+                      type="button"
+                      className={button({ variant: "danger" })}
+                      aria-label={`Delete “${diorama.title}” permanently`}
+                      disabled={!isHydrated}
+                      onClick={() => {
+                        setPurging(diorama);
+                      }}
+                    >
+                      Delete permanently…
+                    </button>
+                  )}
                 </>
               }
             />

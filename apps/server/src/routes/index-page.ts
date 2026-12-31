@@ -3,7 +3,7 @@ import type { Services } from "@diorama-server/core/services";
 
 import type { Config } from "../config.ts";
 import { summariseWith } from "../mcp/summaries.ts";
-import type { Library, LibraryInput } from "../shared/library.ts";
+import type { Library, LibraryInput, SpaceLibrary, SpaceLibraryQuery } from "../shared/library.ts";
 
 const pageSize = 48;
 
@@ -31,3 +31,29 @@ export const createIndexData =
   };
 
 export type IndexData = ReturnType<typeof createIndexData>;
+
+export const createSpaceLibraryData =
+  ({ config, dioramasFor }: { config: Config; dioramasFor: Services["dioramasFor"] }) =>
+  async (
+    principal: Principal,
+    spaceId: string,
+    { q, page = 1, archived = false }: SpaceLibraryQuery,
+  ) => {
+    const listed = await dioramasFor(principal).listInSpace(spaceId, {
+      query: q,
+      archived,
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    });
+    if (listed.outcome !== "listed") return listed;
+    const { query, dioramas, hasNext } = listed;
+    const library: SpaceLibrary = {
+      ...(query === undefined ? {} : { query }),
+      ...(archived ? { archived: true } : {}),
+      dioramas: dioramas.map(summariseWith(config, principal)),
+      has_next: hasNext,
+    };
+    return { outcome: "listed", library } as const;
+  };
+
+export type SpaceLibraryData = ReturnType<typeof createSpaceLibraryData>;

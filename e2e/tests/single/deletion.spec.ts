@@ -100,7 +100,7 @@ test("the deleted page restores dioramas, or deletes them permanently, for their
   await expect(deletedRow(page, `Restored ${marker}`)).toBeHidden();
   await expect(page.getByText(`Restored “Restored ${marker}”.`)).toBeVisible();
 
-  await expect(page.getByRole("main")).toContainText("deleted permanently 30 days after");
+  await expect(page.getByRole("main")).toContainText("restore dioramas for 30 days");
   await deletedRow(page, `Purged ${marker}`)
     .getByRole("button", { name: /permanently/ })
     .click();

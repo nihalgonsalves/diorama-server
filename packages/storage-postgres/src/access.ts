@@ -57,21 +57,19 @@ export const ownerOf = ({ ownerId, spaceId }: OwnerColumns) =>
 const isOwningSpace = ({ spaceId }: SpaceColumn) => eq(spaces.id, spaceId);
 const isOpenToEveryone = eq(spaces.audience, "everyone");
 
-/** Doesn't check that the user is in the diorama's org. */
-export const isInSpaceAudience = (diorama: SpaceColumn, userId: PgColumn | string) =>
-  existsIn(
-    spaces,
-    and(
-      isOwningSpace(diorama),
-      or(
-        isOpenToEveryone,
-        existsIn(
-          membershipGroups,
-          and(eq(membershipGroups.groupId, spaces.groupId), eq(membershipGroups.userId, userId)),
-        ),
-      ),
+/** A condition on `spaces` that doesn't check that the user is in the space's org. */
+export const isSpaceOpenTo = (userId: PgColumn | string) =>
+  or(
+    isOpenToEveryone,
+    existsIn(
+      membershipGroups,
+      and(eq(membershipGroups.groupId, spaces.groupId), eq(membershipGroups.userId, userId)),
     ),
   );
+
+/** Doesn't check that the user is in the diorama's org. */
+export const isInSpaceAudience = (diorama: SpaceColumn, userId: PgColumn | string) =>
+  existsIn(spaces, and(isOwningSpace(diorama), isSpaceOpenTo(userId)));
 
 export const isEveryoneEntry = eq(dioramaAccess.subject, "everyone");
 export const isEntryOf = (userId: PgColumn | string) =>

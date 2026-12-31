@@ -9,6 +9,11 @@ export const isDioramaPath = (path: string) => /^\/org\/[^/?#]+\/dioramas\//.tes
 
 export const deletedPath = (orgSlug: string) => `${orgPath(orgSlug)}/deleted` as const;
 
+export const spacesPath = (orgSlug: string) => `${orgPath(orgSlug)}/spaces` as const;
+
+export const spacePath = (orgSlug: string, spaceId: TypeId<"spc">) =>
+  `${spacesPath(orgSlug)}/${spaceId}` as const;
+
 export const adminPath = (orgSlug: string) => `${orgPath(orgSlug)}/admin` as const;
 
 export const adminActivityPath = (orgSlug: string) => `${adminPath(orgSlug)}/activity` as const;

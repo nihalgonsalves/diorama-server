@@ -97,6 +97,31 @@ export const createLibrary = ({
       };
     },
 
+    listInSpace: async (
+      spaceId: string,
+      {
+        limit,
+        offset,
+        query,
+        archived,
+      }: { limit: number; offset: number; query: string | undefined; archived: boolean },
+    ) => {
+      const terms = searchTerms(query ?? "");
+      const listed = await dioramas.listInSpace(principal, spaceId, {
+        limit: limit + 1,
+        offset,
+        terms,
+        archived,
+      });
+      if (listed.outcome !== "listed") return listed;
+      return {
+        outcome: "listed" as const,
+        query: terms.length > 0 ? terms.join(" ") : undefined,
+        dioramas: listed.dioramas.slice(0, limit),
+        hasNext: listed.dioramas.length > limit,
+      };
+    },
+
     /** Also refreshes for changes that this person may not see, so callers mustn't reveal that it did. */
     watchLibrary: (listener: { refresh: () => Promise<void>; onError: (error: unknown) => void }) =>
       watchChanges({
@@ -138,7 +163,7 @@ export const createLibrary = ({
     }) => {
       const after = cursor === undefined ? undefined : deletedCursor.decode(cursor);
       if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
-      const page = await dioramas.listDeletedBy(principal, { limit: limit + 1, after, offset });
+      const page = await dioramas.listRestorableBy(principal, { limit: limit + 1, after, offset });
       const shown = page.slice(0, limit);
       const last = shown.at(-1);
       return {

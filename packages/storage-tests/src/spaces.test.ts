@@ -9,6 +9,7 @@ import {
   createTestServices,
   discardFiles,
   endMembership,
+  nextMillisecond,
   publishTestPage,
   sessionGrant,
   signInTestMember,
@@ -184,6 +185,51 @@ describe("a space's diorama", () => {
     const { data } = actingAs(colleague);
     await expect(data.get(diorama.id, answer.path)).resolves.toMatchObject({ outcome: "read" });
     await expect(data.get(diorama.id, secret.path)).resolves.toMatchObject(forbidden);
+  });
+
+  it("is listed in its space, also when archived, and only for people who can use the space", async () => {
+    const { orgId, designer, engineer, spaceId, diorama } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    const archived = await publishInSpace(designer, spaceId);
+    await actingAs(colleague).dioramas.setArchived(archived.id, true);
+    await publishInSpace(engineer, await addSpace(orgId, { group: "engineering" }));
+    await publishTestPage(storage(), colleague);
+    const page = { limit: 1, offset: 0, query: undefined };
+
+    const { dioramas } = actingAs(colleague);
+    await expect(
+      dioramas.listInSpace(spaceId, { ...page, archived: false }),
+    ).resolves.toMatchObject({ dioramas: [{ id: diorama.id }], hasNext: false });
+    await expect(dioramas.listInSpace(spaceId, { ...page, archived: true })).resolves.toMatchObject(
+      {
+        dioramas: [{ id: archived.id }],
+        hasNext: false,
+      },
+    );
+    await expect(
+      dioramas.listInSpace(spaceId, { ...page, archived: false, query: "missing" }),
+    ).resolves.toMatchObject({ dioramas: [] });
+    await expect(
+      actingAs(engineer).dioramas.listInSpace(spaceId, { ...page, archived: false }),
+    ).resolves.toStrictEqual(notFound);
+  });
+
+  it("is listed once deleted for everyone in the space, beside what they own", async () => {
+    const { orgId, designer, engineer, diorama } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    const own = await publishTestPage(storage(), colleague);
+    await actingAs(designer).dioramas.delete(diorama.id);
+    await nextMillisecond();
+    await actingAs(colleague).dioramas.delete(own.id);
+
+    const deletedFor = async (person: OrgMember) => {
+      const listed = await actingAs(person).dioramas.listDeleted({ limit: 10 });
+      if (listed.outcome !== "listed") throw new Error("Listing failed");
+      return listed.dioramas.map(({ id }) => id);
+    };
+    await expect(deletedFor(colleague)).resolves.toStrictEqual([own.id, diorama.id]);
+    await expect(deletedFor(designer)).resolves.toStrictEqual([diorama.id]);
+    await expect(deletedFor(engineer)).resolves.toStrictEqual([]);
   });
 
   it("can also be shared with other people, who keep the highest of their roles", async () => {

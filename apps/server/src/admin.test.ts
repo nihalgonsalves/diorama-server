@@ -65,11 +65,10 @@ const listedIn = async (response: Response) => {
 };
 
 const createHandbook = async ({ browse, path }: Awaited<ReturnType<typeof signInAsAdmin>>) => {
-  const [space] = (
-    await listedIn(await send(browse, "POST", path, { space_id: newSpaceId(), ...handbook }))
-  ).spaces;
-  if (!space) throw new Error("The space wasn't created");
-  return space.id;
+  const id = newSpaceId();
+  const response = await send(browse, "POST", path, { space_id: id, ...handbook });
+  expect(response.status).toBe(204);
+  return id;
 };
 
 const requestsFor = (path: string, spaceId: TypeId<"spc">) => [
@@ -88,6 +87,7 @@ const answersTo = async (browse: Browse, path: string, spaceId: TypeId<"spc">) =
 
 const notFound = { status: 404, code: "NOT_FOUND" };
 const allNotFound = [notFound, notFound, notFound];
+const onlyCreated = [notFound, { status: 204, code: undefined }, notFound];
 const unauthorized = { status: 401, code: "UNAUTHORIZED" };
 
 describe("who can manage an org's spaces", () => {
@@ -96,16 +96,16 @@ describe("who can manage an org's spaces", () => {
     const spaceId = await createHandbook(admin);
     await expect(answersTo(admin.browse, admin.path, spaceId)).resolves.toStrictEqual([
       { status: 200, code: undefined },
-      { status: 201, code: undefined },
-      { status: 200, code: undefined },
+      { status: 204, code: undefined },
+      { status: 204, code: undefined },
     ]);
   });
 
-  it("members get the answer for something missing, and people signed out are asked to sign in", async () => {
+  it("members can only create them, and people signed out are asked to sign in", async () => {
     const admin = await signInAsAdmin();
     const spaceId = await createHandbook(admin);
     const { browse } = await signInToApp(appFetch, bob);
-    await expect(answersTo(browse, admin.path, spaceId)).resolves.toStrictEqual(allNotFound);
+    await expect(answersTo(browse, admin.path, spaceId)).resolves.toStrictEqual(onlyCreated);
     await expect(answersTo(createBrowser(appFetch), admin.path, spaceId)).resolves.toStrictEqual([
       unauthorized,
       unauthorized,
@@ -113,11 +113,11 @@ describe("who can manage an org's spaces", () => {
     ]);
   });
 
-  it("an admin who lost the role since they signed in gets the answer for something missing", async () => {
+  it("an admin who lost the role since they signed in can only create them", async () => {
     const admin = await signInAsAdmin();
     const spaceId = await createHandbook(admin);
     await getDb().$client.query("update memberships set role = 'member'");
-    await expect(answersTo(admin.browse, admin.path, spaceId)).resolves.toStrictEqual(allNotFound);
+    await expect(answersTo(admin.browse, admin.path, spaceId)).resolves.toStrictEqual(onlyCreated);
   });
 
   it("another org's admin gets the answer for something missing", async () => {
@@ -163,7 +163,8 @@ it("changing only the audience keeps the name, and an empty change is refused", 
   const audience = { type: "group", group_id: admins?.id };
   const path = `${admin.path}/${spaceId}`;
 
-  const { spaces } = await listedIn(await send(admin.browse, "PATCH", path, { audience }));
+  expect((await send(admin.browse, "PATCH", path, { audience })).status).toBe(204);
+  const { spaces } = await listedIn(await send(admin.browse, "GET", admin.path));
   expect(spaces).toMatchObject([{ id: spaceId, name: "Handbook", audience }]);
   await expect(answerOf(await send(admin.browse, "PATCH", path, {}))).resolves.toStrictEqual({
     status: 400,

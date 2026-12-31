@@ -1,6 +1,7 @@
 import type { OrgMember, OrgRole } from "@diorama-server/core/auth/principal";
 import type { ChangeSource } from "@diorama-server/core/changes/change-feed";
 import type { AudienceAtTheTime } from "@diorama-server/core/orgs/org-events";
+import { memberSpaceLimit } from "@diorama-server/core/orgs/space-service";
 import type {
   SpaceAudience,
   SpaceChange,
@@ -46,7 +47,7 @@ const spacesFor = (
 ) => createTestServices(storage()).spacesFor({ principal, orgRole }, orgId);
 
 const listFor = async (admin: OrgMember) => {
-  const listed = await spacesFor(admin).list();
+  const listed = await spacesFor(admin).list("all");
   if (listed.outcome !== "listed") throw new Error("The admin can't list the spaces");
   return listed;
 };
@@ -135,7 +136,7 @@ describe("an admin", () => {
     await expect(eventsFor(admin)).resolves.toHaveLength(3);
   });
 
-  it("creates one space when the same creation arrives twice, with the later settings", async () => {
+  it("creates one space when the same creation arrives twice, and never changes an existing one", async () => {
     const { admin, design, engineering } = await setUp();
     const id = crypto.randomUUID();
     const settings = { name: "Notes", audience: design };
@@ -146,10 +147,10 @@ describe("an admin", () => {
     await expect(eventsFor(admin)).resolves.toHaveLength(2);
 
     const later = { name: "Docs", audience: engineering };
-    await expect(spacesFor(admin).create(id, later)).resolves.toStrictEqual(saved);
+    await expect(spacesFor(admin).create(id, later)).resolves.toStrictEqual(notFound);
     const { spaces } = await listFor(admin);
     expect(spaces).toHaveLength(2);
-    expect(spaces).toContainEqual({ id, ...later, dioramas: 0 });
+    expect(spaces).toContainEqual({ id, ...settings, dioramas: 0 });
   });
 
   it("can't use another org's group or space", async () => {
@@ -191,13 +192,95 @@ it("only a team org's admin reads and changes its spaces, and reads its log", as
   ];
   for (const spaces of refused) {
     await expect(spaces.authorizeAdmin()).resolves.toBe("refused");
-    await expect(spaces.list()).resolves.toStrictEqual(notFound);
+    await expect(spaces.list("all")).resolves.toStrictEqual(notFound);
     await expect(spaces.listEvents(page)).resolves.toStrictEqual(notFound);
-    await expect(
-      spaces.create(crypto.randomUUID(), { name: "New", audience: everyone }),
-    ).resolves.toStrictEqual(notFound);
     await expect(spaces.change(change)).resolves.toStrictEqual(notFound);
   }
+});
+
+const usableBy = async (member: OrgMember) =>
+  spacesFor(member, { orgRole: "member" }).list("usable");
+
+describe("a member", () => {
+  it("creates spaces for everyone or for a group of their own", async () => {
+    const { admin, designer, design, engineering } = await setUp();
+    const spaces = spacesFor(designer, { orgRole: "member" });
+    const created = [
+      { id: crypto.randomUUID(), name: "Notes", audience: design },
+      { id: crypto.randomUUID(), name: "Town hall", audience: everyone },
+    ];
+    for (const { id, ...settings } of created) {
+      await expect(spaces.create(id, settings)).resolves.toStrictEqual(saved);
+    }
+    await expect(
+      spaces.create(crypto.randomUUID(), { name: "Theirs", audience: engineering }),
+    ).resolves.toStrictEqual(notFound);
+
+    await expect(listFor(admin)).resolves.toMatchObject({
+      spaces: [{ name: "Handbook" }, ...created],
+    });
+    await expect(eventsFor(admin)).resolves.toMatchObject([
+      { actor: { id: designer.id }, detail: { type: "space-created", name: "Town hall" } },
+      { actor: { id: designer.id }, detail: { type: "space-created", name: "Notes" } },
+      { actor: { id: admin.id } },
+    ]);
+  });
+
+  it("can't change an existing space by creating it again", async () => {
+    const { admin, designer, settings, spaceId } = await setUp();
+    const spaces = spacesFor(designer, { orgRole: "member" });
+    await expect(
+      spaces.create(spaceId, { name: "Mine", audience: everyone }),
+    ).resolves.toStrictEqual(notFound);
+    await expect(listFor(admin)).resolves.toMatchObject({ spaces: [{ id: spaceId, ...settings }] });
+  });
+
+  it("creates a limited number of spaces an hour, but can always retry one", async () => {
+    const { admin, designer } = await setUp();
+    const spaces = spacesFor(designer, { orgRole: "member" });
+    const ids = Array.from({ length: memberSpaceLimit.count + 2 }, () => crypto.randomUUID());
+    const settingsOf = (id: string) => ({ name: id, audience: everyone });
+    const results = await Promise.all(
+      ids.map(async (id) => ({
+        id,
+        outcome: (await spaces.create(id, settingsOf(id))).outcome,
+      })),
+    );
+    const created = results.filter(({ outcome }) => outcome === "saved");
+    expect(created).toHaveLength(memberSpaceLimit.count);
+    expect(results.filter(({ outcome }) => outcome === "rate-limited")).toHaveLength(2);
+
+    const id = created[0]?.id ?? "";
+    await expect(spaces.create(id, settingsOf(id))).resolves.toStrictEqual(saved);
+    await expect(
+      spacesFor(admin).create(crypto.randomUUID(), { name: "More", audience: everyone }),
+    ).resolves.toStrictEqual(saved);
+  });
+
+  it("lists only the spaces they can use, and only their own groups", async () => {
+    const { admin, designer, engineer, design, engineering, spaceId } = await setUp();
+    const openId = await createSpace(admin, { name: "Town hall", audience: everyone });
+    await expect(usableBy(designer)).resolves.toMatchObject({
+      people: 3,
+      groups: [{ ...groupOf(design), people: 1, includesReader: true }],
+      spaces: [{ id: spaceId }, { id: openId }],
+    });
+    await expect(usableBy(engineer)).resolves.toMatchObject({
+      groups: [groupOf(engineering)],
+      spaces: [{ id: openId }],
+    });
+  });
+
+  it("finds no spaces in a personal org or in another org", async () => {
+    const { orgId, settings } = await setUp();
+    const { designer: stranger } = await setUp();
+    const personalOrgId = await createTestOrg(storage(), "personal");
+    const owner = await signIn(personalOrgId, "owner", { orgRole: "admin" });
+    for (const spaces of [spacesFor(stranger, { orgId, orgRole: "member" }), spacesFor(owner)]) {
+      await expect(spaces.list("usable")).resolves.toStrictEqual(notFound);
+      await expect(spaces.create(crypto.randomUUID(), settings)).resolves.toStrictEqual(notFound);
+    }
+  });
 });
 
 const listen = async (source: ChangeSource) => {

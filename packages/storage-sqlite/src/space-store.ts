@@ -5,6 +5,7 @@ import { type OrgEventDetail, orgEventFromRow } from "@diorama-server/core/orgs/
 import {
   compareSpace,
   eventOfNewSpace,
+  isSameSettings,
   type AudienceForActor,
   settingsAfter,
 } from "@diorama-server/core/orgs/space-changes";
@@ -14,10 +15,12 @@ import {
   spaceFromRow,
   type SpaceStore,
 } from "@diorama-server/core/orgs/space-store";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { isSpaceOpenTo } from "./access.ts";
 import { recordChangeOfEachDiorama, recordLibraryChange } from "./changes.ts";
+import { ago } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { existsIn, isTrue, oneRow } from "./expressions.ts";
 import {
@@ -99,8 +102,11 @@ const recordEvents = (db: Database, actor: Principal, details: OrgEventDetail[])
     db.insert(orgEvents).values({ orgId: actor.orgId, actorId: actor.id, detail }),
   );
 
+const isRecentEventOf = ({ id, orgId }: Principal, { per }: { per: Temporal.Duration }) =>
+  and(eq(orgEvents.orgId, orgId), eq(orgEvents.actorId, id), gt(orgEvents.createdAt, ago(per)));
+
 export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
-  listSpaces: async (reader) => {
+  listSpaces: async (reader, scope) => {
     const { orgId } = reader;
     const people = db.$count(membershipGroups, eq(membershipGroups.groupId, groups.id));
     const [members, usable, listed] = await db.batch([
@@ -116,10 +122,12 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
         .where(
           and(
             eq(groups.orgId, orgId),
-            or(
-              existsIn(membershipGroups, eq(membershipGroups.groupId, groups.id)),
-              existsIn(spaces, eq(spaces.groupId, groups.id)),
-            ),
+            scope === "usable"
+              ? includes(reader)
+              : or(
+                  existsIn(membershipGroups, eq(membershipGroups.groupId, groups.id)),
+                  existsIn(spaces, eq(spaces.groupId, groups.id)),
+                ),
           ),
         ),
       db
@@ -130,7 +138,9 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
           dioramas: db.$count(liveDioramas, eq(liveDioramas.spaceId, spaces.id)),
         })
         .from(spaces)
-        .where(eq(spaces.orgId, orgId)),
+        .where(
+          and(eq(spaces.orgId, orgId), scope === "usable" ? isSpaceOpenTo(reader.id) : undefined),
+        ),
     ]);
     return {
       people: members[0]?.people ?? 0,
@@ -139,15 +149,29 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
     };
   },
 
-  createSpace: async (actor, spaceId, settings) =>
+  createSpace: async (actor, spaceId, settings, creator) =>
     retryWhileStale(async () => {
-      const { audienceOf, isUnchanged } = await readFacts(db, actor, { spaceId, ...settings });
-      if ((await db.$count(spaces, eq(spaces.id, spaceId))) > 0) return { outcome: "id-taken" };
+      // Read this before `readFacts`. If a retry sees the ID as taken, `readFacts` then also sees the space.
+      const isTaken = (await db.$count(spaces, eq(spaces.id, spaceId))) > 0;
+      const { space, audienceOf, isUnchanged } = await readFacts(db, actor, {
+        spaceId,
+        ...settings,
+      });
       const audience = audienceOf(settings.audience);
-      if (!audience) return notFound;
+      if (!audience || (creator.type === "member" && !audience.includesActor)) return notFound;
+      if (space && isSameSettings(spaceFromRow(space), settings)) return { outcome: "saved" };
+      if (space || isTaken) return notFound;
+      const isWithinLimit =
+        creator.type === "member"
+          ? lt(db.$count(orgEvents, isRecentEventOf(actor, creator.limit)), creator.limit.count)
+          : undefined;
+      if (isWithinLimit) {
+        const [found] = await db.select({ isWithinLimit: isTrue(isWithinLimit) }).from(oneRow);
+        if (found?.isWithinLimit !== true) return { outcome: "rate-limited" };
+      }
       const created = await commitIf(
         db,
-        isUnchanged,
+        and(isUnchanged, isWithinLimit),
         db.insert(spaces).values({
           id: spaceId,
           orgId: actor.orgId,

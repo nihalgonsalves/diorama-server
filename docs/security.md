@@ -39,12 +39,16 @@ period.
   by email and never shows it to the owner. The owner can see who accepted and revoke access.
 - **Consent.** An MCP app gets access only after you click Allow. Sharing from chat needs a separate
   checkbox, which starts unticked.
-- **Admins.** In a team org, admins can create spaces, rename them, and choose who can use each one:
-  everyone in the org or one group. Everyone they choose is a manager of the space's dioramas.
-  Admins can see every space's name, audience and number of dioramas, and the names and sizes of
-  groups. Being an admin doesn't let them open a space's dioramas, but they can give themselves
-  access by changing the audience to one that they are in. The activity log marks that change. Admin
-  changes need a browser session on the app origin; apps can't make them. Personal orgs have no
+- **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
+  own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
+  audience and number of dioramas of the spaces they can use, the number of people in the org, and
+  the names and sizes of their own groups. A person who isn't an admin can create 20 spaces an hour.
+  Creating or changing a space needs a browser session on the app origin; apps can't do it.
+- **Admins.** In a team org, admins can also create a space for any group, rename spaces, and choose
+  who can use each one. Everyone they choose is a manager of the space's dioramas. Admins can see
+  every space's name, audience and number of dioramas, and the names and sizes of groups. Being an
+  admin doesn't let them open a space's dioramas, but they can give themselves access by changing
+  the audience to one that they are in. The activity log marks that change. Personal orgs have no
   admin pages.
 - **Activity log.** It records who created or renamed a space or changed its audience, and when.
   Space and group names are the ones used at that time. The person's name and email are their

@@ -32,6 +32,10 @@ import type { getConfig as File_OrgSlugDioramasIdIndex_getConfig } from './pages
 // prettier-ignore
 import type { getConfig as File_OrgSlugIndex_getConfig } from './pages/org/[slug]/index';
 // prettier-ignore
+import type { getConfig as File_OrgSlugSpacesSpaceId_getConfig } from './pages/org/[slug]/spaces/[spaceId]';
+// prettier-ignore
+import type { getConfig as File_OrgSlugSpacesIndex_getConfig } from './pages/org/[slug]/spaces/index';
+// prettier-ignore
 import type { getConfig as File_Unsubscribe_getConfig } from './pages/unsubscribe';
 // prettier-ignore
 import type { getConfig as File_Unsubscribed_getConfig } from './pages/unsubscribed';
@@ -54,6 +58,8 @@ type Page =
 | ({ path: '/org/[slug]/dioramas/[id]/[versionId]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdVersionId_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdIndex_getConfig>)
 | ({ path: '/org/[slug]' } & GetConfigResponse<typeof File_OrgSlugIndex_getConfig>)
+| ({ path: '/org/[slug]/spaces/[spaceId]' } & GetConfigResponse<typeof File_OrgSlugSpacesSpaceId_getConfig>)
+| ({ path: '/org/[slug]/spaces' } & GetConfigResponse<typeof File_OrgSlugSpacesIndex_getConfig>)
 | ({ path: '/unsubscribe' } & GetConfigResponse<typeof File_Unsubscribe_getConfig>)
 | ({ path: '/unsubscribed' } & GetConfigResponse<typeof File_Unsubscribed_getConfig>);
 

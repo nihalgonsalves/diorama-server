@@ -1,5 +1,5 @@
 import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { css } from "#styled-system/css";
 
@@ -20,13 +20,15 @@ export const ScopeTabs = ({
   hrefFor,
   onPick,
   onPreview,
+  moreTabs,
 }: {
-  scope: ListScope;
+  scope: ListScope | undefined;
   scopes?: readonly ListScope[] | undefined;
   orgName: string | undefined;
   hrefFor: ((scope: ListScope) => string) | undefined;
   onPick: (scope: ListScope) => void;
   onPreview?: ((scope: ListScope) => void) | undefined;
+  moreTabs?: ReactNode;
 }) => (
   <nav aria-label="Lists">
     <ul className={styles.tabs}>
@@ -75,6 +77,7 @@ export const ScopeTabs = ({
           </li>
         );
       })}
+      {moreTabs}
     </ul>
   </nav>
 );

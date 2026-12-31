@@ -64,7 +64,7 @@ export type StoredFile = DioramaLocation & { sha256: string };
 
 export type DeletionLease = { id: string; files: StoredFile[] };
 
-/** A space's audience alone doesn't list a diorama. */
+/** A space's audience alone doesn't put a diorama in these lists. `listInSpace` lists those. */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
 export type ListScope = (typeof listScopes)[number];
 
@@ -116,6 +116,12 @@ export type DioramaStore = {
       scope: ListScope;
     },
   ) => Promise<DioramaForMember[]>;
+  /** Most recently updated first. */
+  listInSpace: (
+    principal: Principal,
+    spaceId: string,
+    page: { limit: number; offset: number; terms: readonly string[]; archived: boolean },
+  ) => Promise<{ outcome: "listed"; dioramas: DioramaForMember[] } | NotFound>;
   /** Most recently pinned first. Omits archived dioramas. */
   listPinnedBy: (principal: Principal, limit: number) => Promise<DioramaForMember[]>;
   setPinned: (access: DioramaAccess<"read">, pinned: boolean) => Promise<void>;
@@ -171,15 +177,15 @@ export type DioramaStore = {
     id: string,
     principal: Principal,
   ) => Promise<(DioramaForMember & DeletedDiorama) | undefined>;
-  /** The owner's deleted dioramas, most recently deleted first. */
-  listDeletedBy: (
+  /** Most recently deleted first. */
+  listRestorableBy: (
     principal: Principal,
     page: {
       limit: number;
       after?: Pick<DeletedDiorama, "id" | "deletedAt"> | undefined;
       offset?: number;
     },
-  ) => Promise<DeletedDiorama[]>;
+  ) => Promise<(DioramaForMember & DeletedDiorama)[]>;
   restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | Refusal>;
   purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | Refusal>;
   /** Oldest deletion first. */

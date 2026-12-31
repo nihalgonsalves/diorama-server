@@ -27,9 +27,7 @@ export default async function DeletedPage({ query }: PageProps<"/org/[slug]/dele
     >
       {input && listed?.outcome === "listed" ? (
         <>
-          <p className={noteStyle}>
-            Dioramas are deleted permanently {daysOf(deletedRetention)} after you delete them.
-          </p>
+          <p className={noteStyle}>You can restore dioramas for {daysOf(deletedRetention)}.</p>
           <DeletedList
             orgSlug={principal.orgSlug}
             page={input.page ?? 1}

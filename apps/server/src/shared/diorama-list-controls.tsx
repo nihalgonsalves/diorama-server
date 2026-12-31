@@ -46,7 +46,7 @@ const statusLabel = (archived: boolean) => (archived ? "Archived" : "Active");
 
 /**
  * Searches once typing pauses, or at once on Enter: the view's frame may not allow form
- * submissions. Without JavaScript, the form submits `q`, and the filters that are set, to the index.
+ * submissions. Without JavaScript, the form submits `q`, and the filters that are set, to the current page.
  */
 export const DioramaListControls = ({
   search: { query, scope, archived },
@@ -58,6 +58,8 @@ export const DioramaListControls = ({
   layout,
   onLayoutChange,
   moreItems,
+  moreTabs,
+  spaceName,
   refresh,
 }: {
   search: ListSearch;
@@ -69,6 +71,8 @@ export const DioramaListControls = ({
   layout: ListLayout;
   onLayoutChange: (layout: ListLayout) => void;
   moreItems?: ReactNode;
+  moreTabs?: ReactNode;
+  spaceName?: string | undefined;
   refresh?: { onRefresh: () => void; refreshing: boolean };
 }) => {
   const isHydrated = useIsHydrated();
@@ -133,21 +137,24 @@ export const DioramaListControls = ({
 
   return (
     <>
-      <ScopeTabs
-        scope={scope}
-        scopes={scopes}
-        orgName={orgName}
-        hrefFor={hrefFor && ((to) => hrefFor({ query, scope: to, archived }))}
-        onPick={(picked) => {
-          filter({ scope: picked });
-        }}
-        onPreview={
-          onPreview &&
-          ((previewed) => {
-            onPreview({ query, scope: previewed, archived });
-          })
-        }
-      />
+      {spaceName === undefined && (
+        <ScopeTabs
+          scope={scope}
+          scopes={scopes}
+          orgName={orgName}
+          hrefFor={hrefFor && ((to) => hrefFor({ query, scope: to, archived }))}
+          onPick={(picked) => {
+            filter({ scope: picked });
+          }}
+          onPreview={
+            onPreview &&
+            ((previewed) => {
+              onPreview({ query, scope: previewed, archived });
+            })
+          }
+          moreTabs={moreTabs}
+        />
+      )}
       <div className={styles.controls}>
         <search className={styles.search}>
           <form>
@@ -159,7 +166,7 @@ export const DioramaListControls = ({
               name="q"
               defaultValue={query}
               maxLength={searchQuerySchema.maxLength ?? undefined}
-              aria-label="Search library"
+              aria-label={`Search ${spaceName ?? "library"}`}
               placeholder="Search titles and descriptions"
               className={inputStyle}
               onKeyDown={searchNow}

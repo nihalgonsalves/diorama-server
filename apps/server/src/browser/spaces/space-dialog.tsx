@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { typeId } from "@diorama-server/core/type-ids";
+import { type TypeId, typeId } from "@diorama-server/core/type-ids";
 import { useMutation } from "@tanstack/react-query";
 import { Building2, ShieldAlert, Users } from "lucide-react";
 import { useState } from "react";
@@ -21,11 +21,12 @@ import {
   type SpaceList,
 } from "../../shared/spaces.ts";
 import { TextField } from "../../shared/text-field.tsx";
-import { isNotFound, orpc } from "../api-client.ts";
+import { isNotFound, isRefusal, isTooManyRequests, orpc } from "../api-client.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { audienceOf, diorama, isSameAudience, person } from "./audience.ts";
-import type { ShownOrg } from "./spaces.tsx";
+
+export type ShownOrg = { id: TypeId<"org">; name: string };
 
 const styles = {
   ...dialogStyles,
@@ -36,6 +37,10 @@ const styles = {
     fontWeight: "semibold",
   }),
   form: flex({ direction: "column", gap: "4" }),
+  fields: cx(
+    flex({ direction: "column", gap: "4" }),
+    css({ minWidth: "0", margin: "0", padding: "0", borderStyle: "none" }),
+  ),
   label: css({ fontWeight: "medium" }),
   box: css({
     padding: "3",
@@ -146,6 +151,18 @@ const audienceOptions = (
 
 type Settings = { name: string; audience: SpaceAudience };
 
+const failureMessage = (failure: Error, space: Space | undefined) => {
+  if (isTooManyRequests(failure)) {
+    return "You created too many spaces in the last hour. Try again later.";
+  }
+  if (!isNotFound(failure)) {
+    return `The space couldn’t be ${space ? "saved" : "created"}. Check your connection and try again.`;
+  }
+  return space
+    ? "You can’t save this space any more. Reload the page to see what changed."
+    : "You can’t create this space. Reload the page and try again.";
+};
+
 const SpaceForm = ({
   org,
   list,
@@ -167,6 +184,9 @@ const SpaceForm = ({
   );
   const options = audienceOptions(list, org.name, space?.audience);
   const audience = options.find(({ value }) => value === chosen)?.audience;
+  // The space may exist although creating it seemed to fail, and only a retry with the same settings
+  // then succeeds.
+  const isLocked = !space && (isSaving || (failure !== null && !isRefusal(failure)));
   const parsedName = spaceNameSchema.safeParse(name);
 
   return (
@@ -178,30 +198,26 @@ const SpaceForm = ({
           onSave({ name: parsedName.data, audience });
       }}
     >
-      <TextField
-        label="Name"
-        value={name}
-        error={
-          name.trim() === "" || parsedName.success ? undefined : parsedName.error.issues[0]?.message
-        }
-        maxLength={maxSpaceNameLength}
-        placeholder="Design handbook"
-        autoComplete="off"
-        onValueChange={setName}
-      />
-      <RadioList legend="Who can use it" options={options} value={chosen} onChange={setChosen} />
+      <fieldset className={styles.fields} disabled={isLocked}>
+        <TextField
+          label="Name"
+          value={name}
+          error={
+            name.trim() === "" || parsedName.success
+              ? undefined
+              : parsedName.error.issues[0]?.message
+          }
+          maxLength={maxSpaceNameLength}
+          placeholder="Design handbook"
+          autoComplete="off"
+          onValueChange={setName}
+        />
+        <RadioList legend="Who can use it" options={options} value={chosen} onChange={setChosen} />
+      </fieldset>
       {space && audience && !isSameAudience(space.audience, audience) && (
         <Consequences space={space} to={audience} list={list} orgName={org.name} />
       )}
-      <ErrorMessage
-        message={
-          failure === null
-            ? undefined
-            : isNotFound(failure)
-              ? "You can’t save this space any more. Reload the page to see what changed."
-              : "The space couldn’t be saved. Check your connection and try again."
-        }
-      />
+      <ErrorMessage message={failure === null ? undefined : failureMessage(failure, space)} />
       <div className={styles.actions}>
         <Dialog.Close className={button()} disabled={isSaving}>
           Cancel
@@ -229,8 +245,8 @@ export const SpaceDialog = ({
   org: ShownOrg;
   list: SpaceList;
   space: Space | undefined;
-  onSaved: (saved: SpaceList, message: string) => void;
-  onFailed: () => Promise<void>;
+  onSaved: (spaceId: Space["id"], message: string) => void;
+  onFailed?: () => Promise<void>;
   onClose: () => void;
 }) => {
   const [newSpaceId] = useState(() => typeId("spc", crypto.randomUUID()));
@@ -238,21 +254,25 @@ export const SpaceDialog = ({
     networkMode: "always",
     mutationFn: async ({ to, isRetry }: { to: Settings; isRetry: boolean }) => {
       if (!space) {
-        return orpc.spaces.create.call({ org_id: org.id, space_id: newSpaceId, ...to });
+        await orpc.spaces.create.call({ org_id: org.id, space_id: newSpaceId, ...to });
+        return;
       }
       // A save that seemed to fail may still apply, so a retry sends everything.
       const change = {
         ...((isRetry || to.name !== space.name) && { name: to.name }),
         ...((isRetry || !isSameAudience(space.audience, to.audience)) && { audience: to.audience }),
       };
-      return Object.keys(change).length === 0
-        ? list
-        : orpc.spaces.change.call({ org_id: org.id, space_id: space.id, ...change });
+      if (Object.keys(change).length > 0) {
+        await orpc.spaces.change.call({ org_id: org.id, space_id: space.id, ...change });
+      }
     },
-    onSuccess: (saved, { to }) => {
-      onSaved(saved, `${space ? "Saved" : "Created"} ${withVisibleCharacters(to.name)}.`);
+    onSuccess: (_, { to }) => {
+      onSaved(
+        space?.id ?? newSpaceId,
+        `${space ? "Saved" : "Created"} ${withVisibleCharacters(to.name)}.`,
+      );
     },
-    onError: onFailed,
+    onError: async () => onFailed?.(),
   });
 
   return (

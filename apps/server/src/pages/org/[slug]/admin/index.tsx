@@ -9,7 +9,7 @@ import { signedInPageContext } from "../../../../http/page-context.ts";
 export default async function SpacesPage() {
   const { data, ...session } = signedInPageContext();
   const { principal } = session;
-  const listed = await data.spaces(session, principal.orgId);
+  const listed = await data.spaces(session, principal.orgId, "all");
   if (listed.outcome === "not-found") {
     requestNotFound();
     return null;

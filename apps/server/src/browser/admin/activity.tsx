@@ -12,10 +12,9 @@ import { CardRow, CardRows } from "../../shared/section.tsx";
 import type { OrgEventSummary } from "../../shared/spaces.ts";
 import { dayAndTimeOf } from "../day.ts";
 import { PageLinks } from "../page-links.tsx";
+import { AudienceChip } from "../spaces/audience-chip.tsx";
 import { useTimeZone } from "../use-time-zone.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
-
-import { AudienceChip } from "./audience-chip.tsx";
 
 const small = { color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" } as const;
 

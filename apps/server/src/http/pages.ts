@@ -19,7 +19,7 @@ import type { Mode, SignUp } from "../modes/mode.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { ActivityData, SpacesData } from "../routes/admin-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
-import type { IndexData } from "../routes/index-page.ts";
+import type { IndexData, SpaceLibraryData } from "../routes/index-page.ts";
 import type { InvitationData } from "../routes/invitation-page.ts";
 import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
@@ -71,6 +71,7 @@ export type PageContext = {
   accountDeletion: Mode["accountDeletion"];
   data: {
     index: IndexData;
+    spaceLibrary: SpaceLibraryData;
     shell: ShellData;
     deleted: DeletedData;
     connectedApps: ConnectedAppsData;
@@ -158,6 +159,7 @@ export const createPages = ({
   };
   const loggableData: PageContext["data"] = {
     index: throwingLoggable(data.index),
+    spaceLibrary: throwingLoggable(data.spaceLibrary),
     shell: throwingLoggable(data.shell),
     deleted: throwingLoggable(data.deleted),
     connectedApps: throwingLoggable(data.connectedApps),

@@ -8,7 +8,7 @@ import { iconStyle } from "./icon.ts";
 import { CardRow } from "./section.tsx";
 
 const styles = {
-  row: hstack({ gap: "3", flexWrap: "wrap" }),
+  row: hstack({ position: "relative", gap: "3", flexWrap: "wrap" }),
   icon: css({
     display: "grid",
     placeItems: "center",
@@ -18,6 +18,13 @@ const styles = {
     borderRadius: "md",
     background: "background-secondary",
     color: "text-secondary",
+  }),
+  link: css({
+    color: "[inherit]",
+    textDecoration: "none",
+    _hover: { textDecoration: "underline" },
+    // The whole row opens the link.
+    _after: { content: "''", position: "absolute", inset: "0" },
   }),
   content: css({ flex: "[1 1 8rem]", minWidth: "0" }),
   action: hstack({ gap: "3", marginInlineStart: "[auto]" }),
@@ -37,12 +44,14 @@ export const ItemRow = ({
   tags,
   detail,
   action,
+  renderLink,
 }: {
   icon?: LucideIcon;
   name: string;
   tags?: ReactNode;
   detail: ReactNode;
-  action: ReactNode;
+  action?: ReactNode;
+  renderLink?: (props: { className: string; children: ReactNode }) => ReactNode;
 }) => (
   <CardRow>
     <div className={styles.row}>
@@ -53,12 +62,14 @@ export const ItemRow = ({
       )}
       <div className={styles.content}>
         <div className={styles.nameLine}>
-          <bdi className={styles.name}>{name}</bdi>
+          <bdi className={styles.name}>
+            {renderLink ? renderLink({ className: styles.link, children: name }) : name}
+          </bdi>
           {tags}
         </div>
         <div className={styles.detail}>{detail}</div>
       </div>
-      <div className={styles.action}>{action}</div>
+      {action !== undefined && <div className={styles.action}>{action}</div>}
     </div>
   </CardRow>
 );

@@ -181,6 +181,7 @@ export const DioramaGrid = ({
   dioramas,
   pinned,
   markPinned = false,
+  showOwners = true,
   empty,
   now,
   renderLink,
@@ -190,6 +191,7 @@ export const DioramaGrid = ({
   dioramas: DioramaCard[];
   pinned?: DioramaCard[] | undefined;
   markPinned?: boolean;
+  showOwners?: boolean;
   empty: ReactNode;
   now: Temporal.Instant;
   renderLink: (props: GridLinkProps) => ReactNode;
@@ -228,7 +230,7 @@ export const DioramaGrid = ({
                   </span>
                   <span className={styles.description}>{diorama.description}</span>
                   <span className={styles.meta}>
-                    {diorama.role !== "owner" && <>{diorama.owner} · </>}
+                    {showOwners && diorama.role !== "owner" && <>{diorama.owner} · </>}
                     Version {diorama.current_version.number} · updated{" "}
                     <time dateTime={diorama.updated_at}>{timeAgo(diorama.updated_at, now)}</time>
                   </span>

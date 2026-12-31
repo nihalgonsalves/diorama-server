@@ -11,6 +11,12 @@ import { offerSignIn } from "./session-ended.ts";
 export const isNotFound = (error: unknown) =>
   error instanceof ORPCError && error.defined && error.code === "NOT_FOUND";
 
+/** The server answered with one of the errors that the API declares, so it changed nothing. */
+export const isRefusal = (error: unknown) => error instanceof ORPCError && error.defined;
+
+export const isTooManyRequests = (error: unknown) =>
+  error instanceof ORPCError && error.defined && error.code === "TOO_MANY_REQUESTS";
+
 export const isUnauthorized = (error: unknown) =>
   error instanceof ORPCError && error.code === "UNAUTHORIZED";
 

@@ -143,10 +143,12 @@ const setUpSpace = async () => {
     return { type: "group" as const, groupId: group.id };
   };
   const audience = await audienceOf("leads");
-  await storage().spaces.createSpace(admin, crypto.randomUUID(), {
-    name: "Handbook",
-    audience: await audienceOf("design"),
-  });
+  await storage().spaces.createSpace(
+    admin,
+    crypto.randomUUID(),
+    { name: "Handbook", audience: await audienceOf("design") },
+    { type: "admin" },
+  );
   const [space] = await getDb().select().from(spaces).where(eq(spaces.orgId, orgId));
   if (!space) throw new Error("There is no space");
   const dataRules: DataRules = [{ path: "votes", read: "editor", write: "editor" }];

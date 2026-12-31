@@ -76,7 +76,8 @@ test("creating a space again after its answer is lost doesn't make a second one"
     { times: 1 },
   );
   await creating.getByRole("button", { name: "Create space" }).click();
-  await expect(creating.getByRole("alert")).toContainText("The space couldn’t be saved.");
+  await expect(creating.getByRole("alert")).toContainText("The space couldn’t be created.");
+  await expect(creating.getByRole("textbox", { name: "Name" })).toBeDisabled();
 
   await creating.getByRole("button", { name: "Create space" }).click();
   await expect(creating).toBeHidden();

@@ -47,6 +47,7 @@ import {
   isEntryOf,
   isEveryoneEntry,
   isInSpaceAudience,
+  isSpaceOpenTo,
   isMember,
   ownerOf,
   standingOf,
@@ -221,6 +222,18 @@ const isReadable = (db: Database, principal: Principal) =>
     isOpenToGuest(db, principal),
   );
 
+const isUsableBy = (principal: Principal) =>
+  and(eq(spaces.orgId, principal.orgId), isSpaceOpenTo(principal.id));
+
+const isInUsableSpace = (db: Database, principal: Principal) =>
+  and(
+    inOrgOf(principal),
+    inArray(
+      dioramas.spaceId,
+      db.select({ id: spaces.id }).from(spaces).where(isUsableBy(principal)),
+    ),
+  );
+
 /** Each condition is its own query, so that each can use its own index. */
 const newestIds = (
   db: Database,
@@ -381,12 +394,12 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, { limit, after, offset = 0 }) => {
+  listRestorableBy: async (principal, { limit, after, offset = 0 }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
       and(
-        readableThrough(db, principal).ownership,
+        or(readableThrough(db, principal).ownership, isInUsableSpace(db, principal)),
         isDeletedDiorama,
         after && isPairBefore([dioramas.deletedAt, dioramas.id], [after.deletedAt, after.id]),
       ),
@@ -425,6 +438,26 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       .limit(limit)
       .offset(offset);
     return rows.map(dioramaForMember);
+  },
+
+  listInSpace: async (principal, spaceId, { limit, offset, terms, archived }) => {
+    const rows = await selectDioramas(
+      db,
+      principal,
+      and(
+        eq(dioramas.spaceId, spaceId),
+        isInUsableSpace(db, principal),
+        archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
+        ...terms.map((term) => ilike(sql`${searchableText}`, containing(term))),
+      ),
+    )
+      .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
+      .limit(limit)
+      .offset(offset);
+    const isUsable =
+      rows.length > 0 ||
+      (await db.$count(spaces, and(eq(spaces.id, spaceId), isUsableBy(principal)))) > 0;
+    return isUsable ? { outcome: "listed", dioramas: rows.map(dioramaForMember) } : notFound;
   },
 
   listPinnedBy: async (principal, limit) => {

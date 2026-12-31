@@ -49,7 +49,7 @@ import { refusalError, type ViewRouter } from "../view-router.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "./account-page.ts";
 import { audienceFrom, type SpacesData } from "./admin-page.ts";
 import type { DeletedData } from "./deleted-page.ts";
-import type { IndexData } from "./index-page.ts";
+import type { IndexData, SpaceLibraryData } from "./index-page.ts";
 
 const historyPageSize = 20;
 
@@ -126,6 +126,7 @@ const createApiRouter = ({
   invitationsFor,
   dataFor,
   libraryData,
+  spaceLibraryData,
   deletedData,
   connectedAppsData,
   signedInBrowsersData,
@@ -146,6 +147,7 @@ const createApiRouter = ({
   invitationsFor: Services["invitationsFor"];
   dataFor: Services["dataFor"];
   libraryData: IndexData;
+  spaceLibraryData: SpaceLibraryData;
   deletedData: DeletedData;
   connectedAppsData: ConnectedAppsData;
   signedInBrowsersData: SignedInBrowsersData;
@@ -158,16 +160,6 @@ const createApiRouter = ({
 }) => {
   const hosts = createContentHosts(config);
   const openStreams = createConcurrencyLimiter(maxOpenStreamsPerPerson);
-
-  const listSpaces = async (
-    errors: { NOT_FOUND: () => Error },
-    session: SignedInSession,
-    orgId: string,
-  ) => {
-    const listed = await spacesData(session, orgId);
-    if (listed.outcome === "not-found") throw errors.NOT_FOUND();
-    return listed.list;
-  };
 
   const api = implement(apiContract).$context<
     SignedInSession & {
@@ -469,6 +461,19 @@ const createApiRouter = ({
           watch: dioramasFor(context.principal).watchLibrary,
         });
       }),
+      watchSpace: api.library.watchSpace.handler(async function* (options) {
+        const { context, input, errors } = options;
+        const { principal } = context;
+        const { space_id: spaceId, ...query } = input;
+        yield* changesOf(options, {
+          read: async () => {
+            const listed = await spaceLibraryData(principal, spaceId, query);
+            if (listed.outcome !== "listed") throw errors.NOT_FOUND();
+            return listed.library;
+          },
+          watch: dioramasFor(principal).watchLibrary,
+        });
+      }),
       watchDeleted: api.library.watchDeleted.handler(async function* (options) {
         const { context, input, errors } = options;
         yield* changesOf(options, {
@@ -512,15 +517,17 @@ const createApiRouter = ({
       ),
     },
     spaces: {
-      list: api.spaces.list.handler(async ({ context, input, errors }) =>
-        listSpaces(errors, context, input.org_id),
-      ),
+      list: api.spaces.list.handler(async ({ context, input, errors }) => {
+        const listed = await spacesData(context, input.org_id, "all");
+        if (listed.outcome === "not-found") throw errors.NOT_FOUND();
+        return listed.list;
+      }),
       create: api.spaces.create.handler(async ({ context, input, errors }) => {
         const { org_id: orgId, space_id: spaceId, name, audience } = input;
         const settings = { name, audience: audienceFrom(audience) };
         const created = await spacesFor(context, orgId).create(spaceId, settings);
+        if (created.outcome === "rate-limited") throw errors.TOO_MANY_REQUESTS();
         if (created.outcome === "not-found") throw errors.NOT_FOUND();
-        return listSpaces(errors, context, orgId);
       }),
       change: api.spaces.change.handler(async ({ context, input, errors }) => {
         const { org_id: orgId, space_id: spaceId, name, audience } = input;
@@ -530,7 +537,6 @@ const createApiRouter = ({
           audience: audience && audienceFrom(audience),
         });
         if (changed.outcome === "not-found") throw errors.NOT_FOUND();
-        return listSpaces(errors, context, orgId);
       }),
     },
     accountDeletion: {

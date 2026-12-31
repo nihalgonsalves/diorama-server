@@ -39,13 +39,22 @@ export type SpaceChange = {
   audience?: SpaceAudience | undefined;
 };
 
+export type SpaceListScope = "all" | "usable";
+
+/** Members can use only their own groups. */
+export type SpaceCreator =
+  | { type: "admin" }
+  | { type: "member"; limit: { count: number; per: Temporal.Duration } };
+
 export type SpaceStore = {
-  listSpaces: (reader: Principal) => Promise<SpaceList>;
+  listSpaces: (reader: Principal, scope: SpaceListScope) => Promise<SpaceList>;
+  /** Succeeds without a change if the space already exists with these settings, so that a retry is safe. */
   createSpace: (
     actor: Principal,
     spaceId: string,
     settings: SpaceSettings,
-  ) => Promise<{ outcome: "saved" } | { outcome: "id-taken" } | NotFound>;
+    creator: SpaceCreator,
+  ) => Promise<{ outcome: "saved" } | { outcome: "rate-limited" } | NotFound>;
   changeSpace: (actor: Principal, change: SpaceChange) => Promise<{ outcome: "saved" } | NotFound>;
   listEvents: (orgId: string, page: { limit: number; offset: number }) => Promise<OrgEvent[]>;
 };

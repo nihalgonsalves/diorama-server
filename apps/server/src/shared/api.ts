@@ -38,6 +38,8 @@ import {
   deletedListSchema,
   libraryInputSchema,
   librarySchema,
+  spaceLibraryInputSchema,
+  spaceLibrarySchema,
 } from "./library.ts";
 import { memberSummarySchema } from "./member.ts";
 import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
@@ -356,6 +358,11 @@ export const apiContract = {
       .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
       .input(libraryInputSchema)
       .output(eventIterator(librarySchema)),
+    watchSpace: procedure
+      .route({ method: "GET", path: "/library/spaces/{space_id}/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(spaceLibraryInputSchema)
+      .output(eventIterator(spaceLibrarySchema)),
     watchDeleted: procedure
       .route({ method: "GET", path: "/library/deleted/events" })
       .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
@@ -392,20 +399,19 @@ export const apiContract = {
       successStatus: 204,
     }),
   },
-  /** Keep out of views. Only a person in their browser can act as an admin. */
+  /** Keep out of views. Only a person in their browser can create or change spaces. */
   spaces: {
     list: procedure
       .route({ method: "GET", path: "/orgs/{org_id}/spaces" })
       .input(spaceListInputSchema)
       .output(spaceListSchema),
     create: procedure
-      .route({ method: "POST", path: "/orgs/{org_id}/spaces", successStatus: 201 })
-      .input(createSpaceInputSchema)
-      .output(spaceListSchema),
+      .route({ method: "POST", path: "/orgs/{org_id}/spaces", successStatus: 204 })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(createSpaceInputSchema),
     change: procedure
-      .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}" })
-      .input(changeSpaceInputSchema)
-      .output(spaceListSchema),
+      .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
+      .input(changeSpaceInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure
