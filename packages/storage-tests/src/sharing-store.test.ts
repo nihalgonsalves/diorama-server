@@ -8,8 +8,6 @@ import {
   lookupScopes,
   type LookupScope,
 } from "@diorama-server/core/dioramas/diorama-store";
-import { proposalRateLimit } from "@diorama-server/core/sharing/proposal-service";
-import { personSearchLimit } from "@diorama-server/core/sharing/sharing-service";
 import {
   accessTo,
   createTestGrant,
@@ -191,12 +189,6 @@ it("a person's entry ends with their membership and doesn't come back with them"
   });
 });
 
-const searchAs = async (person: Principal, dioramaId: string, count = 1) =>
-  sharingAs(person).findPeople(
-    dioramaId,
-    Array.from({ length: count }, (_, index) => `nobody-${index}@example.com`),
-  );
-
 describe("finding people by email", () => {
   it("finds every member with each email, whatever its case, and nobody else", async () => {
     const { orgId, owner, diorama } = await setUpOrg();
@@ -235,31 +227,6 @@ describe("finding people by email", () => {
       },
       { email: "jo@example.com", people: [{ userId: jo.id }] },
     ]);
-  });
-
-  it("each person searches a limited number of times", async () => {
-    const { orgId, bob } = await setUpOrg();
-    const owner = await signIn(orgId, "searcher");
-    const diorama = await publishTestPage(storage(), owner);
-    const { id: bobsDiorama } = await publishTestPage(storage(), bob);
-
-    const searches = await Promise.all(
-      Array.from({ length: personSearchLimit.count + 1 }, async () => searchAs(owner, diorama.id)),
-    );
-    expect(searches.filter(({ outcome }) => outcome === "rate-limited")).toHaveLength(1);
-    await expect(searchAs(bob, bobsDiorama)).resolves.toMatchObject({ outcome: "found" });
-  });
-
-  it("counts each email, and a search that doesn't fit uses up nothing", async () => {
-    const owner = await signIn(await createTestOrg(storage()), "counted-searcher");
-    const diorama = await publishTestPage(storage(), owner);
-    const { count } = personSearchLimit;
-    const outcomeOf = async (emails: number) => (await searchAs(owner, diorama.id, emails)).outcome;
-    await expect(outcomeOf(count + 1)).resolves.toBe("rate-limited");
-    await expect(outcomeOf(count - 2)).resolves.toBe("found");
-    await expect(outcomeOf(3)).resolves.toBe("rate-limited");
-    await expect(outcomeOf(2)).resolves.toBe("found");
-    await expect(outcomeOf(1)).resolves.toBe("rate-limited");
   });
 });
 
@@ -573,11 +540,6 @@ const setUpProposal = async () => {
     id: grantId,
     sharesFromChat: false,
   });
-  await storage().rows.update(
-    "sharingProposals",
-    { proposedBy: owner.id },
-    { createdAt: Temporal.Now.instant().subtract({ minutes: 2 }) },
-  );
   const proposed = await proposals.propose(diorama.id, [
     { to: { kind: "everyone" }, role: "viewer" },
   ]);
@@ -636,18 +598,16 @@ describe("sharing proposals", () => {
     expect(String(stored?.["expiresAt"])).toBe(String(grantEnds));
   });
 
-  it("a person's apps can only propose so often", async () => {
-    const { diorama, proposals, id, status } = await setUpProposal();
-    const again = async () =>
+  it("a new proposal leaves nothing of the diorama's earlier ones, decided or not", async () => {
+    const { diorama, proposals, id } = await setUpProposal();
+    const propose = async () =>
       proposals.propose(diorama.id, [{ to: { kind: "everyone" }, role: "viewer" }]);
-    for (let count = 1; count < proposalRateLimit.count; count += 1) {
-      await expect(again()).resolves.toMatchObject({ outcome: "proposed" });
-    }
-    await expect(again()).resolves.toStrictEqual({ outcome: "rate-limited" });
-    await expect(status()).resolves.toMatchObject({ status: "ended" });
-    const past = Temporal.Now.instant().subtract({ minutes: 2 });
-    await storage().rows.update("sharingProposals", { id }, { createdAt: past });
-    await expect(again()).resolves.toMatchObject({ outcome: "proposed" });
+    await proposals.deny(diorama.id, id);
+    await propose();
+    const latest = await propose();
+    if (latest.outcome !== "proposed") throw new Error(latest.outcome);
+    const stored = await storage().rows.find("sharingProposals", { dioramaId: diorama.id });
+    expect(stored.map((proposal) => proposal["id"])).toStrictEqual([latest.id]);
   });
 
   it("one of several simultaneous answers wins", async () => {

@@ -135,7 +135,6 @@ The header works for ${uploadTokenLifetime.total("minutes")} minutes: for a new 
           max_files: dioramaLimits.maxFiles,
           max_file_bytes: dioramaLimits.maxFileBytes,
           max_version_bytes: dioramaLimits.maxVersionBytes,
-          max_draft_bytes: dioramaLimits.maxDraftBytes,
         },
         examples: {
           upload: `p=index.html; ${curl} ${contentDigestOption('"./site/$p"')} -T "./site/$p" '${url.href}'"$p"`,

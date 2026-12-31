@@ -248,23 +248,6 @@ export const createSqliteDraftStore = (db: Database): DraftStore => ({
       return commitChanges(db, { ...draft, grantId: draft.oauthGrantId }, changes, ttl);
     }),
 
-  reserveBytes: async (draftId, bytes, limit) => {
-    const reserved = await db
-      .update(drafts)
-      .set({ bytesWritten: sql`${drafts.bytesWritten} + ${bytes}` })
-      .where(and(eq(drafts.id, draftId), sql`${drafts.bytesWritten} + ${bytes} <= ${limit}`))
-      .returning({ id: drafts.id });
-    if (reserved.length > 0) return { outcome: "reserved" };
-    return { outcome: (await db.$count(drafts, eq(drafts.id, draftId))) > 0 ? "full" : "gone" };
-  },
-
-  releaseBytes: async (draftId, bytes) => {
-    await db
-      .update(drafts)
-      .set({ bytesWritten: sql`max(${drafts.bytesWritten} - ${bytes}, 0)` })
-      .where(eq(drafts.id, draftId));
-  },
-
   deleteExpired: async () => {
     await db.delete(drafts).where(isExpired(drafts.expiresAt));
   },

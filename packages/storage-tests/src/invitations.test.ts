@@ -37,7 +37,7 @@ const setUp = async () => {
   const invite = async (role: "viewer" | "commenter" = "viewer", email = "bob@example.com") => {
     const invited = await invitationsFor(owner).invite(diorama.id, { emails: [email], role });
     if (invited.outcome !== "invited") throw new Error(`Not allowed: ${invited.outcome}`);
-    return { outcome: invited.deliveries[0]?.outcome, token: tokens.at(-1) ?? "" };
+    return { unsent: invited.unsent, token: tokens.at(-1) ?? "" };
   };
   const sharing = async () => {
     const read = await sharingFor(owner).get(diorama.id);
@@ -156,13 +156,13 @@ it("never lowers a guest's role, and the owner can't use their own invitation", 
 });
 
 it("counts emails, even when their invitations are gone or never went out", async () => {
-  const { owner, diorama, invite, invitationsFor, sharing, answerWith } = await setUp();
+  const { owner, diorama, invite, invitationsFor, sharing, emailed, answerWith } = await setUp();
   const email = uniqueEmail();
   answerWith("undeliverable");
-  await expect(invite("viewer", email)).resolves.toMatchObject({ outcome: "undeliverable" });
+  await expect(invite("viewer", email)).resolves.toMatchObject({ unsent: [email] });
   await expect(sharing()).resolves.toMatchObject({ invitations: [] });
   answerWith("try-later");
-  await expect(invite("viewer", email)).resolves.toMatchObject({ outcome: "maybe-not-sent" });
+  await expect(invite("viewer", email)).resolves.toMatchObject({ unsent: [email] });
   const [pending] = (await sharing()).invitations;
   expect(pending).toMatchObject({ email, sentAt: undefined });
   await invitationsFor(owner).remove(diorama.id, pending?.id ?? "");
@@ -170,18 +170,19 @@ it("counts emails, even when their invitations are gone or never went out", asyn
   answerWith("accepted");
   const allowed = invitationLimits.emailsToOneAddress.count - 2;
   for (let count = 0; count < allowed; count += 1) {
-    await expect(invite("viewer", email)).resolves.toMatchObject({ outcome: "sent" });
+    await expect(invite("viewer", email)).resolves.toMatchObject({ unsent: [] });
   }
-  await expect(invite("viewer", email.replace("@", "+news@"))).resolves.toMatchObject({
-    outcome: "recipient-limit",
-  });
+  const alias = email.replace("@", "+news@");
+  await expect(invite("viewer", alias)).resolves.toMatchObject({ unsent: [alias] });
 
   await storage().rows.update(
     "emailCounts",
     { counts: "sender", subject: JSON.stringify([owner.issuer, owner.subject]) },
     { count: invitationLimits.emailsFromOnePerson.count },
   );
-  await expect(invite("viewer", uniqueEmail())).resolves.toMatchObject({ outcome: "sender-limit" });
+  const another = uniqueEmail();
+  await expect(invite("viewer", another)).resolves.toMatchObject({ unsent: [another] });
+  expect(emailed).toHaveLength(allowed + 2);
 });
 
 const propose = async (

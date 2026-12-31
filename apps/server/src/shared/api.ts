@@ -334,7 +334,6 @@ export const apiContract = {
     /** A POST, so that the emails stay out of URLs and logs. */
     findPeople: procedure
       .route({ method: "POST", path: "/dioramas/{diorama_id}/sharing/find-people" })
-      .errors({ TOO_MANY_REQUESTS: {} })
       .input(findPeopleInputSchema)
       .output(foundPeopleSchema),
   },

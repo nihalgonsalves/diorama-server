@@ -93,14 +93,6 @@ export const users = pgTable(
   (table) => [index("users_lower_email_index").on(sql`lower(${table.email})`)],
 );
 
-export const personSearches = pgTable("person_searches", {
-  userId: uuid()
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  windowStart: timestamptzDefaultNow(),
-  count: integer().notNull(),
-});
-
 export const accounts = pgTable(
   "accounts",
   {
@@ -505,12 +497,11 @@ export const sharingProposals = pgTable(
       .references(() => grants.id, { onDelete: "cascade" }),
     additions: jsonb().notNull(),
     status: text({ enum: proposalStatuses }).notNull().default("pending"),
-    createdAt: timestamptzDefaultNow(),
     expiresAt: timestamptz().notNull(),
   },
   (table) => [
     index().on(table.dioramaId),
-    index().on(table.proposedBy, table.createdAt),
+    index().on(table.proposedBy),
     index().on(table.grantId),
     index().on(table.expiresAt),
     check("sharing_proposals_status", sql`${table.status} in (${inList(proposalStatuses)})`),
@@ -695,7 +686,6 @@ export const drafts = pgTable(
     dioramaId: uuid().notNull(),
     baseVersionId: uuid(),
     revision: integer().notNull().default(0),
-    bytesWritten: integer().notNull().default(0),
     expiresAt: timestamptz().notNull(),
   },
   (table) => [

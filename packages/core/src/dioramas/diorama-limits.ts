@@ -4,7 +4,6 @@ export const dioramaLimits = {
   maxFiles: 200,
   maxFileBytes: 5 * mebibyte,
   maxVersionBytes: 10 * mebibyte,
-  maxDraftBytes: 100 * mebibyte,
 };
 
 const maxUploadedThumbnailBytes = 350 * 1024;

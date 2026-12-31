@@ -11,7 +11,7 @@ export const draftGone =
   "No such draft, or it expired, was published or belongs to another connection: call start_draft without draft_id.";
 
 export const storageFull = invalid(
-  `Your personal organisation's ${personalOrgLimits.maxFileBytes / 1024 ** 3} GiB of storage is full. Nothing was changed. To free space, delete dioramas. Then delete them permanently from the list of deleted dioramas.`,
+  `Your personal organisation's ${personalOrgLimits.maxFileBytes / 1024 ** 3} GiB of storage is full. Nothing was changed. To free space, delete dioramas. Then delete them permanently from the list of deleted dioramas. Files that were replaced in a draft stop counting after about an hour.`,
 );
 
 export const publishesLimited = invalid(

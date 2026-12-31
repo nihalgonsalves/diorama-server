@@ -3,11 +3,11 @@ import {
   proposedAdditionsSchema,
   type SharingProposalStore,
 } from "@diorama-server/core/sharing/proposal-store";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { recheckAccess } from "./access.ts";
 import { recordChange } from "./changes.ts";
-import { ago, expiresIn, expiresWithinGrant, isExpired, isLive } from "./columns.ts";
+import { expiresIn, expiresWithinGrant, isExpired, isLive } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { existsIn } from "./expressions.ts";
 import { grants, sharingProposals } from "./schema.ts";
@@ -25,24 +25,16 @@ const isOwnLive = ({ dioramaId, principal }: OwnDiorama, proposalId: string) =>
 export const isPendingProposal = (access: OwnDiorama, proposalId: string) =>
   and(isOwnLive(access, proposalId), eq(sharingProposals.status, "pending"));
 
-const isPendingFor = (dioramaId: string) =>
-  and(eq(sharingProposals.dioramaId, dioramaId), eq(sharingProposals.status, "pending"));
-
-const isRecentlyProposedBy = (userId: string, { per }: { per: Temporal.Duration }) =>
-  and(eq(sharingProposals.proposedBy, userId), gt(sharingProposals.createdAt, ago(per)));
-
 export const createSqliteSharingProposalStore = (db: Database): SharingProposalStore => ({
-  replacePending: async (access, { lifetime, ...proposal }, limit) =>
+  replaceAll: async (access, { lifetime, ...proposal }) =>
     retryWhileStale(async () => {
       const { current, isUnchanged } = await recheckAccess(db, access);
       if (current.outcome !== "allowed") return current;
       const { dioramaId, principal } = current;
-      const recent = await db.$count(sharingProposals, isRecentlyProposedBy(principal.id, limit));
-      if (recent >= limit.count) return { outcome: "rate-limited" };
       const saved = await commitIf(
         db,
         isUnchanged,
-        db.update(sharingProposals).set({ status: "replaced" }).where(isPendingFor(dioramaId)),
+        db.delete(sharingProposals).where(eq(sharingProposals.dioramaId, dioramaId)),
         db.insert(sharingProposals).values({
           ...proposal,
           dioramaId,

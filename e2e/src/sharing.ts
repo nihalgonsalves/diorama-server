@@ -10,7 +10,6 @@ export type SharedWith = { people?: Record<string, SharedRole>; everyone?: Share
 
 const cachedUserIds = new Map<string, string>();
 
-/** Not through the app, which limits lookups by email. */
 const findUserId = async (email: string) => {
   const cachedId = cachedUserIds.get(email);
   if (cachedId !== undefined) return cachedId;

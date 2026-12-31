@@ -1144,12 +1144,6 @@ describe("diorama tools", () => {
     expect(oversized.status).toBe(413);
 
     expect((await putFile(appFetch, draft, "a.css", "ab")).status).toBe(201);
-    await query("UPDATE drafts SET bytes_written = $2 WHERE id = $1", [
-      uuidFromTypeId(draft.draft_id),
-      dioramaLimits.maxDraftBytes,
-    ]);
-    const overBudget = await putFile(appFetch, draft, "b.css", "x");
-    expect(overBudget.status).toBe(400);
 
     const second = await structured(dioramaWithFilesSchema, alice, "edit_diorama", {
       diorama_id: published.diorama.id,
@@ -1187,7 +1181,6 @@ describe("diorama tools", () => {
     expect(firstText(sameFiles)).toContain(
       `No files changed between the draft's base version, ${current}, and ${fourth.diorama.current_version.id}.`,
     );
-    expect((await putFile(appFetch, draft, "a.css", "cd")).status).toBe(400);
 
     const expiring = await start(alice);
     await query("UPDATE drafts SET expires_at = now() - interval '1 second' WHERE id = $1", [

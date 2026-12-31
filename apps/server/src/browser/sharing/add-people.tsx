@@ -249,10 +249,7 @@ export const AddPeople = ({
           if (code === "FORBIDDEN" || code === "NOT_FOUND") onRefused();
           setUnresolved({
             ...nothingUnresolved,
-            problem:
-              code === "TOO_MANY_REQUESTS"
-                ? "You looked up too many emails. Wait a minute, then add these again."
-                : "Couldn’t look up these emails. Try again.",
+            problem: "Couldn’t look up these emails. Try again.",
           });
         },
       },

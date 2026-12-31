@@ -45,9 +45,7 @@ export type DioramaSharing = {
 
 export type FoundPerson = Person & { emailVerified: boolean; memberSince: Temporal.Instant };
 
-export type FindPeopleOutcome =
-  | { outcome: "found"; matches: { email: string; people: FoundPerson[] }[] }
-  | { outcome: "rate-limited" };
+export type FoundPeople = { email: string; people: FoundPerson[] };
 
 export type SharingToSave = {
   baseVersion: number;
@@ -84,8 +82,7 @@ export type SharingStore = {
   findOrgMembersByEmail: (
     access: DioramaAccess<"share">,
     emails: readonly string[],
-    limit: { count: number; per: Temporal.Duration },
-  ) => Promise<FindPeopleOutcome>;
+  ) => Promise<FoundPeople[]>;
   setGuestRole: (
     access: DioramaAccess<"share">,
     userId: string,

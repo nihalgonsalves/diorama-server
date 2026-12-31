@@ -110,7 +110,7 @@ describe("drafts", () => {
     oauthGrantId = await createTestGrant(storage(), alice);
   });
 
-  it("an upload that fails doesn't use up the draft's byte limit", async () => {
+  it("an upload that fails leaves the draft unchanged, and can be repeated", async () => {
     const draft = await startDraft();
     const content = textOf("body{}");
     const failing = service({
@@ -127,9 +127,9 @@ describe("drafts", () => {
         body: new Blob([content]).stream(),
       }),
     ).rejects.toThrow("The connection closed");
-    await expect(draftRow(draft.id)).resolves.toMatchObject({ bytesWritten: 0 });
+    await expect(draftRow(draft.id)).resolves.toMatchObject({ revision: 0 });
     await put(draft, "site.css", content);
-    await expect(draftRow(draft.id)).resolves.toMatchObject({ bytesWritten: content.byteLength });
+    await expect(draftRow(draft.id)).resolves.toMatchObject({ revision: 1 });
   });
 
   it.each([
@@ -165,7 +165,7 @@ describe("drafts", () => {
         body: new Blob([content]).stream(),
       }),
     ).resolves.toStrictEqual({ outcome: "not-found" });
-    await expect(draftRow(draft.id)).resolves.toMatchObject({ revision: 0, bytesWritten: 0 });
+    await expect(draftRow(draft.id)).resolves.toMatchObject({ revision: 0 });
   });
 
   it.each(kinds)("a change during the publish of %s is never lost", async (_, start) => {
@@ -224,10 +224,7 @@ describe("drafts", () => {
       outcome: "invalid",
       message: expect.stringContaining("The draft changed during this edit") as unknown,
     });
-    await expect(draftRow(draft.id)).resolves.toMatchObject({
-      revision: 3,
-      bytesWritten: "<title>New</title>p{color:red}a{color:red}".length,
-    });
+    await expect(draftRow(draft.id)).resolves.toMatchObject({ revision: 3 });
     await expect(interrupted.editDraft(recolor(draft, "red", "blue"))).resolves.toMatchObject({
       outcome: "edited",
     });

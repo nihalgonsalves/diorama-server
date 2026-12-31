@@ -24,19 +24,18 @@ export const expiresIn = (ttl: Temporal.Duration) => after(now, ttl);
 export const ago = (duration: Temporal.Duration): SQL<Temporal.Instant> =>
   sql`${now} - ${milliseconds(duration)}`;
 
-/** Updates nothing if `added` more don't fit in the current window. */
+/** Updates nothing once the current window is full. */
 export const countInWindow = (
   row: { windowStart: SQLiteColumn; count: SQLiteColumn },
   { count, per }: { count: number; per: Temporal.Duration },
-  added = 1,
 ) => {
   const windowEnded = lte(row.windowStart, ago(per));
   return {
     set: {
-      count: sql`case when ${windowEnded} then ${added} else ${row.count} + ${added} end`,
+      count: sql`case when ${windowEnded} then 1 else ${row.count} + 1 end`,
       windowStart: sql`case when ${windowEnded} then ${now} else ${row.windowStart} end`,
     },
-    setWhere: sql`${windowEnded} or ${row.count} + ${added} <= ${count}`,
+    setWhere: sql`${windowEnded} or ${row.count} < ${count}`,
   };
 };
 

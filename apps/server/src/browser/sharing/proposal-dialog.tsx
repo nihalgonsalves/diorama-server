@@ -28,8 +28,6 @@ const styles = {
   footer: hstack({ gap: "2", justify: "flex-end", flexWrap: "wrap" }),
 };
 
-const endedText = "This request expired or was replaced. Ask the app to share again.";
-
 const loading = <p className={styles.secondary}>Loading…</p>;
 
 const once = {
@@ -102,8 +100,7 @@ export const ProposalDialog = ({
           </>
         ),
         denied: <>Nothing was shared. You can return to {appName}.</>,
-        replaced: endedText,
-        ended: endedText,
+        ended: "This request expired or was replaced. Ask the app to share again.",
       };
       return (
         <>
@@ -125,14 +122,10 @@ export const ProposalDialog = ({
     }
     const failed = [proposal, sharing, people].filter(({ isError }) => isError);
     if (failed.length > 0) {
-      const { error } = people;
-      const isLimited = isDefinedError(error) && error.code === "TOO_MANY_REQUESTS";
       return (
         <>
           <Note problem role="alert">
-            {isLimited
-              ? "You looked up too many emails. Wait a minute, then try again."
-              : "Couldn’t load this request."}
+            Couldn’t load this request.
           </Note>
           <div className={styles.footer}>
             <button

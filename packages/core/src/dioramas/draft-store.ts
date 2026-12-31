@@ -74,11 +74,5 @@ export type DraftStore = {
     changes: DraftFileChanges,
     ttl: Temporal.Duration,
   ) => Promise<ChangedDraft | { outcome: "draft-gone" } | { outcome: "draft-changed" }>;
-  reserveBytes: (
-    draftId: string,
-    bytes: number,
-    limit: number,
-  ) => Promise<{ outcome: "reserved" | "full" | "gone" }>;
-  releaseBytes: (draftId: string, bytes: number) => Promise<void>;
   deleteExpired: () => Promise<void>;
 };

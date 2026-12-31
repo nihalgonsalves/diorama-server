@@ -6,7 +6,6 @@ import { createConcurrencyLimiter, createConcurrencyQueue } from "../../concurre
 import { type FileStore, streamStored } from "../../content/file-store.ts";
 import { hashSecret } from "../../crypto/secrets.ts";
 import { generateToken } from "../../crypto/tokens.ts";
-import { dioramaLimits } from "../diorama-limits.ts";
 import type { DioramaForMember, DioramaStore, VersionFile } from "../diorama-store.ts";
 import { readWholeArchive } from "../draft-archive.ts";
 import type {
@@ -68,21 +67,7 @@ export type DraftBaseMoved = {
   removedPaths: string[];
 };
 
-const draftFull = invalid(
-  `This draft received ${dioramaLimits.maxDraftBytes} bytes, its limit. Nothing was changed. Publish it, or start a new one with start_draft.`,
-);
-
 const digestMismatch = invalid("The file's content doesn't match its SHA-256. Nothing was stored.");
-
-const receivedBytes = (
-  held: readonly VersionFile[],
-  contents: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
-) => {
-  const heldHashes = new Set(held.map((file) => file.sha256));
-  return [...contents]
-    .filter(([sha256]) => !heldHashes.has(sha256))
-    .reduce((total, [, content]) => total + content.byteLength, 0);
-};
 
 const newUploadToken = () => {
   const token = generateToken("upload");
@@ -124,28 +109,16 @@ export const createDrafting = (drafts: DraftStore) => {
      * `store` runs even for content that the draft already holds: another request can remove it from
      * the draft meanwhile, and the cleanup can then delete it.
      */
-    const addToDraft = async <Changed extends { outcome: string }>(
+    const addToDraft = async <Changed>(
       draft: Draft,
       added: readonly VersionFile[],
-      received: number,
       store: () => Promise<{ outcome: "stored" | "mismatch" }>,
       change: () => Promise<Changed>,
     ) => {
-      const reserved = await drafts.reserveBytes(draft.id, received, dioramaLimits.maxDraftBytes);
-      if (reserved.outcome === "gone") return notFound;
-      if (reserved.outcome === "full") return draftFull;
-      let isAdded = false;
-      try {
-        const storage = await reserveStorage(dioramas, draft, added);
-        if (storage.outcome === "storage-full") return storageFull;
-        const stored = await store();
-        if (stored.outcome === "mismatch") return digestMismatch;
-        const changed = await change();
-        isAdded = changed.outcome === "changed";
-        return changed;
-      } finally {
-        if (!isAdded) await drafts.releaseBytes(draft.id, received);
-      }
+      const storage = await reserveStorage(dioramas, draft, added);
+      if (storage.outcome === "storage-full") return storageFull;
+      const stored = await store();
+      return stored.outcome === "mismatch" ? digestMismatch : change();
     };
 
     const writableBy = async (draft: Draft) => {
@@ -207,7 +180,6 @@ export const createDrafting = (drafts: DraftStore) => {
       const changed = await addToDraft(
         draft,
         added,
-        receivedBytes(held.files, contents),
         async () => uploadContents(draft, contents),
         async () =>
           drafts.changeFilesAt(
@@ -328,11 +300,9 @@ export const createDrafting = (drafts: DraftStore) => {
         const file = versionFile({ path, sha256, size });
         const problem = problemWithLimits(patched(writable.files, [file]));
         if (problem !== undefined) return invalid(problem);
-        const received = writable.files.some((held) => held.sha256 === sha256) ? 0 : size;
         const changed = await addToDraft(
           draft,
           [file],
-          received,
           async () => files.putStream(draft, sha256, streamed.body, size),
           async () => changeDraft(draft, { files: [file] }),
         );
@@ -353,7 +323,6 @@ export const createDrafting = (drafts: DraftStore) => {
         const changed = await addToDraft(
           draft,
           archivedFiles,
-          receivedBytes(writable.files, contents),
           async () => uploadContents(draft, contents),
           async () => changeDraft(draft, { files: archivedFiles }),
         );

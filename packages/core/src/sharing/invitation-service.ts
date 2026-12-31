@@ -39,35 +39,26 @@ export const createInvitationService = ({
   const send = async (invitation: Parameters<SendInvitation>[0]) => {
     const tokenHash = hashSecret(invitation.token);
     const delivery = await sendInvitation(invitation);
-    switch (delivery) {
-      case "accepted":
-        await invitations.markSent(tokenHash);
-        return "sent" as const;
-      case "undeliverable":
-        await invitations.discard(tokenHash);
-        return "undeliverable" as const;
-      case "try-later":
-        return "maybe-not-sent" as const;
-      default:
-        return delivery satisfies never;
-    }
+    if (delivery === "accepted") await invitations.markSent(tokenHash);
+    if (delivery === "undeliverable") await invitations.discard(tokenHash);
+    return delivery;
   };
 
   return (principal: Principal & ProviderAccount) => {
     const getAllowed = dioramaAuthorizer(dioramas, principal);
 
     const save = async (access: DioramaAccess<"share">, email: string, role: GuestRole) => {
+      const notSaved = { outcome: "not-saved" as const };
       const sent = await invitations.countEmail(
         { kind: "sender", account: principal },
         invitationLimits.emailsFromOnePerson,
       );
-      if (sent === "over-limit") return { outcome: "sender-limit" as const };
-      if (await invitations.isOptedOut(email)) return { outcome: "undeliverable" as const };
+      if (sent === "over-limit" || (await invitations.isOptedOut(email))) return notSaved;
       const received = await invitations.countEmail(
         { kind: "recipient", email },
         invitationLimits.emailsToOneAddress,
       );
-      if (received === "over-limit") return { outcome: "recipient-limit" as const };
+      if (received === "over-limit") return notSaved;
 
       const token = generateToken("invitation");
       const saved = await invitations.save(
@@ -75,36 +66,34 @@ export const createInvitationService = ({
         { tokenHash: hashSecret(token), email, role, lifetime: invitationLimits.lifetime },
         invitationLimits.guestsAndInvitations,
       );
-      return saved.outcome === "saved" ? { ...saved, token } : saved;
+      return saved.outcome === "saved" ? { ...saved, token } : notSaved;
     };
 
     const inviteAll = async (access: DioramaAccess<"share">, { emails, role }: Invitees) => {
       const inviterEmail = await invitations.verifiedEmailOf(principal.id);
-      if (inviterEmail === undefined) {
-        return emails.map((email) => ({ email, outcome: "unverified-sender" as const }));
-      }
+      if (inviterEmail === undefined) return [...emails];
 
       const saved = [];
       for (const email of emails) {
         // oxlint-disable-next-line no-await-in-loop -- each one counts towards the next one's limits
         saved.push({ email, result: await save(access, email, role) });
       }
-      return Promise.all(
+      const attempts = await Promise.all(
         saved.map(async ({ email, result }) => ({
           email,
-          outcome:
-            result.outcome === "saved"
-              ? await send({ to: email, inviterEmail, role, token: result.token })
-              : result.outcome,
+          wasSent:
+            result.outcome === "saved" &&
+            (await send({ to: email, inviterEmail, role, token: result.token })) === "accepted",
         })),
       );
+      return attempts.filter(({ wasSent }) => !wasSent).map(({ email }) => email);
     };
 
     return {
       invite: async (dioramaId: string, invitees: Invitees) => {
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return access;
-        return { outcome: "invited" as const, deliveries: await inviteAll(access, invitees) };
+        return { outcome: "invited" as const, unsent: await inviteAll(access, invitees) };
       },
 
       approveProposal: async (
@@ -127,11 +116,11 @@ export const createInvitationService = ({
             wasSent: invitation.sentAt !== undefined,
           })),
         };
-        const deliveries = await inviteAll(access, {
+        const unsent = await inviteAll(access, {
           emails: emails.filter((email) => needsInvitation(email, role, known) === "needed"),
           role,
         });
-        return { outcome: "invited" as const, deliveries };
+        return { outcome: "invited" as const, unsent };
       },
 
       withoutKnown: async (emails: readonly string[]) => {

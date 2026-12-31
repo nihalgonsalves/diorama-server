@@ -8,8 +8,6 @@ import type { SharingProposalStore } from "./proposal-store.ts";
 import { peopleIn, subjectKey } from "./sharing-changes.ts";
 import type { MoveDestination, SharingToSave, SharingStore } from "./sharing-store.ts";
 
-export const personSearchLimit = { count: 30, per: Temporal.Duration.from({ minutes: 1 }) };
-
 const invalid = (message: string) => ({ outcome: "invalid" as const, message });
 
 export const createSharingService =
@@ -51,7 +49,8 @@ export const createSharingService =
       findPeople: async (dioramaId: string, emails: readonly string[]) => {
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return access;
-        return sharing.findOrgMembersByEmail(access, emails, personSearchLimit);
+        const matches = await sharing.findOrgMembersByEmail(access, emails);
+        return { outcome: "found" as const, matches };
       },
 
       setGuestRole: async (dioramaId: string, userId: string, role: GuestRole) => {
