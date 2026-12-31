@@ -38,6 +38,7 @@ export const ViewerCrumbs = () => {
             id={config.dioramaId}
             role={role}
             owner={config.owner}
+            inSpace={config.inSpace}
             visibility={config.visibility}
             sharedWithYou={config.sharedWithYou}
             versionId={config.shownVersionId}

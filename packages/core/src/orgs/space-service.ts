@@ -35,8 +35,14 @@ export const createSpaceService =
           };
         }),
 
-      create: async (settings: SpaceSettings) =>
-        asAdmin(async () => spaces.createSpace(principal, settings)),
+      /** Creating a space again saves the new settings, so that a retry can't make a second space. */
+      create: async (spaceId: string, settings: SpaceSettings) =>
+        asAdmin(async () => {
+          const created = await spaces.createSpace(principal, spaceId, settings);
+          return created.outcome === "id-taken"
+            ? spaces.changeSpace(principal, { spaceId, ...settings })
+            : created;
+        }),
 
       change: async (change: SpaceChange) =>
         asAdmin(async () => spaces.changeSpace(principal, change)),

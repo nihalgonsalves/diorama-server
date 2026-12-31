@@ -110,11 +110,10 @@ const listPrivateAreas = async (
   return withPeople(areas, people);
 };
 
-/** Locks the rows in the order of `dioramaIds`. Sort the ids to prevent deadlocks. */
-export const lockPageDataOfEach = async (tx: Transaction, dioramaIds: readonly string[]) =>
+export const lockPageDataOfEach = async (tx: Transaction, sortedDioramaIds: readonly string[]) =>
   tx
     .insert(pageData)
-    .values(dioramaIds.map((dioramaId) => ({ dioramaId })))
+    .values(sortedDioramaIds.map((dioramaId) => ({ dioramaId })))
     .onConflictDoUpdate({ target: pageData.dioramaId, set: { seq: sql`${pageData.seq}` } })
     .returning({
       seq: pageData.seq,

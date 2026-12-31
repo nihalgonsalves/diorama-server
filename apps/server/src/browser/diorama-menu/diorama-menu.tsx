@@ -298,6 +298,7 @@ const abilities: Record<Exclude<Role, "owner">, string> = {
   viewer: "You can view.",
   commenter: "You can view and comment.",
   editor: "You can edit.",
+  manager: "You can edit and delete.",
 };
 
 /**
@@ -307,6 +308,7 @@ const abilities: Record<Exclude<Role, "owner">, string> = {
 export const DioramaMenu = ({
   role,
   owner,
+  inSpace,
   share,
   leave,
   title,
@@ -330,6 +332,7 @@ export const DioramaMenu = ({
 }: {
   role: Role;
   owner: string;
+  inSpace: boolean;
   share: { label: string; onClick: () => void } | undefined;
   leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
   title: string;
@@ -416,7 +419,7 @@ export const DioramaMenu = ({
                 <>
                   <Menu.Group>
                     <Menu.GroupLabel className={styles.access}>
-                      Owner: {owner}. {abilities[role]}
+                      {inSpace ? "Space" : "Owner"}: {owner}. {abilities[role]}
                     </Menu.GroupLabel>
                   </Menu.Group>
                   <Menu.Separator className={styles.separator} />

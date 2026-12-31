@@ -392,7 +392,7 @@ export const apiContract = {
       successStatus: 204,
     }),
   },
-  /** Not for views, whose procedures are MCP tools: only a person in their browser acts as an admin. */
+  /** Keep out of views. Only a person in their browser can act as an admin. */
   spaces: {
     list: procedure
       .route({ method: "GET", path: "/orgs/{org_id}/spaces" })

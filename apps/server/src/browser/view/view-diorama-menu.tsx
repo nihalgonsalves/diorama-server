@@ -33,6 +33,7 @@ export const ViewDioramaMenu = ({
   id,
   role,
   owner,
+  inSpace,
   url,
   versionId,
   title,
@@ -46,6 +47,7 @@ export const ViewDioramaMenu = ({
   id: TypeId<"dio">;
   role: Role;
   owner: string;
+  inSpace: boolean;
   url: string;
   versionId: TypeId<"ver">;
   title: string;
@@ -163,6 +165,7 @@ export const ViewDioramaMenu = ({
     <DioramaMenu
       role={role}
       owner={owner}
+      inSpace={inSpace}
       title={title}
       description={description}
       pinned={pinned}

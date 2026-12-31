@@ -118,8 +118,7 @@ export const createLibrary = ({
     setArchived: async (id: string, archived: boolean) => {
       const access = await getAllowed(id, "archive");
       if (access.outcome !== "allowed") return access;
-      await dioramas.setArchived(access, archived);
-      return { outcome: "changed" as const };
+      return dioramas.setArchived(access, archived);
     },
 
     delete: async (id: string) => {

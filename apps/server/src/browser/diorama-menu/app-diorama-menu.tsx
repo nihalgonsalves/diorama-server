@@ -36,6 +36,7 @@ export const AppDioramaMenu = ({
   id,
   role,
   owner,
+  inSpace,
   visibility,
   sharedWithYou,
   versionId,
@@ -54,6 +55,7 @@ export const AppDioramaMenu = ({
   id: TypeId<"dio">;
   role: Role;
   owner: string;
+  inSpace: boolean;
   visibility: Visibility;
   sharedWithYou: boolean;
   versionId?: TypeId<"ver"> | undefined;
@@ -197,6 +199,7 @@ export const AppDioramaMenu = ({
       <DioramaMenu
         role={role}
         owner={owner}
+        inSpace={inSpace}
         share={{
           label: "Share…",
           onClick: () => {

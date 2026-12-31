@@ -112,16 +112,22 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
       { isolationLevel: "repeatable read", accessMode: "read only" },
     ),
 
-  createSpace: async (actor, settings) =>
+  createSpace: async (actor, spaceId, settings) =>
     db.transaction(async (tx) => {
       const audience = await readAudience(tx, actor, settings.audience);
       if (!audience) return notFound;
       const [space] = await tx
         .insert(spaces)
-        .values({ orgId: actor.orgId, name: settings.name, ...audienceColumns(settings.audience) })
+        .values({
+          id: spaceId,
+          orgId: actor.orgId,
+          name: settings.name,
+          ...audienceColumns(settings.audience),
+        })
+        .onConflictDoNothing({ target: spaces.id })
         .returning({ id: spaces.id });
-      if (!space) throw new Error("Creating a space returned no row");
-      await recordEvents(tx, actor, [eventOfNewSpace(space.id, { settings, audience })]);
+      if (!space) return { outcome: "id-taken" };
+      await recordEvents(tx, actor, [eventOfNewSpace(spaceId, { settings, audience })]);
       return { outcome: "saved" };
     }),
 

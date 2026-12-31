@@ -1,5 +1,5 @@
-import type { SharedRole } from "../auth/roles.ts";
+import type { HeldRole } from "../auth/roles.ts";
 
 export const spaceAudiences = ["group", "everyone"] as const;
 
-export const spaceAudienceRole = "editor" satisfies SharedRole;
+export const spaceAudienceRole = "manager" satisfies HeldRole;

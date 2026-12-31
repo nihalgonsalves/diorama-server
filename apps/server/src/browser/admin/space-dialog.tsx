@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { typeId } from "@diorama-server/core/type-ids";
 import { useMutation } from "@tanstack/react-query";
 import { Building2, ShieldAlert, Users } from "lucide-react";
 import { useState } from "react";
@@ -20,7 +21,7 @@ import {
   type SpaceList,
 } from "../../shared/spaces.ts";
 import { TextField } from "../../shared/text-field.tsx";
-import { orpc } from "../api-client.ts";
+import { isNotFound, orpc } from "../api-client.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { audienceOf, diorama, isSameAudience, person } from "./audience.ts";
@@ -71,7 +72,7 @@ const Consequences = ({
 }) => {
   const before = audienceOf(space.audience, list, orgName);
   const after = audienceOf(to, list, orgName);
-  const who = `${countOf(after.people, person)} can open and edit`;
+  const who = `${countOf(after.people, person)} can open, edit and delete`;
   return (
     <>
       <div className={styles.box}>
@@ -150,14 +151,14 @@ const SpaceForm = ({
   list,
   space,
   isSaving,
-  hasFailed,
+  failure,
   onSave,
 }: {
   org: ShownOrg;
   list: SpaceList;
   space: Space | undefined;
   isSaving: boolean;
-  hasFailed: boolean;
+  failure: Error | null;
   onSave: (settings: Settings) => void;
 }) => {
   const [name, setName] = useState(space?.name ?? "");
@@ -194,9 +195,11 @@ const SpaceForm = ({
       )}
       <ErrorMessage
         message={
-          hasFailed
-            ? "The space couldn’t be saved. Check your connection and try again."
-            : undefined
+          failure === null
+            ? undefined
+            : isNotFound(failure)
+              ? "You can’t save this space any more. Reload the page to see what changed."
+              : "The space couldn’t be saved. Check your connection and try again."
         }
       />
       <div className={styles.actions}>
@@ -230,10 +233,13 @@ export const SpaceDialog = ({
   onFailed: () => Promise<void>;
   onClose: () => void;
 }) => {
+  const [newSpaceId] = useState(() => typeId("spc", crypto.randomUUID()));
   const save = useMutation({
     networkMode: "always",
     mutationFn: async ({ to, isRetry }: { to: Settings; isRetry: boolean }) => {
-      if (!space) return orpc.spaces.create.call({ org_id: org.id, ...to });
+      if (!space) {
+        return orpc.spaces.create.call({ org_id: org.id, space_id: newSpaceId, ...to });
+      }
       // A save that seemed to fail may still apply, so a retry sends everything.
       const change = {
         ...((isRetry || to.name !== space.name) && { name: to.name }),
@@ -265,7 +271,7 @@ export const SpaceDialog = ({
             list={list}
             space={space}
             isSaving={save.isPending}
-            hasFailed={save.isError}
+            failure={save.error}
             onSave={(to) => {
               save.mutate({ to, isRetry: save.isError });
             }}

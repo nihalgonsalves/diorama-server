@@ -42,6 +42,8 @@ const send = async (browse: Browse, method: string, path: string, body?: unknown
     })
   ).response;
 
+const newSpaceId = () => typeId("spc", crypto.randomUUID());
+
 const spacesPath = (orgId: string) => `/orgs/${typeId("org", orgId)}/spaces`;
 
 const errorSchema = z.object({ code: z.string() });
@@ -63,14 +65,16 @@ const listedIn = async (response: Response) => {
 };
 
 const createHandbook = async ({ browse, path }: Awaited<ReturnType<typeof signInAsAdmin>>) => {
-  const [space] = (await listedIn(await send(browse, "POST", path, handbook))).spaces;
+  const [space] = (
+    await listedIn(await send(browse, "POST", path, { space_id: newSpaceId(), ...handbook }))
+  ).spaces;
   if (!space) throw new Error("The space wasn't created");
   return space.id;
 };
 
 const requestsFor = (path: string, spaceId: TypeId<"spc">) => [
   { method: "GET", path, body: undefined },
-  { method: "POST", path, body: { name: "New", audience: everyone } },
+  { method: "POST", path, body: { space_id: newSpaceId(), name: "New", audience: everyone } },
   { method: "PATCH", path: `${path}/${spaceId}`, body: { name: "New" } },
 ];
 
@@ -142,7 +146,7 @@ describe("who can manage an org's spaces", () => {
     const { browse, path } = await signInAsAdmin();
     const { response } = await browse(appUrl(`/api${path}`), {
       method: "POST",
-      body: JSON.stringify(handbook),
+      body: JSON.stringify({ space_id: newSpaceId(), ...handbook }),
       headers: { "sec-fetch-site": "cross-site", "content-type": "application/json" },
     });
     expect(response.status).toBe(403);
@@ -172,7 +176,9 @@ it.each([" ", "\u200B\u2800", "a\0b", "a\uD800b", "a".repeat(81)])(
   async (name) => {
     const { browse, path } = await signInAsAdmin();
     await expect(
-      answerOf(await send(browse, "POST", path, { name, audience: everyone })),
+      answerOf(
+        await send(browse, "POST", path, { space_id: newSpaceId(), name, audience: everyone }),
+      ),
     ).resolves.toStrictEqual({ status: 400, code: "BAD_REQUEST" });
   },
 );

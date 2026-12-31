@@ -103,6 +103,7 @@ export const LibraryGrid = ({
             id={diorama.id}
             role={diorama.role}
             owner={diorama.owner}
+            inSpace={diorama.in_space ?? false}
             visibility={diorama.visibility}
             sharedWithYou={diorama.shared_with_you ?? false}
             versionId={diorama.current_version.id}

@@ -59,6 +59,32 @@ test("an admin creates a space and opens it to themselves, and the log shows it"
   await expect(space).toBeVisible();
 });
 
+test("creating a space again after its answer is lost doesn't make a second one", async ({
+  page,
+}) => {
+  const name = `Handbook ${crypto.randomUUID()}`;
+  await openSignedIn(page, adminUrl, alice);
+  await page.getByRole("button", { name: "New space" }).click();
+  const creating = page.getByRole("dialog", { name: "New space" });
+  await creating.getByRole("textbox", { name: "Name" }).fill(name);
+  await page.route(
+    "**/api/orgs/*/spaces",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await creating.getByRole("button", { name: "Create space" }).click();
+  await expect(creating.getByRole("alert")).toContainText("The space couldn’t be saved.");
+
+  await creating.getByRole("button", { name: "Create space" }).click();
+  await expect(creating).toBeHidden();
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: name })).toHaveCount(
+    1,
+  );
+});
+
 test("a save whose answer is lost says so, and saving again sends the whole form", async ({
   page,
 }) => {

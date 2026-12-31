@@ -200,12 +200,18 @@ export const dioramaSummarySchema = z.object({
   description: z.string().optional().describe('From index.html\'s <meta name="description">.'),
   url: httpUrlSchema().describe("Where a signed-in user with access can view the diorama."),
   role: roleSchema.describe(
-    "Your role on it. Viewers open it, commenters also comment, editors also publish, and the owner does everything.",
+    "Your role on it. Viewers open it. Commenters also comment. Editors also publish. Managers also archive, delete and restore it. The owner also shares it.",
   ),
   owner: z
     .string()
     .describe(
-      "The owner's name: you, or someone else's name in “quotation marks”. People choose their own names.",
+      "The owner's name: you, or the name of another person or of a space in “quotation marks”. People choose these names.",
+    ),
+  in_space: z
+    .literal(true)
+    .optional()
+    .describe(
+      "A space owns this diorama, and everyone who can use the space is a manager. Nobody can share it or delete it permanently.",
     ),
   visibility: z
     .enum(visibilities)
@@ -437,7 +443,7 @@ export const deleteDioramaOutputSchema = z.object({
   diorama_id: dioramaIdSchema,
   deleted: z.literal(true),
   restore_url: httpUrlSchema().describe(
-    "The diorama's page, which now shows its owner only a button to restore it.",
+    "The diorama's page, which now shows only a button to restore it, to people who can restore it.",
   ),
 });
 

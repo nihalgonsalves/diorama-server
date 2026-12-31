@@ -1,5 +1,3 @@
-import { randomUUIDv7 } from "node:crypto";
-
 import { notFound } from "@diorama-server/core/auth/authorization";
 import type { Principal } from "@diorama-server/core/auth/principal";
 import { jsonCodec } from "@diorama-server/core/json-codec";
@@ -141,22 +139,22 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
     };
   },
 
-  createSpace: async (actor, settings) =>
+  createSpace: async (actor, spaceId, settings) =>
     retryWhileStale(async () => {
-      const { audienceOf, isUnchanged } = await readFacts(db, actor, settings);
+      const { audienceOf, isUnchanged } = await readFacts(db, actor, { spaceId, ...settings });
+      if ((await db.$count(spaces, eq(spaces.id, spaceId))) > 0) return { outcome: "id-taken" };
       const audience = audienceOf(settings.audience);
       if (!audience) return notFound;
-      const id = randomUUIDv7();
       const created = await commitIf(
         db,
         isUnchanged,
         db.insert(spaces).values({
-          id,
+          id: spaceId,
           orgId: actor.orgId,
           name: settings.name,
           ...audienceColumns(settings.audience),
         }),
-        ...recordEvents(db, actor, [eventOfNewSpace(id, { settings, audience })]),
+        ...recordEvents(db, actor, [eventOfNewSpace(spaceId, { settings, audience })]),
       );
       return created.type === "refused" ? "stale" : { outcome: "saved" };
     }),

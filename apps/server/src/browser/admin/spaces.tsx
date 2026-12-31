@@ -15,7 +15,7 @@ import { countOf } from "../../shared/locale.ts";
 import { CardRows } from "../../shared/section.tsx";
 import type { Space, SpaceList } from "../../shared/spaces.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
-import { orpc } from "../api-client.ts";
+import { isNotFound, orpc } from "../api-client.ts";
 import type { Rendered } from "../live-query.ts";
 import { PendingButton } from "../pending-button.tsx";
 import { notify } from "../toasts.tsx";
@@ -31,7 +31,6 @@ const styles = {
   list: css({ marginTop: "4" }),
   emptyTitle: css({ margin: "0", fontWeight: "medium" }),
   emptyText: css({ marginTop: "1", marginBottom: "0", color: "text-secondary" }),
-  edit: css({ flexShrink: "0" }),
 };
 
 export type ShownOrg = { id: TypeId<"org">; name: string };
@@ -58,11 +57,14 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
   const isDisabled = !isHydrated || isFetching;
 
   const open = async (opens: "new" | Space["id"]) => {
-    const { isError } = await refetch();
-    if (isError) {
-      notify("The spaces couldn’t be loaded. Check your connection and try again.", {
-        type: "error",
-      });
+    const { error } = await refetch();
+    if (error) {
+      notify(
+        isNotFound(error)
+          ? "You can’t manage spaces any more."
+          : "The spaces couldn’t be loaded. Check your connection and try again.",
+        { type: "error" },
+      );
       return;
     }
     setOpened(opens);
@@ -77,8 +79,8 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
     <>
       <div className={styles.header}>
         <p className={styles.explanation}>
-          Everyone who can use a space can open and edit all of its dioramas. Dioramas can’t be put
-          into spaces yet.
+          Everyone who can use a space can open, edit and delete all of its dioramas. You can’t put
+          dioramas into spaces yet.
         </p>
         <PendingButton
           variant="primary"
@@ -96,7 +98,7 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
           <div className={emptyListStyle}>
             <p className={styles.emptyTitle}>No spaces yet</p>
             <p className={styles.emptyText}>
-              Create one for a team or a project, so its dioramas belong to the space and stay when
+              Create one for a team or a project. Its dioramas belong to the space, and stay when
               someone leaves.
             </p>
           </div>
@@ -120,7 +122,6 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
                   action={
                     <PendingButton
                       variant="ghost"
-                      className={styles.edit}
                       aria-label={`Edit ${name}`}
                       disabled={isDisabled}
                       onClick={() => {

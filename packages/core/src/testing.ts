@@ -13,7 +13,7 @@ import {
   signInOf,
   type UserIdentity,
 } from "./auth/principal.ts";
-import type { SharedRole } from "./auth/roles.ts";
+import type { HeldRole, SharedRole } from "./auth/roles.ts";
 import type { VersionGrant } from "./content/content-store.ts";
 import type { DioramaLocation, FileStore } from "./content/file-store.ts";
 import { sha256Hex } from "./crypto/digest.ts";
@@ -176,7 +176,7 @@ export const accessWith = <
   return access;
 };
 
-/** As if `sharedRoles` had just been read for `principal`, whatever the database holds now. */
+/** As if `heldRoles` had just been read for `principal`, whatever the database holds now. */
 export const accessTo = <
   Action extends DioramaAction,
   Diorama extends Omit<AuthorizedDiorama, "standing">,
@@ -184,8 +184,8 @@ export const accessTo = <
   principal: Principal,
   action: Action,
   diorama: Diorama,
-  sharedRoles: SharedRole[] = [],
-) => accessWith(principal, action, diorama, { kind: "member", userId: principal.id, sharedRoles });
+  heldRoles: HeldRole[] = [],
+) => accessWith(principal, action, diorama, { kind: "member", userId: principal.id, heldRoles });
 
 export const discardDeliveries: DeliveryScheduler = { schedule: async () => undefined };
 

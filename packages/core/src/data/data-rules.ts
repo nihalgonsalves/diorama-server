@@ -2,7 +2,7 @@ import { dataLimits, isSegment, splitDataPath } from "@diorama-server/protocol/d
 import { z } from "zod";
 
 import type { DioramaAccess, AuthorizedDiorama } from "../auth/authorization.ts";
-import { hasRole, type Role, roleSchema } from "../auth/roles.ts";
+import { hasRole, type PageRole, pageRoleOf, pageRoleSchema } from "../auth/roles.ts";
 import { type TypeId, typeId } from "../type-ids.ts";
 
 const selfSegment = "{self}";
@@ -25,8 +25,8 @@ const dataRuleSchema = z
         (path) => splitDataPath(path)[0] !== privateRoot,
         `Rules can't cover ${privateRoot}/`,
       ),
-    read: roleSchema.optional(),
-    write: roleSchema.optional(),
+    read: pageRoleSchema.optional(),
+    write: pageRoleSchema.optional(),
   })
   .refine((rule) => rule.read ?? rule.write, "A rule sets read, write or both")
   .refine(
@@ -46,13 +46,13 @@ export type DataRules = z.infer<typeof dataRulesSchema>;
 
 export type Operation = "read" | "write";
 
-export type DataReader = { userId: TypeId<"usr">; role: Role };
+export type DataReader = { userId: TypeId<"usr">; role: PageRole };
 
 export type DataAccess = DioramaAccess<"read", AuthorizedDiorama & { dataRules: DataRules }>;
 
 export const dataReaderOf = ({ principal, role }: DataAccess): DataReader => ({
   userId: typeId("usr", principal.id),
-  role,
+  role: pageRoleOf(role),
 });
 
 /** Returns `undefined` if the pattern does not cover the path. Returns `false` if it covers the path only through the `{self}` of someone else. */
@@ -80,7 +80,7 @@ export const allowsData = (
   const segments = splitDataPath(path);
   const [root, users, owner] = segments;
   if (root === privateRoot) return users === "users" && owner === userId;
-  let decided: { length: number; minimum: Role } = { length: 0, minimum: "owner" };
+  let decided: { length: number; minimum: PageRole } = { length: 0, minimum: "owner" };
   for (const rule of rules) {
     const minimum = rule[operation];
     if (!minimum) continue;

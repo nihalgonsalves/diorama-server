@@ -58,11 +58,9 @@ const eventsFor = async (admin: OrgMember) => {
 };
 
 const createSpace = async (admin: OrgMember, settings: SpaceSettings) => {
-  await expect(spacesFor(admin).create(settings)).resolves.toStrictEqual(saved);
-  const { spaces } = await listFor(admin);
-  const space = spaces.find(({ name }) => name === settings.name);
-  if (!space) throw new Error("The space isn't listed");
-  return space.id;
+  const id = crypto.randomUUID();
+  await expect(spacesFor(admin).create(id, settings)).resolves.toStrictEqual(saved);
+  return id;
 };
 
 const publishInSpace = async (author: OrgMember, spaceId: string) => {
@@ -137,12 +135,34 @@ describe("an admin", () => {
     await expect(eventsFor(admin)).resolves.toHaveLength(3);
   });
 
+  it("creates one space when the same creation arrives twice, with the later settings", async () => {
+    const { admin, design, engineering } = await setUp();
+    const id = crypto.randomUUID();
+    const settings = { name: "Notes", audience: design };
+    await Promise.all([
+      expect(spacesFor(admin).create(id, settings)).resolves.toStrictEqual(saved),
+      expect(spacesFor(admin).create(id, settings)).resolves.toStrictEqual(saved),
+    ]);
+    await expect(eventsFor(admin)).resolves.toHaveLength(2);
+
+    const later = { name: "Docs", audience: engineering };
+    await expect(spacesFor(admin).create(id, later)).resolves.toStrictEqual(saved);
+    const { spaces } = await listFor(admin);
+    expect(spaces).toHaveLength(2);
+    expect(spaces).toContainEqual({ id, ...later, dioramas: 0 });
+  });
+
   it("can't use another org's group or space", async () => {
     const { admin, change, design } = await setUp();
     const other = await setUp();
     const theirs = { name: "Theirs", audience: other.design };
 
-    await expect(spacesFor(admin).create(theirs)).resolves.toStrictEqual(notFound);
+    await expect(spacesFor(admin).create(crypto.randomUUID(), theirs)).resolves.toStrictEqual(
+      notFound,
+    );
+    await expect(
+      spacesFor(admin).create(other.spaceId, { name: "Mine", audience: design }),
+    ).resolves.toStrictEqual(notFound);
     await expect(change({ audience: other.design })).resolves.toStrictEqual(notFound);
     await expect(
       spacesFor(admin).change({
@@ -173,9 +193,9 @@ it("only a team org's admin reads and changes its spaces, and reads its log", as
     await expect(spaces.authorizeAdmin()).resolves.toBe("refused");
     await expect(spaces.list()).resolves.toStrictEqual(notFound);
     await expect(spaces.listEvents(page)).resolves.toStrictEqual(notFound);
-    await expect(spaces.create({ name: "New", audience: everyone })).resolves.toStrictEqual(
-      notFound,
-    );
+    await expect(
+      spaces.create(crypto.randomUUID(), { name: "New", audience: everyone }),
+    ).resolves.toStrictEqual(notFound);
     await expect(spaces.change(change)).resolves.toStrictEqual(notFound);
   }
 });
@@ -207,14 +227,14 @@ describe("a changed audience", () => {
       createTestServices(storage())
         .dataFor(principal)
         .write(dioramaId, { writes: [vote] });
-    for (const id of dioramaIds) await expect(roleOf(designer, id)).resolves.toBe("editor");
+    for (const id of dioramaIds) await expect(roleOf(designer, id)).resolves.toBe("manager");
 
     await expect(change({ audience: engineering })).resolves.toStrictEqual(saved);
 
     for (const id of dioramaIds) {
       await expect(roleOf(designer, id)).resolves.toBeUndefined();
       await expect(write(designer, id)).resolves.toMatchObject(notFound);
-      await expect(roleOf(engineer, id)).resolves.toBe("editor");
+      await expect(roleOf(engineer, id)).resolves.toBe("manager");
     }
     await expect(roleOf(designer, outside.id)).resolves.toBe("owner");
   });

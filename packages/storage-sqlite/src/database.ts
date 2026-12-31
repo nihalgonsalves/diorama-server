@@ -58,7 +58,7 @@ export type Database = ReturnType<typeof createDatabase>;
 /** `isInTime` fails a query that evaluates it after the time limit. */
 export type Queries = { db: Database; isInTime?: SQL };
 
-type WriteStatement = BatchItem<"sqlite">;
+export type WriteStatement = BatchItem<"sqlite">;
 
 type Results<Statements extends WriteStatement[]> = {
   [Index in keyof Statements]: Statements[Index]["_"]["result"];

@@ -516,9 +516,9 @@ const createApiRouter = ({
         listSpaces(errors, context, input.org_id),
       ),
       create: api.spaces.create.handler(async ({ context, input, errors }) => {
-        const { org_id: orgId, name, audience } = input;
+        const { org_id: orgId, space_id: spaceId, name, audience } = input;
         const settings = { name, audience: audienceFrom(audience) };
-        const created = await spacesFor(context, orgId).create(settings);
+        const created = await spacesFor(context, orgId).create(spaceId, settings);
         if (created.outcome === "not-found") throw errors.NOT_FOUND();
         return listSpaces(errors, context, orgId);
       }),

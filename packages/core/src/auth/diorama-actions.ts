@@ -8,10 +8,10 @@ export const minimumRoles = {
   publish: "editor",
   share: "owner",
   propose_sharing: "owner",
-  manage_page_data: "owner",
-  archive: "owner",
-  delete: "owner",
-  restore: "owner",
+  manage_page_data: "manager",
+  archive: "manager",
+  delete: "manager",
+  restore: "manager",
   purge: "owner",
 } as const satisfies Record<string, Role>;
 

@@ -123,6 +123,7 @@ export const summariseWith =
       url,
       role,
       owner: ownerLabelFor(viewer, diorama),
+      ...(diorama.owner.type === "space" ? { in_space: true } : {}),
       visibility: diorama.visibility,
       ...(diorama.hasOwnEntry ? { shared_with_you: true } : {}),
       ...(roleAllows(role, "share") ? { share_url: `${url}${shareHash}` } : {}),

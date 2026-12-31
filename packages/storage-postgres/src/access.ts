@@ -7,7 +7,7 @@ import {
 import type { DioramaAction } from "@diorama-server/core/auth/diorama-actions";
 import { type DioramaOwner, dioramaOwnerSchema } from "@diorama-server/core/auth/diorama-owner";
 import type { Principal } from "@diorama-server/core/auth/principal";
-import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
+import { guestRoleSchema, heldRoleSchema } from "@diorama-server/core/auth/roles";
 import { dataRulesSchema } from "@diorama-server/core/data/data-rules";
 import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
 import { spaceAudienceRole } from "@diorama-server/core/orgs/spaces";
@@ -34,7 +34,7 @@ const standingSchema = z
     z.object({
       kind: z.literal("member"),
       userId: z.string(),
-      sharedRoles: z.array(sharedRoleSchema),
+      heldRoles: z.array(heldRoleSchema),
     }),
     z.object({ kind: z.literal("guest"), userId: z.string(), role: guestRoleSchema }),
   ])
@@ -95,10 +95,10 @@ export const standingOf = (diorama: DioramaColumns, userId: PgColumn | string) =
     .select({ role: dioramaAccess.role })
     .from(dioramaAccess)
     .where(areEntriesFor(diorama.id, userId));
-  const sharedRoles = sql`array(${entryRoles}) || case when ${isInSpaceAudience(diorama, userId)} then array[${spaceAudienceRole}::text] else array[]::text[] end`;
+  const heldRoles = sql`array(${entryRoles}) || case when ${isInSpaceAudience(diorama, userId)} then array[${spaceAudienceRole}::text] else array[]::text[] end`;
   const member = query
     .select({
-      standing: sql`json_build_object('kind', 'member', 'userId', ${memberships.userId}, 'sharedRoles', ${sharedRoles})`,
+      standing: sql`json_build_object('kind', 'member', 'userId', ${memberships.userId}, 'heldRoles', ${heldRoles})`,
     })
     .from(memberships)
     .where(sameMembership(memberships, { userId, orgId: diorama.orgId }));

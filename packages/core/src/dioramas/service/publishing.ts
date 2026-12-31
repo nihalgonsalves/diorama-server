@@ -224,7 +224,7 @@ export const createPublishing = ({
         diorama: {
           ...created.diorama,
           pinned: false,
-          standing: { kind: "member", userId: principal.id, sharedRoles: [] },
+          standing: { kind: "member", userId: principal.id, heldRoles: [] },
           ownerName: undefined,
           visibility: "private",
           hasOwnEntry: false,

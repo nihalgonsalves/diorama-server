@@ -25,8 +25,8 @@ const dropsAfterChangingIds = new Set([
   "20261231080829_spaces drops diorama_versions",
 ]);
 
-// D1 can't turn foreign keys off, so there a migration that drops a table changes these rows,
-// unless it first gives the dropped rows other ids.
+// D1 can't turn foreign keys off. There, dropping a table can change rows in other tables. A
+// migration prevents this if it first gives the dropped rows other ids.
 it("no migration drops a table while deleting its rows would change another table's", () => {
   using database = new DatabaseSync(":memory:");
   const changed: string[] = [];

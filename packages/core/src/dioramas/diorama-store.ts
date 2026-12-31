@@ -64,10 +64,7 @@ export type StoredFile = DioramaLocation & { sha256: string };
 
 export type DeletionLease = { id: string; files: StoredFile[] };
 
-/**
- * `shared` is what the person has an entry of their own for or is a guest on, and `direct` adds what they own.
- * `everyone` is what they have only their org's entry for. Being in a space's audience lists nothing.
- */
+/** A space's audience alone doesn't list a diorama. */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
 export type ListScope = (typeof listScopes)[number];
 
@@ -122,7 +119,10 @@ export type DioramaStore = {
   /** Most recently pinned first. Omits archived dioramas. */
   listPinnedBy: (principal: Principal, limit: number) => Promise<DioramaForMember[]>;
   setPinned: (access: DioramaAccess<"read">, pinned: boolean) => Promise<void>;
-  setArchived: (access: DioramaAccess<"archive">, archived: boolean) => Promise<void>;
+  setArchived: (
+    access: DioramaAccess<"archive">,
+    archived: boolean,
+  ) => Promise<{ outcome: "changed" } | Refusal>;
   getVersion: (access: VersionAccess, versionId: string) => Promise<DioramaVersion | undefined>;
   /** Newest first. With `before`, only versions with a lower number. */
   listVersions: (
@@ -152,7 +152,7 @@ export type DioramaStore = {
     copiedFrom?: DioramaAccess<"read"> | undefined;
     draft?: ExpectedDraft | undefined;
   }) => Promise<CreateOutcome>;
-  /** Publishes only if `baseVersionId` is still the current version. If the owner publishes, this unarchives the diorama. */
+  /** Publishes only if `baseVersionId` is still the current version. If someone who may archive it publishes, this unarchives the diorama. */
   publishVersion: (
     access: DioramaAccess<"publish">,
     version: {
@@ -164,7 +164,7 @@ export type DioramaStore = {
       draft?: ExpectedDraft | undefined;
     },
   ) => Promise<PublishOutcome>;
-  deleteDiorama: (access: DioramaAccess<"delete">) => Promise<{ outcome: "deleted" } | NotFound>;
+  deleteDiorama: (access: DioramaAccess<"delete">) => Promise<{ outcome: "deleted" } | Refusal>;
 
   /** Returns only a deleted diorama. Every other read treats a deleted diorama as missing. */
   getDeletedDiorama: (
@@ -180,8 +180,8 @@ export type DioramaStore = {
       offset?: number;
     },
   ) => Promise<DeletedDiorama[]>;
-  restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | NotFound>;
-  purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | NotFound>;
+  restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | Refusal>;
+  purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | Refusal>;
   /** Oldest deletion first. */
   listLongDeleted: (deletedFor: Temporal.Duration, limit: number) => Promise<DioramaLocation[]>;
   purgeLongDeleted: (

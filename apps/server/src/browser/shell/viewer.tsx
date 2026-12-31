@@ -91,9 +91,14 @@ export const Viewer = () => {
   const maySeeSharing = roleAllows(role, "share");
   useEffect(() => {
     if (!sharing || maySeeSharing) return;
-    notify("Only the owner can share this.", { type: "error" });
+    notify(
+      role === "manager"
+        ? "A space owns this, so you can’t share it."
+        : "Only the owner can share this.",
+      { type: "error" },
+    );
     setShareLink(false);
-  }, [sharing, maySeeSharing]);
+  }, [sharing, maySeeSharing, role]);
   useEffect(() => {
     if (sessionEnded) offerSignIn();
   }, [sessionEnded]);

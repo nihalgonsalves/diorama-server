@@ -39,6 +39,7 @@ export type ShellConfig = {
   homeOrgSlug: string;
   role: Role;
   owner: string;
+  inSpace: boolean;
   sharedWithYou: boolean;
   visibility: Visibility;
   dioramaId: TypeId<"dio">;

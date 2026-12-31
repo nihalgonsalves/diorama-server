@@ -1,6 +1,11 @@
 import { randomUUIDv7 } from "node:crypto";
 
-import { notFound } from "@diorama-server/core/auth/authorization";
+import {
+  type DioramaAccess,
+  notFound,
+  type Refusal,
+} from "@diorama-server/core/auth/authorization";
+import { type DioramaAction, roleAllows } from "@diorama-server/core/auth/diorama-actions";
 import type { DioramaOwner } from "@diorama-server/core/auth/diorama-owner";
 import { orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import type { DioramaLocation } from "@diorama-server/core/content/file-store";
@@ -67,9 +72,10 @@ import {
   listContributors,
   recordContributor,
 } from "./contributors.ts";
-import { commitIf, type Database, retryWhileStale } from "./database.ts";
+import { commitIf, type Database, retryWhileStale, type WriteStatement } from "./database.ts";
 import { checkDraft, deleteDraft, isDraftUnchanged } from "./draft-store.ts";
 import {
+  eachOf,
   existsIn,
   foldCase,
   isSame,
@@ -128,7 +134,8 @@ export const fileColumns = {
 const searchTextOf = ({ title, description }: PageMetadata) =>
   foldCase(`${title ?? ""} ${description ?? ""}`);
 
-const contains = (term: string) => sql`instr(${dioramaVersions.searchText}, ${foldCase(term)}) > 0`;
+const containsEach = (terms: readonly string[]) =>
+  sql`not exists (select 1 from ${eachOf(terms.map(foldCase))} where instr(${dioramaVersions.searchText}, value) = 0)`;
 
 type DioramaRow = Pick<
   typeof dioramas.$inferSelect,
@@ -142,8 +149,6 @@ type VersionRow = Pick<
 const isLiveDiorama = isNull(dioramas.deletedAt);
 const isDeletedDiorama = isNotNull(dioramas.deletedAt);
 const wasDeletedFor = (duration: Temporal.Duration) => lte(dioramas.deletedAt, ago(duration));
-const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
-const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
 
 const owners = alias(users, "owners");
 const owningSpaces = alias(spaces, "owning_spaces");
@@ -363,20 +368,37 @@ const insertVersion = (
       .where(eq(dioramaVersions.id, version.id)),
   ] as const;
 
+const purgeStatements = (db: Database, { orgId, dioramaId }: DioramaLocation) => [
+  ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
+  db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
+  db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
+];
+
 export const purgeIf = async (
   db: Database,
-  { orgId, dioramaId }: DioramaLocation,
+  location: DioramaLocation,
   condition: SQL | undefined,
 ) => {
   const purged = await commitIf(
     db,
-    existsIn(dioramas, and(eq(dioramas.id, dioramaId), condition)),
-    ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
-    db.delete(dioramas).where(eq(dioramas.id, dioramaId)),
-    db.insert(dioramaFilesToDelete).values({ orgId, dioramaId }),
+    existsIn(dioramas, and(eq(dioramas.id, location.dioramaId), condition)),
+    ...purgeStatements(db, location),
   );
   return purged.type === "refused" ? notFound : { outcome: "purged" as const };
 };
+
+const commitWhileAllowed = async <Outcome extends string>(
+  db: Database,
+  access: DioramaAccess<DioramaAction>,
+  outcome: Outcome,
+  statements: () => WriteStatement[],
+) =>
+  retryWhileStale<{ outcome: Outcome } | Refusal>(async () => {
+    const { current, isUnchanged } = await recheckAccess(db, access);
+    if (current.outcome !== "allowed") return current;
+    const saved = await commitIf(db, isUnchanged, ...statements());
+    return saved.type === "refused" ? "stale" : { outcome };
+  });
 
 export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
@@ -385,7 +407,11 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   },
 
   getDeletedDiorama: async (id, principal) => {
-    const rows = await selectAnyDioramas(db, principal, deletedDiorama(id)).limit(1);
+    const rows = await selectAnyDioramas(
+      db,
+      principal,
+      and(eq(dioramas.id, id), isDeletedDiorama),
+    ).limit(1);
     return deletedFromRows(rows)[0];
   },
 
@@ -424,7 +450,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       and(
         archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
         after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
-        ...terms.map(contains),
+        terms.length > 0 ? containsEach(terms) : undefined,
       ),
       offset + limit,
     );
@@ -461,12 +487,12 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     ]);
   },
 
-  setArchived: async ({ dioramaId }, archived) => {
+  setArchived: async (access, archived) => {
     const isChanging = and(
-      liveDiorama(dioramaId),
+      eq(dioramas.id, access.dioramaId),
       archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
     );
-    await db.batch([
+    return commitWhileAllowed(db, access, "changed", () => [
       ...recordLibraryChange(db, isChanging),
       db
         .update(dioramas)
@@ -595,7 +621,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       }
 
       const versionId = randomUUIDv7();
-      const isOwner = current.role === "owner";
+      const unarchives = roleAllows(current.role, "archive");
       const published = await commitIf(
         db,
         and(
@@ -615,7 +641,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
           .set({
             currentVersionId: versionId,
             updatedAt: now,
-            ...(isOwner ? { archivedAt: null } : {}),
+            ...(unarchives ? { archivedAt: null } : {}),
           })
           .where(eq(dioramas.id, dioramaId))
           .returning(dioramaRowColumns),
@@ -643,22 +669,22 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       return {
         outcome: "published" as const,
         diorama: dioramaFromRows(diorama, version),
-        unarchived: isOwner && before.archivedAt !== null,
+        unarchived: unarchives && before.archivedAt !== null,
       };
     }),
 
-  restoreDiorama: async ({ dioramaId }) => {
-    const restored = await commitIf(
-      db,
-      existsIn(dioramas, deletedDiorama(dioramaId)),
-      db.update(dioramas).set({ deletedAt: null }).where(eq(dioramas.id, dioramaId)),
-      ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
-    );
-    return restored.type === "refused" ? notFound : { outcome: "restored" };
+  restoreDiorama: async (access) => {
+    const isRestored = eq(dioramas.id, access.dioramaId);
+    return commitWhileAllowed(db, access, "restored", () => [
+      db.update(dioramas).set({ deletedAt: null }).where(isRestored),
+      ...recordLibraryChange(db, isRestored),
+    ]);
   },
 
-  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
-    purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
+  purgeDiorama: async (access) =>
+    commitWhileAllowed(db, access, "purged", () =>
+      purgeStatements(db, { orgId: access.diorama.orgId, dioramaId: access.dioramaId }),
+    ),
 
   listLongDeleted: async (deletedFor, limit) =>
     db
@@ -747,17 +773,15 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     await db.delete(dioramaFilesToDelete).where(eq(dioramaFilesToDelete.dioramaId, dioramaId));
   },
 
-  deleteDiorama: async ({ dioramaId }) => {
-    const deleted = await commitIf(
-      db,
-      existsIn(dioramas, liveDiorama(dioramaId)),
+  deleteDiorama: async (access) => {
+    const { dioramaId } = access;
+    return commitWhileAllowed(db, access, "deleted", () => [
       db.update(dioramas).set({ deletedAt: now }).where(eq(dioramas.id, dioramaId)),
       db.delete(invitations).where(eq(invitations.dioramaId, dioramaId)),
       // Watchers read again, and find it missing.
       recordChange(db, { subjectId: dioramaId, topic: "comments", change: {} }),
       recordChange(db, { subjectId: dioramaId, topic: "versions", change: {} }),
       ...recordLibraryChange(db, eq(dioramas.id, dioramaId)),
-    );
-    return deleted.type === "refused" ? notFound : { outcome: "deleted" };
+    ]);
   },
 });

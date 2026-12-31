@@ -139,7 +139,7 @@ const setUpInSpace = async () => {
   return {
     dioramaId,
     bobAccess: accessTo(bob, "read", { id: dioramaId, orgId, owner, dataRules: openRules }, [
-      "editor",
+      "manager",
     ]),
     changeAudience: async ({ spaces }: Pick<TestStorage, "spaces">) =>
       expect(spaces.changeSpace(admin, { spaceId, audience })).resolves.toStrictEqual({

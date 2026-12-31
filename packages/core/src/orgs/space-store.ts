@@ -43,9 +43,9 @@ export type SpaceStore = {
   listSpaces: (reader: Principal) => Promise<SpaceList>;
   createSpace: (
     actor: Principal,
+    spaceId: string,
     settings: SpaceSettings,
-  ) => Promise<{ outcome: "saved" } | NotFound>;
+  ) => Promise<{ outcome: "saved" } | { outcome: "id-taken" } | NotFound>;
   changeSpace: (actor: Principal, change: SpaceChange) => Promise<{ outcome: "saved" } | NotFound>;
-  /** The newest first. */
   listEvents: (orgId: string, page: { limit: number; offset: number }) => Promise<OrgEvent[]>;
 };

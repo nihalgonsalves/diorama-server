@@ -244,6 +244,7 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   id={diorama.id}
                   role={diorama.role}
                   owner={diorama.owner}
+                  inSpace={diorama.in_space ?? false}
                   url={diorama.url}
                   versionId={diorama.current_version.id}
                   title={diorama.title}

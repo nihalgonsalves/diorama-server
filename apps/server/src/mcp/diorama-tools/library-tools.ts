@@ -87,7 +87,7 @@ export const registerLibraryTools = (
     "delete_diorama",
     {
       title: "Delete diorama",
-      description: `Delete one of your dioramas: it stops opening for everyone, its links included, and leaves the user's lists. For ${daysOf(config.deletedRetention)}, unless the user deletes it permanently sooner, they can restore it with the button at restore_url, and you can with restore_diorama. After that, it is deleted permanently.`,
+      description: `Delete a diorama that the user owns or manages: it stops opening for everyone, its links included, and leaves the user's lists. For ${daysOf(config.deletedRetention)}, unless the user deletes it permanently sooner, they can restore it with the button at restore_url, and you can with restore_diorama. After that, it is deleted permanently.`,
       inputSchema: dioramaIdInputSchema,
       outputSchema: deleteDioramaOutputSchema,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -162,7 +162,7 @@ export const registerLibraryTools = (
     {
       title: "Archive diorama",
       description:
-        "Archive one of your dioramas to tidy up the user's lists: it's left out of them and of searches, but its links, views, comments and page data keep working. A new version that the owner publishes unarchives it, as does unarchive_diorama.",
+        "Archive a diorama that the user owns or manages, to tidy up the user's lists: it's left out of them and of searches, but its links, views, comments and page data keep working. It is unarchived when its owner or a manager publishes a new version, or by unarchive_diorama.",
       inputSchema: dioramaIdInputSchema,
       outputSchema: archivedStateSchema,
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },

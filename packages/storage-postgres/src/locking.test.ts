@@ -89,7 +89,7 @@ it.each(["entry", "membership"] as const)(
   },
 );
 
-it("a publish is refused even if its editor's group is still being removed when it begins", async () => {
+it("a publish is refused even if its publisher's group is still being removed when it begins", async () => {
   const { owner, diorama } = await setUp();
   const bob = await signInTestMember(storage(), owner.orgId, {
     subject: "bob",
@@ -115,7 +115,7 @@ it("a publish is refused even if its editor's group is still being removed when 
     async () =>
       storage().dioramas.publishVersion(
         accessTo(bob, "publish", { ...diorama, owner: { type: "space", spaceId: space.id } }, [
-          "editor",
+          "manager",
         ]),
         {
           baseVersionId: diorama.currentVersion.id,
@@ -143,7 +143,7 @@ const setUpSpace = async () => {
     return { type: "group" as const, groupId: group.id };
   };
   const audience = await audienceOf("leads");
-  await storage().spaces.createSpace(admin, {
+  await storage().spaces.createSpace(admin, crypto.randomUUID(), {
     name: "Handbook",
     audience: await audienceOf("design"),
   });
@@ -157,9 +157,9 @@ const setUpSpace = async () => {
     .where(eq(dioramas.id, id));
   const facts = { id, orgId, owner: { type: "space", spaceId: space.id } as const, dataRules };
   const access = {
-    read: accessTo(bob, "read", facts, ["editor"]),
-    comment: accessTo(bob, "comment", facts, ["editor"]),
-    publish: accessTo(bob, "publish", facts, ["editor"]),
+    read: accessTo(bob, "read", facts, ["manager"]),
+    comment: accessTo(bob, "comment", facts, ["manager"]),
+    publish: accessTo(bob, "publish", facts, ["manager"]),
   };
   return {
     admin,

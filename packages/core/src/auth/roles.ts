@@ -1,11 +1,22 @@
-import { roles } from "@diorama-server/protocol/roles";
+import { roles as pageRoles } from "@diorama-server/protocol/roles";
 import { z } from "zod";
 
-export const roleSchema = z.enum(roles);
+export const roleSchema = z.enum(["viewer", "commenter", "editor", "manager", "owner"]);
 
 export type Role = z.infer<typeof roleSchema>;
 
-export const sharedRoleSchema = roleSchema.exclude(["owner"]);
+export const pageRoleSchema = z.enum(pageRoles);
+
+export type PageRole = z.infer<typeof pageRoleSchema>;
+
+/** The page runtime is versioned, and its first version has no `manager`. */
+export const pageRoleOf = (role: Role): PageRole => (role === "manager" ? "owner" : role);
+
+export const heldRoleSchema = roleSchema.exclude(["owner"]);
+
+export type HeldRole = z.infer<typeof heldRoleSchema>;
+
+export const sharedRoleSchema = heldRoleSchema.exclude(["manager"]);
 
 export type SharedRole = z.infer<typeof sharedRoleSchema>;
 

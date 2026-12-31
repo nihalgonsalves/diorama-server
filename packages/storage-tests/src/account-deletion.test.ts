@@ -251,7 +251,7 @@ it("deletes the account in stages that a crash can interrupt, and keeps other pe
     other,
     "read",
     { ...others, dataRules },
-    { kind: "member", userId: other.id, sharedRoles: [] },
+    { kind: "member", userId: other.id, heldRoles: [] },
   );
   await expect(data.get(manage, "votes/one")).resolves.toMatchObject({
     document: { createdBy: { name: null } },

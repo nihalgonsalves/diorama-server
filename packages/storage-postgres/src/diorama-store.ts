@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from "node:crypto";
 
 import { notFound } from "@diorama-server/core/auth/authorization";
+import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
 import type { DioramaOwner } from "@diorama-server/core/auth/diorama-owner";
 import type { Principal } from "@diorama-server/core/auth/principal";
 import type { DioramaLocation } from "@diorama-server/core/content/file-store";
@@ -132,8 +133,6 @@ type VersionRow = Pick<
 const isLiveDiorama = isNull(dioramas.deletedAt);
 const isDeletedDiorama = isNotNull(dioramas.deletedAt);
 const wasDeletedFor = (duration: Temporal.Duration) => lte(dioramas.deletedAt, ago(duration));
-const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
-const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
 
 const owners = alias(users, "owners");
 const owningSpaces = alias(spaces, "owning_spaces");
@@ -349,22 +348,23 @@ const insertVersion = async (
   return inserted;
 };
 
+const purgeIn = async (tx: Transaction, { orgId, dioramaId }: DioramaLocation, condition?: SQL) => {
+  const libraries = await librariesWith(tx, [dioramaId]);
+  const purged = await tx
+    .delete(dioramas)
+    .where(and(eq(dioramas.id, dioramaId), condition))
+    .returning({ id: dioramas.id });
+  if (purged.length === 0) return notFound;
+  await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
+  await notifyChanges(tx, libraries);
+  return { outcome: "purged" as const };
+};
+
 export const purgeIf = async (
   db: Database,
-  { orgId, dioramaId }: DioramaLocation,
+  location: DioramaLocation,
   condition: SQL | undefined,
-) =>
-  db.transaction(async (tx) => {
-    const libraries = await librariesWith(tx, [dioramaId]);
-    const purged = await tx
-      .delete(dioramas)
-      .where(and(eq(dioramas.id, dioramaId), condition))
-      .returning({ id: dioramas.id });
-    if (purged.length === 0) return notFound;
-    await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
-    await notifyChanges(tx, libraries);
-    return { outcome: "purged" as const };
-  });
+) => db.transaction(async (tx) => purgeIn(tx, location, condition));
 
 export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
@@ -373,7 +373,11 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   },
 
   getDeletedDiorama: async (id, principal) => {
-    const rows = await selectAnyDioramas(db, principal, deletedDiorama(id)).limit(1);
+    const rows = await selectAnyDioramas(
+      db,
+      principal,
+      and(eq(dioramas.id, id), isDeletedDiorama),
+    ).limit(1);
     return deletedFromRows(rows)[0];
   },
 
@@ -450,21 +454,24 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     });
   },
 
-  setArchived: async ({ dioramaId }, archived) => {
-    await db.transaction(async (tx) => {
+  setArchived: async (access, archived) =>
+    db.transaction(async (tx) => {
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
       const changed = await tx
         .update(dioramas)
         .set({ archivedAt: archived ? now : null })
         .where(
           and(
-            liveDiorama(dioramaId),
+            eq(dioramas.id, dioramaId),
             archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
           ),
         )
         .returning({ id: dioramas.id });
       if (changed.length > 0) await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
-    });
-  },
+      return { outcome: "changed" };
+    }),
 
   getVersion: async ({ dioramaId, principal }, versionId) => {
     const [row] = await db
@@ -576,7 +583,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         .set({
           currentVersionId: versionId,
           updatedAt: now,
-          ...(current.role === "owner" ? { archivedAt: null } : {}),
+          ...(roleAllows(current.role, "archive") ? { archivedAt: null } : {}),
         })
         .where(and(eq(dioramas.id, dioramaId), eq(dioramas.currentVersionId, baseVersionId)))
         .returning({
@@ -620,20 +627,23 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       };
     }),
 
-  restoreDiorama: async ({ dioramaId }) =>
+  restoreDiorama: async (access) =>
     db.transaction(async (tx) => {
-      const restored = await tx
-        .update(dioramas)
-        .set({ deletedAt: null })
-        .where(deletedDiorama(dioramaId))
-        .returning({ id: dioramas.id });
-      if (restored.length === 0) return notFound;
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
+      await tx.update(dioramas).set({ deletedAt: null }).where(eq(dioramas.id, dioramaId));
       await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
       return { outcome: "restored" };
     }),
 
-  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
-    purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
+  purgeDiorama: async (access) =>
+    db.transaction(async (tx) => {
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, diorama } = current;
+      return purgeIn(tx, { orgId: diorama.orgId, dioramaId });
+    }),
 
   listLongDeleted: async (deletedFor, limit) =>
     db
@@ -732,14 +742,12 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     await db.delete(dioramaFilesToDelete).where(eq(dioramaFilesToDelete.dioramaId, dioramaId));
   },
 
-  deleteDiorama: async ({ dioramaId }) =>
+  deleteDiorama: async (access) =>
     db.transaction(async (tx) => {
-      const deleted = await tx
-        .update(dioramas)
-        .set({ deletedAt: now })
-        .where(liveDiorama(dioramaId))
-        .returning({ id: dioramas.id });
-      if (deleted.length === 0) return notFound;
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
+      await tx.update(dioramas).set({ deletedAt: now }).where(eq(dioramas.id, dioramaId));
       await tx.delete(invitations).where(eq(invitations.dioramaId, dioramaId));
       // Watchers read again, and find it missing.
       await notifyChanges(tx, [

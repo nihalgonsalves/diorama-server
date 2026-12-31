@@ -22,6 +22,7 @@ export type ShownDiorama = {
   id: TypeId<"dio">;
   role: Role;
   owner: string;
+  inSpace: boolean;
   url: string;
   versionId: TypeId<"ver">;
   title: string;
@@ -41,6 +42,7 @@ export const shownDiorama = (
     id,
     role,
     owner,
+    in_space: inSpace,
     url,
     title,
     description,
@@ -55,6 +57,7 @@ export const shownDiorama = (
   id,
   role,
   owner,
+  inSpace: inSpace ?? false,
   url,
   versionId: version.id,
   authorship: version,

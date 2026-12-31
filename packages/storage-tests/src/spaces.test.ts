@@ -13,6 +13,7 @@ import {
   sessionGrant,
   signInTestMember,
 } from "@diorama-server/core/testing";
+import { typeId } from "@diorama-server/core/type-ids";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -90,13 +91,13 @@ const expectNoAccess = async (principal: Principal, dioramaId: string) => {
 };
 
 describe("a space's diorama", () => {
-  it("is open to its group as editors, and to nobody else", async () => {
+  it("is open to its group as managers, and to nobody else", async () => {
     const { designer, engineer, diorama } = await setUp();
     const outsider = await signIn(await createTestOrg(storage()), "outsider", ["design"]);
 
     const { dioramas, comments, data } = actingAs(designer);
     await expect(dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "editor",
+      role: "manager",
       diorama: { ownerName: "Handbook", visibility: "people", hasOwnEntry: false },
     });
     await expect(data.write(diorama.id, { writes: [vote] })).resolves.toMatchObject({
@@ -122,7 +123,7 @@ describe("a space's diorama", () => {
     const outsider = await signIn(await createTestOrg(storage()), "outsider");
 
     await expect(actingAs(engineer).dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "editor",
+      role: "manager",
       diorama: { visibility: "everyone" },
     });
     await expectNoAccess(outsider, diorama.id);
@@ -131,24 +132,58 @@ describe("a space's diorama", () => {
     await expectNoAccess(designer, diorama.id);
   });
 
-  it("can't be shared, archived or deleted by its editors, not even by who made it", async () => {
+  it("can't be shared or deleted permanently, not even by who made it", async () => {
     const { designer, diorama } = await setUp();
     const { dioramas, sharing } = actingAs(designer);
+    const refused = { ...forbidden, role: "manager" };
 
-    await expect(sharing.get(diorama.id)).resolves.toMatchObject(forbidden);
+    await expect(sharing.get(diorama.id)).resolves.toMatchObject(refused);
     await expect(sharing.save(diorama.id, { baseVersion: 0, entries: [] })).resolves.toMatchObject(
-      forbidden,
+      refused,
     );
-    await expect(dioramas.setArchived(diorama.id, true)).resolves.toMatchObject(forbidden);
-    await expect(dioramas.delete(diorama.id)).resolves.toMatchObject(forbidden);
+    await dioramas.delete(diorama.id);
+    await expect(dioramas.purge(diorama.id)).resolves.toStrictEqual(notFound);
+    await expect(storage().rows.find("dioramas", { id: diorama.id })).resolves.toHaveLength(1);
+  });
 
-    await storage().rows.update(
-      "dioramas",
-      { id: diorama.id },
-      { deletedAt: Temporal.Now.instant() },
-    );
-    await expect(dioramas.restore(diorama.id)).resolves.not.toMatchObject({ outcome: "restored" });
-    await expect(dioramas.listDeleted({ limit: 10 })).resolves.toMatchObject({ dioramas: [] });
+  it("can be archived, deleted and restored by everyone in the space, but not by others it's shared with", async () => {
+    const { orgId, designer, engineer, diorama } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    await storage().rows.insert("dioramaAccess", {
+      dioramaId: diorama.id,
+      orgId,
+      subject: "person",
+      userId: engineer.id,
+      role: "editor",
+    });
+    const theirs = actingAs(engineer).dioramas;
+    await expect(theirs.setArchived(diorama.id, true)).resolves.toMatchObject(forbidden);
+    await expect(theirs.delete(diorama.id)).resolves.toMatchObject(forbidden);
+
+    const { dioramas } = actingAs(colleague);
+    await expect(dioramas.setArchived(diorama.id, true)).resolves.toStrictEqual({
+      outcome: "changed",
+    });
+    await expect(dioramas.delete(diorama.id)).resolves.toStrictEqual({ outcome: "deleted" });
+    await expect(theirs.restore(diorama.id)).resolves.toStrictEqual(notFound);
+    await expect(actingAs(designer).dioramas.restore(diorama.id)).resolves.toStrictEqual({
+      outcome: "restored",
+    });
+    await expect(dioramas.view(diorama.id)).resolves.toMatchObject({ diorama: { archived: true } });
+  });
+
+  it("shows everyone in the space the page data that only owners see, but nobody's private area", async () => {
+    const { orgId, designer, diorama } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    const answer = { ...vote, path: "answers/a" };
+    const secret = { ...vote, path: `data/users/${typeId("usr", designer.id)}/a` };
+    await expect(
+      actingAs(designer).data.write(diorama.id, { writes: [answer, secret] }),
+    ).resolves.toMatchObject({ outcome: "written" });
+
+    const { data } = actingAs(colleague);
+    await expect(data.get(diorama.id, answer.path)).resolves.toMatchObject({ outcome: "read" });
+    await expect(data.get(diorama.id, secret.path)).resolves.toMatchObject(forbidden);
   });
 
   it("can also be shared with other people, who keep the highest of their roles", async () => {
@@ -167,7 +202,7 @@ describe("a space's diorama", () => {
     });
 
     const roles = [
-      [designer, "editor"],
+      [designer, "manager"],
       [engineer, "viewer"],
       [guest, "commenter"],
     ] as const;
@@ -194,7 +229,7 @@ describe("a space's diorama", () => {
     });
 
     await expect(actingAs(designer).dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "editor",
+      role: "manager",
     });
     const { dioramas } = actingAs(engineer);
     await expect(dioramas.view(diorama.id)).resolves.toMatchObject({
@@ -243,12 +278,12 @@ describe("a space's diorama", () => {
       content: storage().contentServer.content,
       files: discardFiles,
     });
-    const publish = accessTo(designer, "publish", diorama, ["editor"]);
-    const read = accessTo(designer, "read", { ...diorama, dataRules }, ["editor"]);
+    const publish = accessTo(designer, "publish", diorama, ["manager"]);
+    const read = accessTo(designer, "read", { ...diorama, dataRules }, ["manager"]);
 
     await expect(reader.resolve(grant, host, "index.html")).resolves.toBeDefined();
     await expect(reader.dataAccess(grant, host)).resolves.toMatchObject({
-      role: "editor",
+      role: "manager",
       diorama: { owner: { type: "space", spaceId } },
     });
     await expect(
@@ -274,6 +309,21 @@ describe("a space's diorama", () => {
     ).resolves.toStrictEqual(notFound);
     await expect(
       storage().contentServer.data.write(read, { writes: [vote] }),
+    ).resolves.toStrictEqual(notFound);
+
+    const { dioramas, rows } = storage();
+    await expect(
+      dioramas.setArchived(accessTo(designer, "archive", diorama, ["manager"]), true),
+    ).resolves.toStrictEqual(notFound);
+    await expect(
+      dioramas.deleteDiorama(accessTo(designer, "delete", diorama, ["manager"])),
+    ).resolves.toStrictEqual(notFound);
+    const deletedAt = Temporal.Now.instant();
+    await rows.update("dioramas", { id: diorama.id }, { deletedAt });
+    await expect(
+      dioramas.restoreDiorama(
+        accessTo(designer, "restore", { ...diorama, deletedAt }, ["manager"]),
+      ),
     ).resolves.toStrictEqual(notFound);
   });
 
@@ -302,7 +352,7 @@ describe("a space's diorama", () => {
     await expect(rows.find("users", { id: designer.id })).resolves.toStrictEqual([]);
     await expect(rows.find("dioramas", { id: own.id })).resolves.toStrictEqual([]);
     await expect(actingAs(colleague).dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "editor",
+      role: "manager",
     });
     await expect(
       actingAs(colleague).dioramas.versionHistory(diorama.id, { limit: 10 }),
@@ -356,7 +406,7 @@ it("a group outlives its last member, and opens its spaces to whoever joins it n
   const joiner = await signIn(orgId, "joiner", ["design"]);
   await expect(groupIdOf(orgId, "design")).resolves.toBe(groupId);
   await expect(actingAs(joiner).dioramas.view(diorama.id)).resolves.toMatchObject({
-    role: "editor",
+    role: "manager",
   });
 });
 

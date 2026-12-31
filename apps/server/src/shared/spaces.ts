@@ -57,7 +57,10 @@ export type SpaceAudienceInput = z.output<typeof settingsInputSchema>["audience"
 
 export const spaceListInputSchema = z.object({ org_id: uuidFromTypeIdSchema("org") });
 
-export const createSpaceInputSchema = spaceListInputSchema.extend(settingsInputSchema.shape);
+export const createSpaceInputSchema = spaceListInputSchema.extend({
+  space_id: uuidFromTypeIdSchema("spc"),
+  ...settingsInputSchema.shape,
+});
 
 export const changeSpaceInputSchema = spaceListInputSchema
   .extend({ space_id: uuidFromTypeIdSchema("spc"), ...settingsInputSchema.partial().shape })
