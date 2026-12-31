@@ -33,13 +33,15 @@ You can restore any published version.
 
 ## Self-hosting
 
-Start with the [Docker Compose example](./deploy/compose). You'll need an OIDC provider and two
-domains.
+Start with the [Docker Compose guide](./apps/server/content/docs/self-hosting/docker-compose.mdx).
+You'll need an OIDC provider and two domains.
 
 `diorama-server` supports SQLite and PostgreSQL, with S3-compatible file storage. There's also an
-experimental [Cloudflare Workers deployment](./deploy/cloudflare).
+experimental
+[Cloudflare Workers deployment](./apps/server/content/docs/self-hosting/cloudflare.mdx).
 
-[Deployment reference](./docs/deployment.md) · [Security model](./docs/security.md)
+[Domains and network](./apps/server/content/docs/self-hosting/network.mdx) ·
+[Security model](./apps/server/content/docs/security.mdx)
 
 ## Development
 

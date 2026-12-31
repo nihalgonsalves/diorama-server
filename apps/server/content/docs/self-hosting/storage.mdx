@@ -1,0 +1,21 @@
+---
+title: Storage and backups
+description: SQLite, PostgreSQL and S3-compatible file storage.
+---
+
+Both servers share a database and an S3-compatible bucket. Cloudflare Workers
+[store data differently](./cloudflare.mdx).
+
+**SQLite** uses an absolute file URL such as `file:///data/diorama.db`. Both servers and migrations
+must share the same local volume and user, with write access to the directory. Run one instance of
+each server on one machine. Network filesystems are unsupported. For a live backup, use SQLite's
+`.backup` or `VACUUM INTO`. Copying the open file can lose writes.
+
+**PostgreSQL 18 or later** uses a `postgres://` URL. Migrations create the `diorama_content` role
+for the content server's database login. If the migration user cannot create roles, the role must
+already exist with `NOLOGIN`. Live updates use `LISTEN` and `NOTIFY`, which require direct
+connections or a session-mode pooler. Transaction pooling breaks notifications.
+
+**File storage** requires separate credentials for the same bucket. The content server needs
+read-only access. Limit the app key to that bucket. The store must verify `x-amz-checksum-sha256` on
+PUT because uploads stream directly to storage. Backups must cover both the bucket and the database.

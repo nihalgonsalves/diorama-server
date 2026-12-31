@@ -1,0 +1,40 @@
+---
+title: Operations
+description: Commands, secret rotation, health checks, telemetry and compatibility.
+---
+
+## Image commands
+
+| Image command      | Responsibility                                       |
+| ------------------ | ---------------------------------------------------- |
+| `server` (default) | Web app, sign-in, API and MCP at `{APP_URL}/mcp`     |
+| `content`          | Published pages and MCP Apps assets                  |
+| `migrate`          | Database migrations, run before either server starts |
+
+## Secret rotation
+
+`SERVER_SECRET` and `CONTENT_SECRET` each take a comma-separated list of
+independent random secrets, newest first. Each value must be at least 32 characters. The content
+server uses its own secrets for grant cookies.
+
+Keep the previous `SERVER_SECRET` for 30 days. Removing it early can force inactive users to sign in
+again 24 hours after the provider's last confirmation. Once removed, clients registered with that
+secret must register again to reconnect. In hosted mode, older email unsubscribe links also stop
+working.
+
+## Health checks
+
+Both servers expose `/livez` (also `/healthz`) for liveness and `/readyz` for
+database connectivity. Probe the servers directly. On a diorama host these paths refer to page
+files.
+
+## Telemetry
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` on both servers to send traces and logs over
+OTLP/HTTP. The exporter accepts credentials through `OTEL_EXPORTER_OTLP_HEADERS`. Sampling happens
+at the collector because the servers export every trace.
+
+## Compatibility
+
+Published pages and deployments can depend on `runtime.v1`, version 1 of `diorama.json`, URLs and
+setting names. MCP tools can change between releases because clients read their definitions again.

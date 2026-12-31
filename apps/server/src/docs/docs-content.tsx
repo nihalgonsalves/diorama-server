@@ -1,5 +1,5 @@
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
-import defaultMdxComponents from "fumadocs-ui/mdx";
+import defaultMdxComponents, { createRelativeLink } from "fumadocs-ui/mdx";
 import { requestNotFound } from "waku/router/server";
 
 import { pageContext } from "../http/page-context.ts";
@@ -20,7 +20,9 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
-        <Content components={defaultMdxComponents} />
+        <Content
+          components={{ ...defaultMdxComponents, a: createRelativeLink(docsSource, page) }}
+        />
       </DocsBody>
     </DocsPage>
   );

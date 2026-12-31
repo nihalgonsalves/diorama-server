@@ -1,0 +1,105 @@
+---
+title: Cloudflare Workers
+description: Deploy to Workers, and what to know about limits and recovery.
+---
+
+Workers support is experimental. You need Workers Paid and
+[two separate domains](./network.mdx#domains). Read the [limits](#operational-limits) and
+[recovery notes](#recovery) before storing data.
+
+The app and content Workers share D1 for metadata and R2 for files. A separate storage Worker runs
+one `Diorama` object per diorama for page data and live updates, and one `ChangeRelay` object per
+org and person, which stores nothing and only passes on live updates. It has no public route. The
+content Worker only reads files, but its bindings allow writes to both R2 and D1.
+[Access checks](../security.mdx#what-depends-on-the-deployment) run in application code.
+
+## Infrastructure
+
+Keep [deployment
+settings](https://github.com/nihalgonsalves/diorama-server/blob/main/apps/workers/deployments/example.json)
+in your infrastructure repository. The [Pulumi
+example](https://github.com/nihalgonsalves/diorama-server/blob/main/deploy/cloudflare/pulumi.ts.example)
+fits an existing TypeScript project with `@pulumi/cloudflare` and a dedicated content zone. Set
+`accountId` and `contentZoneId` in the stack. If you already manage these resources, reuse them.
+
+| Infrastructure                           | Deployment setting                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------------- |
+| D1 database named `<namePrefix>`         | `databaseId` from the stack output                                        |
+| R2 bucket                                | `files.bucket` from the `bucket` output and optional `files.jurisdiction` |
+| Queue named `<namePrefix>-deliveries`    | `namePrefix` defaults to `diorama` in the example stack                   |
+| App custom domain managed by `cf`        | `appUrl`, an HTTPS origin                                                 |
+| Proxied wildcard DNS on the content zone | `contentUrl`, the HTTPS zone apex, and `contentZone`, the zone name       |
+
+Keep visitor IP headers on the app zone for OAuth rate limiting. On the content zone, also disable
+Web Analytics, JavaScript Detections and image transformations. They can inject scripts or let pages
+fetch other sites through their own origin. Keep the
+[isolation headers](./network.mdx#page-isolation) intact. Cloudflare serves `/cdn-cgi/`
+before the Worker runs. In Firefox and Safari a click can still open that path in a pop-up and send
+data out.
+[Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)
+covers one subdomain level, including `embed.<content host>`.
+
+Choose two distinct, unused numeric rate limit namespaces. Counters are shared across the account.
+Set the
+[object location hint](https://developers.cloudflare.com/durable-objects/reference/data-location/)
+near D1 before creating any objects. Use `"{}"` for default page sources.
+
+## Releases
+
+Set [sign-in options](./sign-in.mdx) in `appSettings`, with `EMAIL_FROM` for `hosted`. For the
+first deployment, supply these environment variables to the deploy command through your secret
+manager.
+
+- `SERVER_SECRET` and `CONTENT_SECRET` must be independent random values of at least 32 characters
+  each.
+- Set `OIDC_CLIENT_SECRET` for `single` (the default) or `HOSTED_PROVIDER_CONFIG` for `hosted`.
+
+From a pinned diorama-server checkout, authenticate with `pnpm exec cf auth login` in `apps/workers`
+or set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for the deployment step.
+
+```sh
+pnpm install --frozen-lockfile
+cd apps/workers
+pnpm run build
+pnpm run deploy /path/to/deployment.json --with-secrets
+```
+
+Omit `--with-secrets` on later releases to retain existing values. For
+[rotation](./operations.mdx#secret-rotation), supply all three variables and use the flag again.
+
+The deploy command applies D1 migrations, then deploys storage before content and app. It doesn't
+check that the app works, and a new domain can take a few minutes. Migrations must work with the
+previous release. Rolling back code leaves the data in place. Don't roll back past a release that
+adds a Durable Object class: Cloudflare [refuses
+that](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/), so
+fix the problem in a new release.
+
+The [Worker
+definitions](https://github.com/nihalgonsalves/diorama-server/blob/main/apps/workers/src/workers.ts)
+own routes, bindings, schedules and the queue consumer. [Cloudflare
+CLI](https://developers.cloudflare.com/cf/projects/) runs with `--no-provision`.
+
+## Operational limits
+
+- Concurrent request and stream limits apply per isolate. Cloudflare’s
+  [rate limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) apply
+  per location. MCP clients on Workers share an address for OAuth rate limiting.
+- A running query can delay other objects in the same isolate. The object rejects `array-contains`
+  searches over four million elements.
+- The Workers deployment doesn't support a custom `EMBED_URL` or OpenTelemetry export.
+
+## Recovery
+
+**Restoring D1 alone won't restore a diorama.** Its metadata, page data and files have separate
+recovery mechanisms.
+
+- **Metadata.** On Workers Paid,
+  [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can restore the
+  database to a point in the past 30 days with `wrangler d1 time-travel restore`.
+- **Page data.** Each SQLite-backed object has its own 30-day
+  [recovery history](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
+  Restoring it requires code inside the object. diorama-server has no restore operation yet.
+- **Files.** R2 lacks [bucket versioning](https://developers.cloudflare.com/r2/api/s3/api/).
+  Recovering deleted files requires a separate copy.
+
+These features don't protect against loss of the Cloudflare account.

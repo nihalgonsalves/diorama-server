@@ -8,7 +8,7 @@ import {
   toFrameSchema,
 } from "@diorama-server/protocol/frame";
 
-/** Frames the diorama's host for the view; see docs/frame-architecture.md. */
+/** Frames the diorama's host for the view; see frame-architecture.mdx in the docs. */
 const connect = (port: MessagePort) => {
   let page: HTMLIFrameElement | undefined;
   let pageOrigin: string | undefined;

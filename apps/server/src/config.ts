@@ -70,7 +70,7 @@ export const sharedEnvSchema = z.object({
       error: "EGRESS_PROXY must be the URL of an egress proxy such as Smokescreen, or none",
     })
     .describe(
-      "Proxy for URLs supplied by clients. See [network requirements](deployment.md#network).",
+      "Proxy for URLs supplied by clients. See [network requirements](./network.mdx#requests).",
     ),
 });
 

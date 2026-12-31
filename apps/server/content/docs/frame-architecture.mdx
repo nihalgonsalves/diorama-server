@@ -1,4 +1,7 @@
-# How MCP Apps display dioramas
+---
+title: How MCP Apps display dioramas
+description: Why a chat shows a page through nested frames.
+---
 
 The [MCP Apps sandbox](https://modelcontextprotocol.io/extensions/apps/overview#security-model)
 protects the chat from the view. `diorama-server` also needs to protect the view from the page. The
@@ -32,8 +35,8 @@ Host sandbox origins can vary even between installations. The view reports its o
 `location.ancestorOrigins` to `get_diorama_view`. The server checks access to the version and adds
 the relay to the front of the list.
 
-The grant records these origins for the page's
-[`frame-ancestors` policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors).
+The grant records these origins for the page's [`frame-ancestors`
+policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors).
 The policy checks each ancestor independently. During sign-in, `diorama-server` also checks the
 exact order.
 
