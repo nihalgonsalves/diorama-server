@@ -18,6 +18,7 @@ import { createPostgresSharingProposalStore } from "./proposal-store.ts";
 import { createPostgresProviderCheckStore } from "./provider-check-store.ts";
 import { createPostgresSessionStore } from "./session-store.ts";
 import { createPostgresSharingStore } from "./sharing-store.ts";
+import { createPostgresSpaceStore } from "./space-store.ts";
 
 export const createPostgresStores = (db: Database): Stores => ({
   accountDeletions: createPostgresAccountDeletionStore(db),
@@ -36,5 +37,6 @@ export const createPostgresStores = (db: Database): Stores => ({
   sessions: createPostgresSessionStore(db),
   sharing: createPostgresSharingStore(db),
   sharingProposals: createPostgresSharingProposalStore(db),
+  spaces: createPostgresSpaceStore(db),
   drafts: createPostgresDraftStore(db),
 });

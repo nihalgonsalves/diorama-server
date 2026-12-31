@@ -2,13 +2,13 @@ import type { Principal } from "@diorama-server/core/auth/principal";
 import type { Services } from "@diorama-server/core/services";
 
 import { deletedSummary } from "../mcp/summaries.ts";
-import type { DeletedInput, DeletedList } from "../shared/library.ts";
+import type { PagedInput, DeletedList } from "../shared/library.ts";
 
 const pageSize = 48;
 
 export const createDeletedData =
   ({ dioramasFor }: { dioramasFor: Services["dioramasFor"] }) =>
-  async (principal: Principal, { page = 1 }: DeletedInput) => {
+  async (principal: Principal, { page = 1 }: PagedInput) => {
     const listed = await dioramasFor(principal).listDeleted({
       limit: pageSize,
       offset: (page - 1) * pageSize,

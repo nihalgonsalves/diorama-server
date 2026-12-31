@@ -9,6 +9,10 @@ export const isDioramaPath = (path: string) => /^\/org\/[^/?#]+\/dioramas\//.tes
 
 export const deletedPath = (orgSlug: string) => `${orgPath(orgSlug)}/deleted` as const;
 
+export const adminPath = (orgSlug: string) => `${orgPath(orgSlug)}/admin` as const;
+
+export const adminActivityPath = (orgSlug: string) => `${adminPath(orgSlug)}/activity` as const;
+
 export const versionSuffix = (versionId: TypeId<"ver"> | undefined, dioramaPagePath?: string) => {
   const version = versionId === undefined ? "" : `/${versionId}`;
   if (dioramaPagePath === undefined) return version;

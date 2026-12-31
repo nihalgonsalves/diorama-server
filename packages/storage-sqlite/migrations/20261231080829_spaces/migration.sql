@@ -100,4 +100,16 @@ CREATE INDEX `diorama_versions_created_by_index` ON `diorama_versions` (`created
 CREATE INDEX `membership_groups_group_id_index` ON `membership_groups` (`group_id`);--> statement-breakpoint
 CREATE INDEX `spaces_org_id_index` ON `spaces` (`org_id`);--> statement-breakpoint
 CREATE INDEX `spaces_group_id_index` ON `spaces` (`group_id`);--> statement-breakpoint
-CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "space_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);
+CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "space_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);--> statement-breakpoint
+CREATE TABLE `org_events` (
+	`id` text PRIMARY KEY,
+	`org_id` text NOT NULL,
+	`actor_id` text,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`detail` text NOT NULL,
+	CONSTRAINT `fk_org_events_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_org_events_actor_id_users_id_fk` FOREIGN KEY (`actor_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+);
+--> statement-breakpoint
+CREATE INDEX `org_events_org_id_created_at_id_index` ON `org_events` (`org_id`,`created_at`,`id`);--> statement-breakpoint
+CREATE INDEX `org_events_actor_id_index` ON `org_events` (`actor_id`);

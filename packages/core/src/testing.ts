@@ -45,6 +45,7 @@ export type TestTable =
   | "invitations"
   | "membershipGroups"
   | "memberships"
+  | "orgEvents"
   | "orgPublishes"
   | "orgs"
   | "pageData"

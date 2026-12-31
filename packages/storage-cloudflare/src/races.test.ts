@@ -81,7 +81,10 @@ const untilHeld = async (dioramaId: string) =>
     await expect(worker().askTestDiorama(dioramaId, "held")).resolves.toBe("1");
   });
 
-const heldWriteDuring = async (context: Setup, change: () => Promise<void>) => {
+const heldWriteDuring = async (
+  context: Pick<Setup, "dioramaId" | "bobAccess">,
+  change: () => Promise<void>,
+) => {
   const { dioramaId, bobAccess } = context;
   await worker().askTestDiorama(dioramaId, "hold");
   const writing = write(bobAccess, "tasks/late");
@@ -111,6 +114,54 @@ it.each(Object.entries(changes))(
     expect(outcome).toBe("written");
   },
 );
+
+const setUpInSpace = async () => {
+  const orgId = await createTestOrg(storage());
+  const [admin, bob] = [
+    await signInTestMember(storage(), orgId, { subject: "admin", orgRole: "admin" }),
+    await signInTestMember(storage(), orgId, { subject: "bob", groups: ["design"] }),
+  ];
+  const [group] = await storage().rows.find("groups", { orgId });
+  const spaceId = crypto.randomUUID();
+  await storage().rows.insert("spaces", {
+    id: spaceId,
+    orgId,
+    name: "Handbook",
+    audience: "group",
+    groupId: String(group?.["id"]),
+  });
+  await signInTestMember(storage(), orgId, { subject: "carol", groups: ["engineering"] });
+  const [other] = await storage().rows.find("groups", { orgId, name: "engineering" });
+  const audience = { type: "group", groupId: String(other?.["id"]) } as const;
+  const { id: dioramaId } = await publishTestPage(storage(), bob, openRules);
+  await storage().rows.update("dioramas", { id: dioramaId }, { ownerId: null, spaceId });
+  const owner = { type: "space", spaceId } as const;
+  return {
+    dioramaId,
+    bobAccess: accessTo(bob, "read", { id: dioramaId, orgId, owner, dataRules: openRules }, [
+      "editor",
+    ]),
+    changeAudience: async ({ spaces }: Pick<TestStorage, "spaces">) =>
+      expect(spaces.changeSpace(admin, { spaceId, audience })).resolves.toStrictEqual({
+        outcome: "saved",
+      }),
+  };
+};
+
+it("refuses a write that read its access before a change of its space's audience", async () => {
+  const context = await setUpInSpace();
+  const { outcome } = await heldWriteDuring(context, async () => context.changeAudience(storage()));
+  expect(outcome).toBe("not-found");
+  await expect(storedSeq(context)).resolves.toBe(0);
+});
+
+it("without the fence, accepts a write that read its access before a change of its space's audience", async () => {
+  const context = await setUpInSpace();
+  const { outcome } = await heldWriteDuring(context, async () =>
+    context.changeAudience(unfenced()),
+  );
+  expect(outcome).toBe("written");
+});
 
 it("refuses a write held across a purge, and keeps no data", async () => {
   const context = await setup();

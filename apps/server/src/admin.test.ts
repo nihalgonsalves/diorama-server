@@ -1,0 +1,178 @@
+import { type TypeId, typeId } from "@diorama-server/core/type-ids";
+import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
+import { beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import {
+  config,
+  connect,
+  createBrowser,
+  createTestOAuthClient,
+  signInToApp,
+  signInToMcp,
+  startServer,
+} from "../test/testing.ts";
+
+import { spaceListSchema } from "./shared/spaces.ts";
+
+const getDb = useTestDatabase();
+
+const alice = "alice@example.com";
+const bob = "bob@example.com";
+
+type Browse = Awaited<ReturnType<typeof signInToApp>>["browse"];
+
+let appFetch: typeof fetch;
+
+beforeEach(async () => {
+  await getDb().$client.query("truncate users, orgs cascade");
+  appFetch = await startServer(getDb);
+});
+
+const appUrl = (path: string) => new URL(path, config.publicUrl);
+const everyone = { type: "everyone" } as const;
+const handbook = { name: "Handbook", audience: everyone };
+
+const send = async (browse: Browse, method: string, path: string, body?: unknown) =>
+  (
+    await browse(appUrl(`/api${path}`), {
+      method,
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+      headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" },
+    })
+  ).response;
+
+const spacesPath = (orgId: string) => `/orgs/${typeId("org", orgId)}/spaces`;
+
+const errorSchema = z.object({ code: z.string() });
+
+const answerOf = async (response: Response) => ({
+  status: response.status,
+  code: response.ok ? undefined : errorSchema.parse(await response.json()).code,
+});
+
+const signInAsAdmin = async () => {
+  const { browse, principal } = await signInToApp(appFetch, alice);
+  const path = spacesPath(principal.orgId);
+  return { browse, orgId: principal.orgId, path };
+};
+
+const listedIn = async (response: Response) => {
+  expect(response.ok).toBe(true);
+  return spaceListSchema.parse(await response.json());
+};
+
+const createHandbook = async ({ browse, path }: Awaited<ReturnType<typeof signInAsAdmin>>) => {
+  const [space] = (await listedIn(await send(browse, "POST", path, handbook))).spaces;
+  if (!space) throw new Error("The space wasn't created");
+  return space.id;
+};
+
+const requestsFor = (path: string, spaceId: TypeId<"spc">) => [
+  { method: "GET", path, body: undefined },
+  { method: "POST", path, body: { name: "New", audience: everyone } },
+  { method: "PATCH", path: `${path}/${spaceId}`, body: { name: "New" } },
+];
+
+const answersTo = async (browse: Browse, path: string, spaceId: TypeId<"spc">) => {
+  const answers = [];
+  for (const { method, path: requested, body } of requestsFor(path, spaceId)) {
+    answers.push(await answerOf(await send(browse, method, requested, body)));
+  }
+  return answers;
+};
+
+const notFound = { status: 404, code: "NOT_FOUND" };
+const allNotFound = [notFound, notFound, notFound];
+const unauthorized = { status: 401, code: "UNAUTHORIZED" };
+
+describe("who can manage an org's spaces", () => {
+  it("an admin can read and change them", async () => {
+    const admin = await signInAsAdmin();
+    const spaceId = await createHandbook(admin);
+    await expect(answersTo(admin.browse, admin.path, spaceId)).resolves.toStrictEqual([
+      { status: 200, code: undefined },
+      { status: 201, code: undefined },
+      { status: 200, code: undefined },
+    ]);
+  });
+
+  it("members get the answer for something missing, and people signed out are asked to sign in", async () => {
+    const admin = await signInAsAdmin();
+    const spaceId = await createHandbook(admin);
+    const { browse } = await signInToApp(appFetch, bob);
+    await expect(answersTo(browse, admin.path, spaceId)).resolves.toStrictEqual(allNotFound);
+    await expect(answersTo(createBrowser(appFetch), admin.path, spaceId)).resolves.toStrictEqual([
+      unauthorized,
+      unauthorized,
+      unauthorized,
+    ]);
+  });
+
+  it("an admin who lost the role since they signed in gets the answer for something missing", async () => {
+    const admin = await signInAsAdmin();
+    const spaceId = await createHandbook(admin);
+    await getDb().$client.query("update memberships set role = 'member'");
+    await expect(answersTo(admin.browse, admin.path, spaceId)).resolves.toStrictEqual(allNotFound);
+  });
+
+  it("another org's admin gets the answer for something missing", async () => {
+    const admin = await signInAsAdmin();
+    const spaceId = await createHandbook(admin);
+    const otherPath = spacesPath(crypto.randomUUID());
+    await expect(answersTo(admin.browse, otherPath, spaceId)).resolves.toStrictEqual(allNotFound);
+  });
+
+  it("an app can't, not even an admin's", async () => {
+    const admin = await signInAsAdmin();
+    const oauthClient = createTestOAuthClient();
+    await signInToMcp(appFetch, oauthClient, alice);
+    const response = await appFetch(appUrl(`/api${admin.path}`), {
+      headers: { authorization: `Bearer ${oauthClient.accessToken() ?? ""}` },
+    });
+    expect(response.status).toBe(401);
+
+    const client = await connect(oauthClient, appFetch);
+    const { tools } = await client.listTools();
+    await client.close();
+    expect(tools.filter(({ name }) => name.includes("space"))).toStrictEqual([]);
+  });
+
+  it("another site can't make an admin's browser do it", async () => {
+    const { browse, path } = await signInAsAdmin();
+    const { response } = await browse(appUrl(`/api${path}`), {
+      method: "POST",
+      body: JSON.stringify(handbook),
+      headers: { "sec-fetch-site": "cross-site", "content-type": "application/json" },
+    });
+    expect(response.status).toBe(403);
+    expect((await listedIn(await send(browse, "GET", path))).spaces).toStrictEqual([]);
+  });
+});
+
+it("changing only the audience keeps the name, and an empty change is refused", async () => {
+  const admin = await signInAsAdmin();
+  const spaceId = await createHandbook(admin);
+  const { groups } = await listedIn(await send(admin.browse, "GET", admin.path));
+  const admins = groups.find(({ name }) => name === "admins");
+  expect(admins).toMatchObject({ people: 1, includes_you: true });
+  const audience = { type: "group", group_id: admins?.id };
+  const path = `${admin.path}/${spaceId}`;
+
+  const { spaces } = await listedIn(await send(admin.browse, "PATCH", path, { audience }));
+  expect(spaces).toMatchObject([{ id: spaceId, name: "Handbook", audience }]);
+  await expect(answerOf(await send(admin.browse, "PATCH", path, {}))).resolves.toStrictEqual({
+    status: 400,
+    code: "BAD_REQUEST",
+  });
+});
+
+it.each([" ", "\u200B\u2800", "a\0b", "a\uD800b", "a".repeat(81)])(
+  "refuses the name %j",
+  async (name) => {
+    const { browse, path } = await signInAsAdmin();
+    await expect(
+      answerOf(await send(browse, "POST", path, { name, audience: everyone })),
+    ).resolves.toStrictEqual({ status: 400, code: "BAD_REQUEST" });
+  },
+);

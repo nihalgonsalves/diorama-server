@@ -7,6 +7,8 @@ export type BrowserSession = SignedInMember & {
   canAskProvider: boolean;
 };
 
+export type OrgSession = Pick<BrowserSession, "principal" | "orgRole">;
+
 export type ListedSession = {
   publicId: string;
   browser: string | undefined;

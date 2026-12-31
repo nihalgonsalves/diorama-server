@@ -319,6 +319,14 @@ CREATE TABLE public.memberships (
     CONSTRAINT memberships_role CHECK ((role = ANY (ARRAY['member'::text, 'admin'::text])))
 );
 
+CREATE TABLE public.org_events (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    org_id uuid NOT NULL,
+    actor_id uuid,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    detail jsonb NOT NULL
+);
+
 CREATE TABLE public.orgs (
     id uuid DEFAULT uuidv7() NOT NULL,
     slug text NOT NULL,
@@ -572,6 +580,9 @@ ALTER TABLE ONLY public.membership_groups
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_pkey PRIMARY KEY (user_id, org_id);
 
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.org_publishes
     ADD CONSTRAINT org_publishes_pkey PRIMARY KEY (org_id);
 
@@ -738,6 +749,10 @@ CREATE INDEX invitations_invited_by_index ON public.invitations USING btree (inv
 CREATE INDEX membership_groups_group_id_index ON public.membership_groups USING btree (group_id);
 
 CREATE INDEX memberships_org_id_index ON public.memberships USING btree (org_id);
+
+CREATE INDEX org_events_actor_id_index ON public.org_events USING btree (actor_id);
+
+CREATE INDEX org_events_org_id_created_at_id_index ON public.org_events USING btree (org_id, created_at, id);
 
 CREATE INDEX page_documents_diorama_id_collection_path_index ON public.page_documents USING btree (diorama_id, collection, path);
 
@@ -927,6 +942,12 @@ ALTER TABLE ONLY public.memberships
 
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_actor_id_users_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.org_publishes
     ADD CONSTRAINT org_publishes_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;

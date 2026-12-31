@@ -27,9 +27,9 @@ export const librarySchema = listDioramasOutputSchema
 
 export type Library = z.infer<typeof librarySchema>;
 
-export const deletedInputSchema = z.object({ page: pageNumberSchema.optional() });
+export const pagedInputSchema = z.object({ page: pageNumberSchema.optional() });
 
-export type DeletedInput = z.infer<typeof deletedInputSchema>;
+export type PagedInput = z.infer<typeof pagedInputSchema>;
 
 export const deletedListSchema = z.object({
   dioramas: z.array(deletedSummarySchema),

@@ -2,7 +2,7 @@ import { type DioramaAction, minimumRoles, roleAllows } from "./diorama-actions.
 import { type DioramaOwner, isOwnedBy } from "./diorama-owner.ts";
 import type { Principal } from "./principal.ts";
 import { type GuestRole, highestRole, type Role, type SharedRole } from "./roles.ts";
-import type { BrowserSession } from "./session-store.ts";
+import type { OrgSession } from "./session-store.ts";
 
 export type Standing =
   | { kind: "member"; userId: string; sharedRoles: readonly SharedRole[] }
@@ -80,16 +80,8 @@ export const authorize = <Action extends DioramaAction, Diorama extends Authoriz
   return isDeleted ? notFound : { outcome: "forbidden", role, minimumRole: minimumRoles[action] };
 };
 
-/** Roles change only at sign-in, so this bounds how long a removed admin keeps theirs. */
-const adminSignInLifetime = Temporal.Duration.from({ minutes: 5 });
-
 export const authorizeOrg = (
-  { principal, orgRole, signedInAt }: BrowserSession,
+  { principal, orgRole }: OrgSession,
   orgId: string,
-): "allowed" | "sign-in-again" | "refused" => {
-  if (principal.orgId !== orgId || orgRole !== "admin") return "refused";
-  const expiresAt = signedInAt.add(adminSignInLifetime);
-  return Temporal.Instant.compare(Temporal.Now.instant(), expiresAt) < 0
-    ? "allowed"
-    : "sign-in-again";
-};
+): "allowed" | "refused" =>
+  principal.orgId === orgId && orgRole === "admin" ? "allowed" : "refused";

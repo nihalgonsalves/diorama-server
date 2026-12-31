@@ -12,6 +12,7 @@ const browsers = [
 /** These test the app's own logic, which doesn't depend on the browser. */
 const chromiumOnly = [
   "account",
+  "admin",
   "deletion",
   "diorama-menu",
   "drafts",

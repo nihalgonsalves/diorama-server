@@ -1,5 +1,6 @@
 import type { RecordedSignIn } from "@diorama-server/core/auth/member-store";
 import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
+import type { OrgSession } from "@diorama-server/core/auth/session-store";
 import { createContentHosts } from "@diorama-server/core/content/content-hosts";
 import type { Org } from "@diorama-server/core/orgs/org-store";
 import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-error";
@@ -16,6 +17,7 @@ import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
 import type { Mode, SignUp } from "../modes/mode.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
+import type { ActivityData, SpacesData } from "../routes/admin-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData } from "../routes/index-page.ts";
 import type { InvitationData } from "../routes/invitation-page.ts";
@@ -73,6 +75,9 @@ export type PageContext = {
     deleted: DeletedData;
     connectedApps: ConnectedAppsData;
     signedInBrowsers: SignedInBrowsersData;
+    adminAccess: (session: OrgSession) => Promise<"allowed" | "refused">;
+    spaces: SpacesData;
+    activity: ActivityData;
     invitation: InvitationData;
     unsubscribingEmail: (token: string) => Promise<string | undefined>;
     orgOf: (principal: Principal) => Promise<Org>;
@@ -157,6 +162,9 @@ export const createPages = ({
     deleted: throwingLoggable(data.deleted),
     connectedApps: throwingLoggable(data.connectedApps),
     signedInBrowsers: throwingLoggable(data.signedInBrowsers),
+    adminAccess: throwingLoggable(data.adminAccess),
+    spaces: throwingLoggable(data.spaces),
+    activity: throwingLoggable(data.activity),
     invitation: throwingLoggable(data.invitation),
     unsubscribingEmail: throwingLoggable(data.unsubscribingEmail),
     orgOf: throwingLoggable(data.orgOf),

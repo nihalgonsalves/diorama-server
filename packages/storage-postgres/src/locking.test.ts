@@ -1,5 +1,6 @@
-import { type OrgMember, orgUserOf } from "@diorama-server/core/auth/principal";
+import { type OrgMember, type OrgRole, orgUserOf } from "@diorama-server/core/auth/principal";
 import { locationOf } from "@diorama-server/core/content/file-store";
+import type { DataRules } from "@diorama-server/core/data/data-rules";
 import {
   accessTo,
   createTestOrg,
@@ -13,7 +14,7 @@ import {
   signInNow,
   signInTestMember,
 } from "@diorama-server/core/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { lockMembers } from "./access.ts";
@@ -32,6 +33,7 @@ import {
   orgs,
   spaces,
   storedFiles,
+  users,
 } from "./schema.ts";
 import { usePostgresStorage } from "./test-storage.ts";
 import { useTestDatabase, waitForBlockedQuery } from "./testing.ts";
@@ -126,6 +128,112 @@ it("a publish is refused even if its editor's group is still being removed when 
   );
   await expect(publishing).resolves.toStrictEqual({ outcome: "not-found" });
 });
+
+const setUpSpace = async () => {
+  const orgId = await createTestOrg(storage());
+  const signIn = async (subject: string, groupName: string, orgRole: OrgRole = "member") =>
+    signInTestMember(storage(), orgId, { subject, groups: [groupName], orgRole });
+  const [admin, bob] = [await signIn("admin", "leads", "admin"), await signIn("bob", "design")];
+  const audienceOf = async (name: string) => {
+    const [group] = await getDb()
+      .select()
+      .from(groups)
+      .where(and(eq(groups.orgId, orgId), eq(groups.name, name)));
+    if (!group) throw new Error("The sign-in recorded no group");
+    return { type: "group" as const, groupId: group.id };
+  };
+  const audience = await audienceOf("leads");
+  await storage().spaces.createSpace(admin, {
+    name: "Handbook",
+    audience: await audienceOf("design"),
+  });
+  const [space] = await getDb().select().from(spaces).where(eq(spaces.orgId, orgId));
+  if (!space) throw new Error("There is no space");
+  const dataRules: DataRules = [{ path: "votes", read: "editor", write: "editor" }];
+  const { id, currentVersion } = await publishTestPage(storage(), bob, dataRules);
+  await getDb()
+    .update(dioramas)
+    .set({ ownerId: null, spaceId: space.id })
+    .where(eq(dioramas.id, id));
+  const facts = { id, orgId, owner: { type: "space", spaceId: space.id } as const, dataRules };
+  const access = {
+    read: accessTo(bob, "read", facts, ["editor"]),
+    comment: accessTo(bob, "comment", facts, ["editor"]),
+    publish: accessTo(bob, "publish", facts, ["editor"]),
+  };
+  return {
+    admin,
+    bobId: bob.id,
+    dioramaId: id,
+    changeAudience: async () =>
+      storage().spaces.changeSpace(admin, { spaceId: space.id, audience }),
+    writes: {
+      "page data write": async () =>
+        storage().contentServer.data.write(access.read, {
+          writes: [{ op: "set", path: "votes/a", data: { choice: 1 }, ifVersion: null }],
+        }),
+      publish: async () =>
+        storage().dioramas.publishVersion(access.publish, {
+          baseVersionId: currentVersion.id,
+          page: {},
+          dataRules,
+          files: [{ path: "index.html", sha256: "0", size: 0, contentType: "text/html" }],
+          resolves: undefined,
+        }),
+      comment: async () =>
+        storage().comments.create(
+          access.comment,
+          {
+            versionId: currentVersion.id,
+            threadId: undefined,
+            agent: undefined,
+            viaApp: undefined,
+            body: "Hi",
+            anchor: undefined,
+          },
+          { count: 1, since: Temporal.Now.instant() },
+        ),
+    },
+  };
+};
+
+describe.each(["page data write", "publish", "comment"] as const)(
+  "a %s through a space's old audience",
+  (kind) => {
+    it("is refused if the change of audience comes first", async () => {
+      const { admin, dioramaId, changeAudience, writes } = await setUpSpace();
+      const { changing, writing } = await getDb().transaction(async (tx) => {
+        // Holds up the change after it takes its locks, when it records its event.
+        await tx.select().from(orgs).where(eq(orgs.id, admin.orgId)).for("update");
+        const change = changeAudience();
+        await waitForBlockedQuery(getDb());
+        const write = writes[kind]();
+        await waitForBlockedQuery(getDb(), 2);
+        return { changing: change, writing: write };
+      });
+      await expect(changing).resolves.toStrictEqual({ outcome: "saved" });
+      await expect(writing).resolves.toStrictEqual({ outcome: "not-found" });
+      await expect(getDb().$count(comments, eq(comments.dioramaId, dioramaId))).resolves.toBe(0);
+    });
+
+    it("finishes before a change of audience that comes second commits", async () => {
+      const { bobId, changeAudience, writes } = await setUpSpace();
+      const order: string[] = [];
+      const { changing, writing } = await getDb().transaction(async (tx) => {
+        // Holds up the write after it takes its locks, when it records its author.
+        await tx.select().from(users).where(eq(users.id, bobId)).for("update");
+        const write = writes[kind]().finally(() => order.push("write"));
+        await waitForBlockedQuery(getDb());
+        const change = changeAudience().finally(() => order.push("change"));
+        await waitForBlockedQuery(getDb(), 2);
+        return { changing: change, writing: write };
+      });
+      await expect(writing).resolves.not.toMatchObject({ outcome: "not-found" });
+      await expect(changing).resolves.toStrictEqual({ outcome: "saved" });
+      expect(order).toStrictEqual(["write", "change"]);
+    });
+  },
+);
 
 const signInWithIssuers = async (subject: string) => {
   const { owner: member } = await setUp(subject);

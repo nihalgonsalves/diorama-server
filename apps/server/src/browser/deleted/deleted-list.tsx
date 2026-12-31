@@ -11,7 +11,7 @@ import { button } from "#styled-system/recipes";
 
 import type { DeletedSummary } from "../../shared/diorama-tools.ts";
 import { emptyListStyle } from "../../shared/empty-list.tsx";
-import type { deletedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
+import type { pagedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
@@ -86,7 +86,7 @@ export const DeletedList = ({
 }: {
   orgSlug: string;
   page: number;
-  input: z.input<typeof deletedInputSchema>;
+  input: z.input<typeof pagedInputSchema>;
   rendered: Rendered<Deleted>;
 }) => {
   const { data: { dioramas, has_next: hasNext } = rendered.data, now } = useLiveQuery(

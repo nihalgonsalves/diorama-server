@@ -10,6 +10,7 @@ import {
 import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import type { OrgEventDetail } from "@diorama-server/core/orgs/org-events";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
@@ -234,6 +235,23 @@ export const spaces = table(
       "spaces_audience",
       sql`case ${row.audience} when 'group' then ${row.groupId} is not null when 'everyone' then ${row.groupId} is null else false end`,
     ),
+  ],
+);
+
+export const orgEvents = table(
+  "org_events",
+  {
+    id: newId(),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    actorId: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdAt: instantDefaultNow(),
+    detail: json().$type<OrgEventDetail>().notNull(),
+  },
+  (row) => [
+    index("org_events_org_id_created_at_id_index").on(row.orgId, row.createdAt, row.id),
+    index("org_events_actor_id_index").on(row.actorId),
   ],
 );
 

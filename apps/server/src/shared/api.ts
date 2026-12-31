@@ -34,7 +34,7 @@ import {
   inviteResultSchema,
 } from "./invitations.ts";
 import {
-  deletedInputSchema,
+  pagedInputSchema,
   deletedListSchema,
   libraryInputSchema,
   librarySchema,
@@ -52,6 +52,12 @@ import {
   saveSharingInputSchema,
 } from "./sharing.ts";
 import { signedInBrowserSchema } from "./signed-in-browsers.ts";
+import {
+  changeSpaceInputSchema,
+  createSpaceInputSchema,
+  spaceListInputSchema,
+  spaceListSchema,
+} from "./spaces.ts";
 import { authorshipSchema } from "./untrusted.ts";
 
 export const apiPrefix = "/api";
@@ -353,7 +359,7 @@ export const apiContract = {
     watchDeleted: procedure
       .route({ method: "GET", path: "/library/deleted/events" })
       .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
-      .input(deletedInputSchema)
+      .input(pagedInputSchema)
       .output(eventIterator(deletedListSchema)),
   },
   /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
@@ -385,6 +391,21 @@ export const apiContract = {
       path: "/signed-in-browsers/sign-out-others",
       successStatus: 204,
     }),
+  },
+  /** Not for views, whose procedures are MCP tools: only a person in their browser acts as an admin. */
+  spaces: {
+    list: procedure
+      .route({ method: "GET", path: "/orgs/{org_id}/spaces" })
+      .input(spaceListInputSchema)
+      .output(spaceListSchema),
+    create: procedure
+      .route({ method: "POST", path: "/orgs/{org_id}/spaces", successStatus: 201 })
+      .input(createSpaceInputSchema)
+      .output(spaceListSchema),
+    change: procedure
+      .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}" })
+      .input(changeSpaceInputSchema)
+      .output(spaceListSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

@@ -507,6 +507,20 @@ CREATE TABLE `memberships` (
 
 CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
 
+CREATE TABLE `org_events` (
+	`id` text PRIMARY KEY,
+	`org_id` text NOT NULL,
+	`actor_id` text,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`detail` text NOT NULL,
+	CONSTRAINT `fk_org_events_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_org_events_actor_id_users_id_fk` FOREIGN KEY (`actor_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+);
+
+CREATE INDEX `org_events_actor_id_index` ON `org_events` (`actor_id`);
+
+CREATE INDEX `org_events_org_id_created_at_id_index` ON `org_events` (`org_id`,`created_at`,`id`);
+
 CREATE TABLE `org_publishes` (
 	`org_id` text PRIMARY KEY,
 	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,

@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "f48e2b53-ba55-4879-96f7-e9a7acdec5bb",
+  "id": "d1db85fa-4b08-49b7-96e6-976747f6c9a3",
   "prevIds": ["7d403e9d-d3f7-421e-b21b-a3b955f0a41c"],
   "footprints": [
     {
@@ -383,6 +383,85 @@
         "n|type|public.org_members"
       ],
       "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "org_events"],
+      "writes": [
+        "s|tbl|public.org_events",
+        "n|tbl|public.org_events",
+        "e|tbl|public.org_events",
+        "n|rel|public.org_events",
+        "n|type|public.org_events",
+        "n|rel|public.org_events_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "org_events", "org_events_org_id_created_at_id_index"],
+      "writes": [
+        "s|idx|public.org_events_org_id_created_at_id_index",
+        "n|idx|public.org_events_org_id_created_at_id_index",
+        "e|idx|public.org_events_org_id_created_at_id_index",
+        "n|rel|public.org_events_org_id_created_at_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.org_events",
+        "n|sch|public",
+        "n|col|public.org_events.org_id",
+        "n|col|public.org_events.created_at",
+        "n|col|public.org_events.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "org_events", "org_events_actor_id_index"],
+      "writes": [
+        "s|idx|public.org_events_actor_id_index",
+        "n|idx|public.org_events_actor_id_index",
+        "e|idx|public.org_events_actor_id_index",
+        "n|rel|public.org_events_actor_id_index"
+      ],
+      "reads": ["n|tbl|public.org_events", "n|sch|public", "n|col|public.org_events.actor_id"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "org_events"],
+      "writes": [
+        "s|fk|public.org_events.org_events_org_id_orgs_id_fkey",
+        "n|fk|public.org_events.org_events_org_id_orgs_id_fkey",
+        "e|fk|public.org_events.org_events_org_id_orgs_id_fkey",
+        "n|con|public.org_events.org_events_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.org_events",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.org_events.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "org_events"],
+      "writes": [
+        "s|fk|public.org_events.org_events_actor_id_users_id_fkey",
+        "n|fk|public.org_events.org_events_actor_id_users_id_fkey",
+        "e|fk|public.org_events.org_events_actor_id_users_id_fkey",
+        "n|con|public.org_events.org_events_actor_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.org_events",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.org_events.actor_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
     }
   ],
   "deltas": [
@@ -1011,6 +1090,198 @@
       "key": "views\u0000[\"public\",\"org_members\"]",
       "set": {
         "definition": "select \"memberships\".\"user_id\", \"memberships\".\"org_id\", \"orgs\".\"slug\", \"memberships\".\"role\", \"users\".\"email\", \"users\".\"name\", array(select \"groups\".\"name\" from \"membership_groups\" inner join \"groups\" on \"groups\".\"id\" = \"membership_groups\".\"group_id\" where ((\"membership_groups\".\"user_id\" = \"memberships\".\"user_id\") and (\"membership_groups\".\"org_id\" = \"memberships\".\"org_id\")) order by \"groups\".\"name\") as \"groups\" from \"memberships\" inner join \"users\" on \"users\".\"id\" = \"memberships\".\"user_id\" inner join \"orgs\" on \"orgs\".\"id\" = \"memberships\".\"org_id\""
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "org_events",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "actor_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "clock_timestamp()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "detail",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_events_org_id_created_at_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_events_actor_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "actor_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_events_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_events_actor_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["actor_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "org_events",
+        "name": "org_events_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
       }
     }
   ]

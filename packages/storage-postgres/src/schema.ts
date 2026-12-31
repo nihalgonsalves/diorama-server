@@ -7,6 +7,7 @@ import {
 } from "@diorama-server/core/auth/roles";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import type { OrgEventDetail } from "@diorama-server/core/orgs/org-events";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
@@ -235,6 +236,24 @@ export const spaces = pgTable(
       sql`case ${table.audience} when 'group' then ${table.groupId} is not null when 'everyone' then ${table.groupId} is null else false end`,
     ),
   ],
+);
+
+export const orgEvents = pgTable(
+  "org_events",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    actorId: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamptz()
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    detail: jsonb().$type<OrgEventDetail>().notNull(),
+  },
+  (table) => [index().on(table.orgId, table.createdAt, table.id), index().on(table.actorId)],
 );
 
 export const orgMembers = pgView("org_members").as((qb) => {

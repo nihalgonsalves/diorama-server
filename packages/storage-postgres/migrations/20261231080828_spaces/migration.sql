@@ -45,6 +45,18 @@ ALTER TABLE "diorama_versions" DROP CONSTRAINT "diorama_versions_created_by_user
 ALTER TABLE "dioramas" ADD CONSTRAINT "dioramas_one_owner" CHECK (("owner_id" is null) <> ("space_id" is null));--> statement-breakpoint
 CREATE VIEW "live_dioramas" AS (select "id", "org_id", "owner_id", "space_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null));--> statement-breakpoint
 CREATE VIEW "org_members" AS (select "memberships"."user_id", "memberships"."org_id", "orgs"."slug", "memberships"."role", "users"."email", "users"."name", array(select "groups"."name" from "membership_groups" inner join "groups" on "groups"."id" = "membership_groups"."group_id" where (("membership_groups"."user_id" = "memberships"."user_id") and ("membership_groups"."org_id" = "memberships"."org_id")) order by "groups"."name") as "groups" from "memberships" inner join "users" on "users"."id" = "memberships"."user_id" inner join "orgs" on "orgs"."id" = "memberships"."org_id");--> statement-breakpoint
+CREATE TABLE "org_events" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
+	"org_id" uuid NOT NULL,
+	"actor_id" uuid,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"detail" jsonb NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX "org_events_org_id_created_at_id_index" ON "org_events" ("org_id","created_at","id");--> statement-breakpoint
+CREATE INDEX "org_events_actor_id_index" ON "org_events" ("actor_id");--> statement-breakpoint
+ALTER TABLE "org_events" ADD CONSTRAINT "org_events_org_id_orgs_id_fkey" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE CASCADE;--> statement-breakpoint
+ALTER TABLE "org_events" ADD CONSTRAINT "org_events_actor_id_users_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "users"("id") ON DELETE SET NULL;--> statement-breakpoint
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'diorama_content') THEN

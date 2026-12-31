@@ -22,6 +22,7 @@ const styles = {
     variants: {
       width: {
         wide: { maxWidth: "[72rem]" },
+        medium: { maxWidth: "[43rem]" },
         narrow: { maxWidth: "[35rem]" },
         card: { maxWidth: "[28rem]" },
       },
@@ -50,7 +51,7 @@ export const PageLayout = ({
   </div>
 );
 
-export type MainWidth = "wide" | "narrow" | "card";
+export type MainWidth = "wide" | "medium" | "narrow" | "card";
 
 export const PageMain = ({
   width = "wide",

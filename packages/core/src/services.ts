@@ -17,6 +17,9 @@ import type { DeliveryScheduler } from "./events/delivery-scheduler.ts";
 import { createReadAsGrant } from "./events/read-as-grant.ts";
 import type { EventSubscriptionStore } from "./events/subscription-store.ts";
 import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-deliveries.ts";
+import type { OrgStore } from "./orgs/org-store.ts";
+import { createSpaceService } from "./orgs/space-service.ts";
+import type { SpaceStore } from "./orgs/space-store.ts";
 import { createInvitationService, type SendInvitation } from "./sharing/invitation-service.ts";
 import type { InvitationStore } from "./sharing/invitation-store.ts";
 import { createAgentProposalService } from "./sharing/proposal-service.ts";
@@ -38,6 +41,8 @@ export const createServices = ({
   commentEvents,
   eventSubscriptions,
   oauth,
+  orgs,
+  spaces,
   deliveryScheduler,
   webhooks,
   sendInvitation,
@@ -55,6 +60,8 @@ export const createServices = ({
   commentEvents: CommentEventStore;
   eventSubscriptions: EventSubscriptionStore;
   oauth: Pick<OAuthStore, "getGrantMember">;
+  orgs: Pick<OrgStore, "getOrg">;
+  spaces: SpaceStore;
   deliveryScheduler: DeliveryScheduler;
   webhooks: WebhookPorts;
   sendInvitation?: SendInvitation | undefined;
@@ -93,6 +100,7 @@ export const createServices = ({
       invitationsFor,
     }),
     invitationsFor,
+    spacesFor: createSpaceService({ orgs, spaces }),
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

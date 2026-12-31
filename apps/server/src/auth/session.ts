@@ -1,11 +1,6 @@
-import {
-  type OrgMember,
-  type OrgRole,
-  type SignedInMember,
-  signInOf,
-} from "@diorama-server/core/auth/principal";
+import { type OrgMember, type SignedInMember, signInOf } from "@diorama-server/core/auth/principal";
 import { sameOriginPath } from "@diorama-server/core/auth/same-origin-path";
-import type { SessionStore } from "@diorama-server/core/auth/session-store";
+import type { OrgSession, SessionStore } from "@diorama-server/core/auth/session-store";
 import { generateSecret, hashSecret } from "@diorama-server/core/crypto/secrets";
 import { returnPathSchema } from "@diorama-server/protocol/shell";
 import { zValidator } from "@hono/zod-validator";
@@ -57,10 +52,12 @@ const loginQuerySchema = z.object({
   account: accountChoiceSchema,
 });
 
-export type SessionEnv = { Variables: { principal: OrgMember; sessionIdHash: string } };
+export type SignedInSession = OrgSession & { sessionIdHash: string };
+
+export type SessionEnv = { Variables: SignedInSession };
 
 export type OptionalSessionEnv = {
-  Variables: { signedIn?: { principal: OrgMember; orgRole: OrgRole; sessionIdHash: string } };
+  Variables: { signedIn?: SignedInSession };
 };
 
 const signInFailed = (c: Context) => c.text("Signing in failed. Try again.", 502);
@@ -202,6 +199,7 @@ export const createBrowserSessions = ({
       const session = await liveSession(c);
       if (!session) return refuse(c);
       c.set("principal", session.principal);
+      c.set("orgRole", session.orgRole);
       c.set("sessionIdHash", session.idHash);
       return next();
     });
