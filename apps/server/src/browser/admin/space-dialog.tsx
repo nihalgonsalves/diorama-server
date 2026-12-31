@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation } from "@tanstack/react-query";
-import { ShieldAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { Building2, ShieldAlert, Users } from "lucide-react";
+import { useState } from "react";
 
 import { css, cx } from "#styled-system/css";
 import { flex, hstack } from "#styled-system/patterns";
@@ -10,8 +10,8 @@ import { button } from "#styled-system/recipes";
 import { dialogStyles } from "../../shared/dialog.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
 import { iconStyle } from "../../shared/icon.ts";
-import { inputStyle } from "../../shared/input.ts";
 import { countOf } from "../../shared/locale.ts";
+import { RadioList, type RadioOption } from "../../shared/radio-list.tsx";
 import {
   maxSpaceNameLength,
   spaceNameSchema,
@@ -19,8 +19,8 @@ import {
   type SpaceAudience,
   type SpaceList,
 } from "../../shared/spaces.ts";
+import { TextField } from "../../shared/text-field.tsx";
 import { orpc } from "../api-client.ts";
-import { hintStyle } from "../sharing/dialog-styles.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { audienceOf, diorama, isSameAudience, person } from "./audience.ts";
@@ -35,14 +35,7 @@ const styles = {
     fontWeight: "semibold",
   }),
   form: flex({ direction: "column", gap: "4" }),
-  field: flex({ direction: "column", gap: "1" }),
   label: css({ fontWeight: "medium" }),
-  choices: flex({ direction: "column", gap: "2", margin: "0", padding: "0", borderStyle: "none" }),
-  legend: css({ padding: "0", marginBottom: "1", fontWeight: "medium" }),
-  choice: hstack({ gap: "2" }),
-  radio: css({ accentColor: "background-brand", flexShrink: "0", margin: "0" }),
-  choiceLabel: css({ minWidth: "0", overflowWrap: "anywhere" }),
-  group: flex({ direction: "column", gap: "1", paddingInlineStart: "6" }),
   box: css({
     padding: "3",
     borderRadius: "md",
@@ -118,6 +111,38 @@ const Consequences = ({
   );
 };
 
+const everyone = "everyone";
+
+const audienceOptions = (
+  { people, groups }: SpaceList,
+  orgName: string,
+  current: SpaceAudience | undefined,
+): (RadioOption<string> & { audience: SpaceAudience })[] => {
+  const isCurrent = ({ id }: { id: string }) =>
+    current?.type === "group" && current.group_id === id;
+  // The current group comes first, because it could otherwise be scrolled out of view.
+  const offered = [
+    ...groups.filter(isCurrent),
+    ...groups.filter((group) => group.people > 0 && !isCurrent(group)),
+  ];
+  return [
+    {
+      value: everyone,
+      audience: { type: "everyone" },
+      label: `Everyone in ${orgName}`,
+      detail: countOf(people, person),
+      Icon: Building2,
+    },
+    ...offered.map((group) => ({
+      value: group.id,
+      audience: { type: "group" as const, group_id: group.id },
+      label: <bdi>{withVisibleCharacters(group.name)}</bdi>,
+      detail: countOf(group.people, person),
+      Icon: Users,
+    })),
+  ];
+};
+
 type Settings = { name: string; audience: SpaceAudience };
 
 const SpaceForm = ({
@@ -135,90 +160,35 @@ const SpaceForm = ({
   hasFailed: boolean;
   onSave: (settings: Settings) => void;
 }) => {
-  const ids = { name: useId(), group: useId(), everyone: useId() };
   const [name, setName] = useState(space?.name ?? "");
-  const [type, setType] = useState<SpaceAudience["type"]>(space?.audience.type ?? "everyone");
-  const currentGroupId = space?.audience.type === "group" ? space.audience.group_id : undefined;
-  const [groupId, setGroupId] = useState(currentGroupId);
-  const groups = list.groups.filter(({ id, people }) => people > 0 || id === currentGroupId);
-  const group = groups.find(({ id }) => id === groupId);
-  const audience: SpaceAudience | undefined =
-    type === "everyone" ? { type } : group && { type, group_id: group.id };
-  const isComplete = spaceNameSchema.safeParse(name).success && audience !== undefined;
+  const [chosen, setChosen] = useState<string>(
+    space?.audience.type === "group" ? space.audience.group_id : everyone,
+  );
+  const options = audienceOptions(list, org.name, space?.audience);
+  const audience = options.find(({ value }) => value === chosen)?.audience;
+  const parsedName = spaceNameSchema.safeParse(name);
 
   return (
     <form
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault();
-        if (isComplete && !isSaving) onSave({ name: name.trim(), audience });
+        if (parsedName.success && audience && !isSaving)
+          onSave({ name: parsedName.data, audience });
       }}
     >
-      <label className={styles.field} htmlFor={ids.name}>
-        <span className={styles.label}>Name</span>
-        <input
-          id={ids.name}
-          className={inputStyle}
-          value={name}
-          maxLength={maxSpaceNameLength}
-          placeholder="Design handbook"
-          autoComplete="off"
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-        />
-      </label>
-      <fieldset className={styles.choices}>
-        <legend className={styles.legend}>Who can use it</legend>
-        <label className={styles.choice} htmlFor={ids.everyone}>
-          <input
-            id={ids.everyone}
-            type="radio"
-            name="audience"
-            className={styles.radio}
-            checked={type === "everyone"}
-            onChange={() => {
-              setType("everyone");
-            }}
-          />
-          <span className={styles.choiceLabel}>Everyone in {org.name}</span>
-        </label>
-        <label className={styles.choice} htmlFor={ids.group}>
-          <input
-            id={ids.group}
-            type="radio"
-            name="audience"
-            className={styles.radio}
-            checked={type === "group"}
-            onChange={() => {
-              setType("group");
-            }}
-          />
-          One group
-        </label>
-        {type === "group" && (
-          <div className={styles.group}>
-            <select
-              aria-label="Group"
-              className={inputStyle}
-              value={groupId ?? ""}
-              onChange={(event) => {
-                setGroupId(groups.find(({ id }) => id === event.target.value)?.id);
-              }}
-            >
-              <option value="">Choose a group</option>
-              {groups.map(({ id, name: groupName, people }) => (
-                <option key={id} value={id}>
-                  {withVisibleCharacters(groupName)} · {countOf(people, person)}
-                </option>
-              ))}
-            </select>
-            <span className={hintStyle}>
-              A group appears here once someone in it has signed in.
-            </span>
-          </div>
-        )}
-      </fieldset>
+      <TextField
+        label="Name"
+        value={name}
+        error={
+          name.trim() === "" || parsedName.success ? undefined : parsedName.error.issues[0]?.message
+        }
+        maxLength={maxSpaceNameLength}
+        placeholder="Design handbook"
+        autoComplete="off"
+        onValueChange={setName}
+      />
+      <RadioList legend="Who can use it" options={options} value={chosen} onChange={setChosen} />
       {space && audience && !isSameAudience(space.audience, audience) && (
         <Consequences space={space} to={audience} list={list} orgName={org.name} />
       )}
@@ -236,7 +206,7 @@ const SpaceForm = ({
         <button
           type="submit"
           className={button({ variant: "primary" })}
-          disabled={!isComplete || isSaving}
+          disabled={!parsedName.success || !audience || isSaving}
         >
           {space ? "Save" : "Create space"}
         </button>

@@ -1,15 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { css, cx } from "#styled-system/css";
+import { css } from "#styled-system/css";
 import { flex, hstack } from "#styled-system/patterns";
-import { button } from "#styled-system/recipes";
 
-import { iconStyle } from "../../shared/icon.ts";
-import { CardRow } from "../../shared/section.tsx";
+import { iconStyle } from "./icon.ts";
+import { CardRow } from "./section.tsx";
 
 const styles = {
-  row: hstack({ gap: "3" }),
+  row: hstack({ gap: "3", flexWrap: "wrap" }),
   icon: css({
     display: "grid",
     placeItems: "center",
@@ -20,10 +19,11 @@ const styles = {
     background: "background-secondary",
     color: "text-secondary",
   }),
-  details: css({ flex: "1", minWidth: "0" }),
+  content: css({ flex: "[1 1 8rem]", minWidth: "0" }),
+  action: hstack({ gap: "3", marginInlineStart: "[auto]" }),
   nameLine: flex({ wrap: "wrap", align: "center", columnGap: "2", rowGap: "1" }),
   name: css({ minWidth: "0", fontWeight: "medium", overflowWrap: "anywhere" }),
-  activity: css({
+  detail: css({
     marginTop: "0.5",
     color: "text-secondary",
     fontSize: "text-xs",
@@ -31,34 +31,34 @@ const styles = {
   }),
 };
 
-export const quietButton = cx(button({ variant: "ghost" }), css({ flexShrink: "0" }));
-
-export const AccountRow = ({
+export const ItemRow = ({
   icon: Icon,
   name,
   tags,
-  activity,
+  detail,
   action,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   name: string;
-  tags: ReactNode;
-  activity: string;
+  tags?: ReactNode;
+  detail: ReactNode;
   action: ReactNode;
 }) => (
   <CardRow>
     <div className={styles.row}>
-      <span className={styles.icon}>
-        <Icon className={iconStyle} aria-hidden="true" />
-      </span>
-      <div className={styles.details}>
+      {Icon && (
+        <span className={styles.icon}>
+          <Icon className={iconStyle} aria-hidden="true" />
+        </span>
+      )}
+      <div className={styles.content}>
         <div className={styles.nameLine}>
           <bdi className={styles.name}>{name}</bdi>
           {tags}
         </div>
-        <div className={styles.activity}>{activity}</div>
+        <div className={styles.detail}>{detail}</div>
       </div>
-      {action}
+      <div className={styles.action}>{action}</div>
     </div>
   </CardRow>
 );

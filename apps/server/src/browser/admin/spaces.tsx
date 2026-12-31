@@ -10,11 +10,11 @@ import { flex } from "#styled-system/patterns";
 
 import { emptyListStyle } from "../../shared/empty-list.tsx";
 import { iconStyle } from "../../shared/icon.ts";
+import { ItemRow } from "../../shared/item-row.tsx";
 import { countOf } from "../../shared/locale.ts";
 import { CardRows } from "../../shared/section.tsx";
 import type { Space, SpaceList } from "../../shared/spaces.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
-import { AccountRow } from "../account/account-row.tsx";
 import { orpc } from "../api-client.ts";
 import type { Rendered } from "../live-query.ts";
 import { PendingButton } from "../pending-button.tsx";
@@ -106,7 +106,7 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
               const audience = audienceOf(space.audience, list, org.name);
               const name = withVisibleCharacters(space.name);
               return (
-                <AccountRow
+                <ItemRow
                   key={space.id}
                   icon={Box}
                   name={name}
@@ -116,7 +116,7 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
                       orgName={org.name}
                     />
                   }
-                  activity={`${countOf(audience.people, person)} · ${countOf(space.dioramas, diorama)}`}
+                  detail={`${countOf(audience.people, person)} · ${countOf(space.dioramas, diorama)}`}
                   action={
                     <PendingButton
                       variant="ghost"

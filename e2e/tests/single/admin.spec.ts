@@ -29,11 +29,9 @@ test("an admin creates a space and opens it to themselves, and the log shows it"
   const creating = page.getByRole("dialog", { name: "New space" });
   await creating.getByRole("textbox", { name: "Name" }).fill(name);
   await expect(creating.getByRole("radio", { name: "Everyone in Diorama E2E" })).toBeChecked();
-  await creating.getByRole("radio", { name: "One group" }).check();
-  await expect(creating.getByRole("button", { name: "Create space" })).toBeDisabled();
-  await creating
-    .getByRole("combobox", { name: "Group" })
-    .selectOption({ label: "design · 1 person" });
+  const design = creating.getByRole("radio", { name: "design", exact: true });
+  await expect(design).toHaveAccessibleDescription("1 person");
+  await design.check();
   await creating.getByRole("button", { name: "Create space" }).click();
   await expect(space).toContainText("design");
 
