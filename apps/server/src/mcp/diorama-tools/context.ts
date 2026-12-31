@@ -10,7 +10,7 @@ export type DioramaToolsContext = {
   config: Config;
   principal: OrgMember;
   oauthGrantId: string;
-  getOrg: () => Promise<Org>;
+  orgKind: Org["kind"];
   dioramas: DioramaService;
   contentAccess: ContentAccess;
   viewerResources: ViewerResources;

@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from "node:crypto";
 
 import { notFound } from "@diorama-server/core/auth/authorization";
+import type { DioramaOwner } from "@diorama-server/core/auth/diorama-owner";
 import { orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { DataRules } from "@diorama-server/core/data/data-rules";
@@ -42,7 +43,9 @@ import {
   hasOwnEntry,
   isEntryOf,
   isEveryoneEntry,
+  isInSpaceAudience,
   isMember,
+  ownerOf,
   standingOf,
   readDataRules,
   recheckAccess,
@@ -88,6 +91,7 @@ import {
   invitations,
   memberships,
   orgPublishes,
+  spaces,
   storedFiles,
   users,
   versionFiles,
@@ -98,7 +102,7 @@ const dioramaRowColumns = {
   id: dioramas.id,
   orgId: dioramas.orgId,
   orgSlug: slugOfOrg(dioramas.orgId),
-  ownerId: dioramas.ownerId,
+  owner: ownerOf(dioramas),
   updatedAt: dioramas.updatedAt,
   archivedAt: dioramas.archivedAt,
   deletedAt: dioramas.deletedAt,
@@ -128,8 +132,8 @@ const contains = (term: string) => sql`instr(${dioramaVersions.searchText}, ${fo
 
 type DioramaRow = Pick<
   typeof dioramas.$inferSelect,
-  Exclude<keyof typeof dioramaRowColumns, "orgSlug">
-> & { orgSlug: string };
+  Exclude<keyof typeof dioramaRowColumns, "orgSlug" | "owner">
+> & { orgSlug: string; owner: DioramaOwner };
 type VersionRow = Pick<
   typeof dioramaVersions.$inferSelect,
   Exclude<keyof ReturnType<typeof versionColumnsFor>, "contentContributors">
@@ -142,6 +146,7 @@ const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
 const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
 
 const owners = alias(users, "owners");
+const owningSpaces = alias(spaces, "owning_spaces");
 
 const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | undefined) =>
   db
@@ -151,12 +156,14 @@ const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | unde
       pinnedAt: dioramaPins.pinnedAt,
       standing: standingOf(dioramas, principal.id),
       ownerName: owners.name,
-      visibility: visibilityOf(dioramas.id),
+      spaceName: owningSpaces.name,
+      visibility: visibilityOf(dioramas),
       hasOwnEntry: hasOwnEntry(dioramas.id, principal.id),
     })
     .from(dioramas)
     .innerJoin(dioramaVersions, eq(dioramaVersions.id, dioramas.currentVersionId))
-    .innerJoin(owners, eq(owners.id, dioramas.ownerId))
+    .leftJoin(owners, eq(owners.id, dioramas.ownerId))
+    .leftJoin(owningSpaces, eq(owningSpaces.id, dioramas.spaceId))
     .leftJoin(
       dioramaPins,
       and(eq(dioramaPins.dioramaId, dioramas.id), eq(dioramaPins.userId, principal.id)),
@@ -193,19 +200,20 @@ const isOpenToGuest = (db: Database, principal: Principal) =>
     ),
   );
 
-/** `authorize`'s rules for reading, as conditions that an index can answer. */
+/** `authorize`'s rules for reading, except through a space, as conditions that an index can answer. */
 const readableThrough = (db: Database, principal: Principal) => {
   const inOrg = inOrgOf(principal);
+  const isSomeoneElses = or(isNull(dioramas.ownerId), ne(dioramas.ownerId, principal.id));
   const ownEntries = idsOfEntries(db, principal, isEntryOf(principal.id));
   const everyonesEntries = idsOfEntries(db, principal, isEveryoneEntry);
   return {
     ownership: and(inOrg, eq(dioramas.ownerId, principal.id)),
-    ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), ne(dioramas.ownerId, principal.id)),
+    ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), isSomeoneElses),
     guest: isOpenToGuest(db, principal),
     onlyEveryonesEntry: and(
       inOrg,
       inArray(dioramas.id, everyonesEntries),
-      ne(dioramas.ownerId, principal.id),
+      isSomeoneElses,
       notInArray(dioramas.id, ownEntries),
     ),
   };
@@ -218,6 +226,7 @@ const isReadable = (db: Database, principal: Principal) =>
       or(
         eq(dioramas.ownerId, principal.id),
         existsIn(dioramaAccess, areEntriesFor(dioramas.id, principal.id)),
+        isInSpaceAudience(dioramas, principal.id),
       ),
     ),
     isOpenToGuest(db, principal),
@@ -273,11 +282,12 @@ const dioramaForMember = ({
   version,
   pinnedAt,
   ownerName,
+  spaceName,
   ...forMember
 }: SelectedRow): DioramaForMember => ({
   ...dioramaFromRows(diorama, version, pinnedAt),
   ...forMember,
-  ownerName: ownerName ?? undefined,
+  ownerName: ownerName ?? spaceName ?? undefined,
 });
 
 const deletedFromRows = (rows: SelectedRow[]) =>
@@ -493,7 +503,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       .limit(limit);
     return rows.map(({ publisherId, publisherName, ...version }) =>
       Object.assign(versionFromRow(version), {
-        publisher: { id: publisherId, name: publisherName ?? undefined },
+        publisher: { id: publisherId ?? undefined, name: publisherName ?? undefined },
       }),
     );
   },

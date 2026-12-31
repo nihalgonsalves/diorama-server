@@ -14,7 +14,6 @@ import {
 import { z } from "zod";
 
 import type { Config } from "../config.ts";
-import type { Mode } from "../modes/mode.ts";
 import type { ClientNames } from "../oauth/client-names.ts";
 import { clientInfoSchema } from "../shared/client-info.ts";
 import { version } from "../shared/version.ts";
@@ -61,7 +60,7 @@ const authExtraSchema = z.object({
 
 export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
 
-export const createMcpServer = ({
+export const createMcpServer = async ({
   config,
   era,
   authInfo,
@@ -71,7 +70,6 @@ export const createMcpServer = ({
   commentEventsFor,
   dataFor,
   proposalsFor,
-  sharesWith,
   orgs,
   viewRouter,
   clientNames,
@@ -88,7 +86,6 @@ export const createMcpServer = ({
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
   proposalsFor: Services["proposalsFor"];
-  sharesWith: Mode["sharesWith"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -110,13 +107,14 @@ export const createMcpServer = ({
       authInfo?.clientId === undefined ? undefined : await clientNames(authInfo.clientId);
     return registered === undefined || registered.type === "unnamed" ? fallback : registered.name;
   };
+  const { kind: orgKind } = await orgs.getOrg(principal.orgId);
   const dioramas = dioramasFor(principal);
   registerViewerResources(server, viewerResources);
   registerDioramaTools(server, {
     config,
     principal,
     oauthGrantId: grantId,
-    getOrg: async () => orgs.getOrg(principal.orgId),
+    orgKind,
     dioramas,
     contentAccess,
     viewerResources,
@@ -148,7 +146,7 @@ export const createMcpServer = ({
 
   registerSharingProposalTools(server, {
     proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
-    sharesWith,
+    orgKind,
     summarise: summariseWith(config, principal),
   });
 

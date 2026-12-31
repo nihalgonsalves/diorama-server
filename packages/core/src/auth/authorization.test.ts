@@ -10,7 +10,7 @@ const alice = {
 const diorama = {
   id: "a1",
   orgId: alice.orgId,
-  ownerId: alice.id,
+  owner: { type: "person" as const, userId: alice.id },
   standing: { kind: "member" as const, userId: alice.id, sharedRoles: [] },
 };
 

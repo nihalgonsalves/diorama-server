@@ -1,4 +1,5 @@
 import { type DioramaAction, minimumRoles, roleAllows } from "./diorama-actions.ts";
+import { type DioramaOwner, isOwnedBy } from "./diorama-owner.ts";
 import type { Principal } from "./principal.ts";
 import { type GuestRole, highestRole, type Role, type SharedRole } from "./roles.ts";
 import type { BrowserSession } from "./session-store.ts";
@@ -10,7 +11,7 @@ export type Standing =
 export type AuthorizedDiorama = {
   id: string;
   orgId: string;
-  ownerId: string;
+  owner: DioramaOwner;
   deletedAt?: Temporal.Instant | undefined;
   /** Read in the same statement as the diorama. */
   standing: Standing | undefined;
@@ -18,13 +19,13 @@ export type AuthorizedDiorama = {
 
 export const roleOn = (
   principal: Principal,
-  { orgId, ownerId, standing }: AuthorizedDiorama,
+  { orgId, owner, standing }: AuthorizedDiorama,
 ): Role | undefined => {
   if (standing?.userId !== principal.id) return undefined;
   const isOwnOrg = orgId === principal.orgId;
   if (standing.kind === "guest") return isOwnOrg ? undefined : standing.role;
   if (!isOwnOrg) return undefined;
-  return ownerId === principal.id ? "owner" : highestRole(standing.sharedRoles);
+  return isOwnedBy({ owner }, principal.id) ? "owner" : highestRole(standing.sharedRoles);
 };
 
 /** Actions on deleted dioramas. Deleted dioramas allow no other actions. */

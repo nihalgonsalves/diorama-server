@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from "node:crypto";
 
-import { orgRoles } from "@diorama-server/core/auth/principal";
+import { groupSources, orgRoles } from "@diorama-server/core/auth/principal";
 import {
   type GuestRole,
   guestRoleSchema,
@@ -11,6 +11,7 @@ import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
+import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
 import { proposalStatuses } from "@diorama-server/core/sharing/proposal-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
@@ -46,6 +47,9 @@ const instant = customType<{ data: Temporal.Instant; driverData: number }>({
 });
 
 const instantDefaultNow = () => instant().notNull().default(now);
+
+const inList = (values: readonly string[]) =>
+  sql.raw(values.map((value) => `'${value}'`).join(", "));
 
 /** A batch inserts here to roll back, if what it depends on has changed. It never holds a row. */
 export const guards = table("guards", { holds: integer().notNull() }, (row) => [
@@ -174,10 +178,63 @@ const accountReference = (row: { issuer: AnySQLiteColumn; subject: AnySQLiteColu
     foreignColumns: [accounts.issuer, accounts.subject],
   }).onDelete("cascade");
 
+/** A group stays when its last member leaves, as spaces can still use it. */
+export const groups = table(
+  "groups",
+  {
+    id: newId(),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    source: text({ enum: groupSources }).notNull(),
+    name: text().notNull(),
+  },
+  (row) => [
+    unique().on(row.orgId, row.source, row.name),
+    unique().on(row.id, row.orgId),
+    check("groups_source", sql`${row.source} in (${inList(groupSources)})`),
+  ],
+);
+
+const groupReference = (row: { groupId: AnySQLiteColumn; orgId: AnySQLiteColumn }) =>
+  foreignKey({
+    columns: [row.groupId, row.orgId],
+    foreignColumns: [groups.id, groups.orgId],
+  });
+
 export const membershipGroups = table(
   "membership_groups",
-  { ...membershipColumns(), name: text().notNull() },
-  (row) => [primaryKey({ columns: [row.userId, row.orgId, row.name] }), membershipReference(row)],
+  { ...membershipColumns(), groupId: uuid().notNull() },
+  (row) => [
+    primaryKey({ columns: [row.userId, row.orgId, row.groupId] }),
+    membershipReference(row),
+    groupReference(row).onDelete("cascade"),
+    index("membership_groups_group_id_index").on(row.groupId),
+  ],
+);
+
+export const spaces = table(
+  "spaces",
+  {
+    id: newId(),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    audience: text({ enum: spaceAudiences }).notNull(),
+    groupId: uuid(),
+    createdAt: instantDefaultNow(),
+  },
+  (row) => [
+    unique().on(row.id, row.orgId),
+    groupReference(row),
+    index("spaces_org_id_index").on(row.orgId),
+    index("spaces_group_id_index").on(row.groupId),
+    check(
+      "spaces_audience",
+      sql`case ${row.audience} when 'group' then ${row.groupId} is not null when 'everyone' then ${row.groupId} is null else false end`,
+    ),
+  ],
 );
 
 const authorizationRequestColumns = () => ({
@@ -292,9 +349,8 @@ export const dioramas = table(
     orgId: uuid()
       .notNull()
       .references(() => orgs.id),
-    ownerId: uuid()
-      .notNull()
-      .references(() => users.id),
+    ownerId: uuid().references(() => users.id),
+    spaceId: uuid(),
     // No foreign key: the diorama and its first version reference each other.
     currentVersionId: uuid().notNull(),
     accessVersion: integer().notNull().default(0),
@@ -319,13 +375,25 @@ export const dioramas = table(
     index("dioramas_deleted_index")
       .on(row.ownerId, row.deletedAt, row.id)
       .where(isNotNull(row.deletedAt)),
+    foreignKey({
+      columns: [row.spaceId, row.orgId],
+      foreignColumns: [spaces.id, spaces.orgId],
+    }),
+    index("dioramas_space_id_index").on(row.spaceId),
+    index("dioramas_space_listed_index")
+      .on(row.spaceId, row.updatedAt, row.id)
+      .where(sql`${row.archivedAt} is null and ${row.deletedAt} is null`),
+    index("dioramas_space_archived_index")
+      .on(row.spaceId, row.updatedAt, row.id)
+      .where(sql`${row.archivedAt} is not null and ${row.deletedAt} is null`),
+    index("dioramas_space_deleted_index")
+      .on(row.spaceId, row.deletedAt, row.id)
+      .where(isNotNull(row.deletedAt)),
+    check("dioramas_one_owner", sql`(${row.ownerId} is null) <> (${row.spaceId} is null)`),
   ],
 );
 
 const accessSubjects = ["person", "everyone"] as const;
-
-const inList = (values: readonly string[]) =>
-  sql.raw(values.map((value) => `'${value}'`).join(", "));
 
 export const dioramaAccess = table(
   "diorama_access",
@@ -493,9 +561,7 @@ export const dioramaVersions = table(
     searchText: text().notNull(),
     thumbnailPath: text(),
     dataRules: json().notNull().default([]),
-    createdBy: uuid()
-      .notNull()
-      .references(() => users.id),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: instantDefaultNow(),
   },
   (row) => [

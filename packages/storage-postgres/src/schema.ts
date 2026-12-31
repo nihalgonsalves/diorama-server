@@ -1,4 +1,4 @@
-import { orgRoles } from "@diorama-server/core/auth/principal";
+import { groupSources, orgRoles } from "@diorama-server/core/auth/principal";
 import {
   type GuestRole,
   guestRoleSchema,
@@ -8,6 +8,7 @@ import {
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
+import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
 import type { EmailCounter } from "@diorama-server/core/sharing/invitation-store";
 import { proposalStatuses } from "@diorama-server/core/sharing/proposal-store";
 import type { DocumentData } from "@diorama-server/protocol/data";
@@ -173,26 +174,81 @@ const accountReference = (table: { issuer: AnyPgColumn; subject: AnyPgColumn }) 
     foreignColumns: [accounts.issuer, accounts.subject],
   }).onDelete("cascade");
 
+/** A group stays when its last member leaves, as spaces can still use it. */
+export const groups = pgTable(
+  "groups",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    source: text({ enum: groupSources }).notNull(),
+    name: text().notNull(),
+  },
+  (table) => [
+    unique().on(table.orgId, table.source, table.name),
+    unique().on(table.id, table.orgId),
+    check("groups_source", sql`${table.source} in (${inList(groupSources)})`),
+  ],
+);
+
+const groupReference = (table: { groupId: AnyPgColumn; orgId: AnyPgColumn }) =>
+  foreignKey({
+    columns: [table.groupId, table.orgId],
+    foreignColumns: [groups.id, groups.orgId],
+  });
+
 export const membershipGroups = pgTable(
   "membership_groups",
-  { ...membershipColumns(), name: text().notNull() },
+  { ...membershipColumns(), groupId: uuid().notNull() },
   (table) => [
-    primaryKey({ columns: [table.userId, table.orgId, table.name] }),
+    primaryKey({ columns: [table.userId, table.orgId, table.groupId] }),
     membershipReference(table),
+    groupReference(table).onDelete("cascade"),
+    index().on(table.groupId),
+  ],
+);
+
+export const spaces = pgTable(
+  "spaces",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    orgId: uuid()
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    audience: text({ enum: spaceAudiences }).notNull(),
+    groupId: uuid(),
+    createdAt: timestamptzDefaultNow(),
+  },
+  (table) => [
+    unique().on(table.id, table.orgId),
+    groupReference(table),
+    index().on(table.orgId),
+    index().on(table.groupId),
+    check(
+      "spaces_audience",
+      sql`case ${table.audience} when 'group' then ${table.groupId} is not null when 'everyone' then ${table.groupId} is null else false end`,
+    ),
   ],
 );
 
 export const orgMembers = pgView("org_members").as((qb) => {
   const groupNames = qb
-    .select({ name: membershipGroups.name })
+    .select({ name: groups.name })
     .from(membershipGroups)
+    .innerJoin(groups, eq(groups.id, membershipGroups.groupId))
     .where(
       and(
         eq(membershipGroups.userId, memberships.userId),
         eq(membershipGroups.orgId, memberships.orgId),
       ),
     )
-    .orderBy(membershipGroups.name);
+    .orderBy(groups.name);
   return qb
     .select({
       userId: memberships.userId,
@@ -315,9 +371,8 @@ export const dioramas = pgTable(
     orgId: uuid()
       .notNull()
       .references(() => orgs.id),
-    ownerId: uuid()
-      .notNull()
-      .references(() => users.id),
+    ownerId: uuid().references(() => users.id),
+    spaceId: uuid(),
     // No foreign key: the diorama and its first version reference each other.
     currentVersionId: uuid().notNull(),
     accessVersion: integer().notNull().default(0),
@@ -342,6 +397,21 @@ export const dioramas = pgTable(
     index("dioramas_deleted_index")
       .on(table.ownerId, table.deletedAt, table.id)
       .where(isNotNull(table.deletedAt)),
+    foreignKey({
+      columns: [table.spaceId, table.orgId],
+      foreignColumns: [spaces.id, spaces.orgId],
+    }),
+    index().on(table.spaceId),
+    index("dioramas_space_listed_index")
+      .on(table.spaceId, table.updatedAt, table.id)
+      .where(sql`${table.archivedAt} is null and ${table.deletedAt} is null`),
+    index("dioramas_space_archived_index")
+      .on(table.spaceId, table.updatedAt, table.id)
+      .where(sql`${table.archivedAt} is not null and ${table.deletedAt} is null`),
+    index("dioramas_space_deleted_index")
+      .on(table.spaceId, table.deletedAt, table.id)
+      .where(isNotNull(table.deletedAt)),
+    check("dioramas_one_owner", sql`(${table.ownerId} is null) <> (${table.spaceId} is null)`),
   ],
 );
 
@@ -507,9 +577,7 @@ export const dioramaVersions = pgTable(
     description: text(),
     thumbnailPath: text(),
     dataRules: jsonb().notNull().default([]),
-    createdBy: uuid()
-      .notNull()
-      .references(() => users.id),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamptzDefaultNow(),
   },
   (table) => [

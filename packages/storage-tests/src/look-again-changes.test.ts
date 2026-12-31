@@ -9,6 +9,7 @@ import {
   createTestOrg,
   createTestServices,
   discardFiles,
+  personOwner,
   personWith,
   publishTestPage,
   saveTestGrant,
@@ -48,7 +49,7 @@ const setUp = async () => {
     userId: guest.id,
     role: "viewer",
   });
-  const facts = { id, orgId, ownerId: owner.id };
+  const facts = { id, orgId, owner: personOwner(owner) };
   const may = <Action extends DioramaAction>(action: Action) => accessTo(owner, action, facts);
   const mayOnceDeleted = <Action extends DioramaAction>(action: Action) =>
     accessTo(owner, action, { ...facts, deletedAt: Temporal.Now.instant() });

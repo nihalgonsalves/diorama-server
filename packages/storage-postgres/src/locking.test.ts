@@ -21,13 +21,16 @@ import { endAccess } from "./accounts.ts";
 import { lockUntilTransactionEnds } from "./advisory-locks.ts";
 import { sameMembership } from "./columns.ts";
 import type { Transaction } from "./database.ts";
+import { replaceGroups } from "./member-store.ts";
 import {
   commentFeeds,
   comments,
   dioramaAccess,
   dioramas,
+  groups,
   memberships,
   orgs,
+  spaces,
   storedFiles,
 } from "./schema.ts";
 import { usePostgresStorage } from "./test-storage.ts";
@@ -83,6 +86,46 @@ it.each(["entry", "membership"] as const)(
     await expect(publishing).resolves.toStrictEqual({ outcome: "not-found" });
   },
 );
+
+it("a publish is refused even if its editor's group is still being removed when it begins", async () => {
+  const { owner, diorama } = await setUp();
+  const bob = await signInTestMember(storage(), owner.orgId, {
+    subject: "bob",
+    groups: ["design"],
+  });
+  const [group] = await getDb().select().from(groups).where(eq(groups.orgId, owner.orgId));
+  if (!group) throw new Error("The sign-in recorded no group");
+  const space = { id: crypto.randomUUID(), orgId: owner.orgId, name: "Handbook" };
+  await getDb()
+    .insert(spaces)
+    .values({ ...space, audience: "group", groupId: group.id });
+  await getDb()
+    .update(dioramas)
+    .set({ ownerId: null, spaceId: space.id })
+    .where(eq(dioramas.id, diorama.id));
+
+  const publishing = startWhileLocked(
+    async (tx) => {
+      const user = orgUserOf(bob);
+      await tx.update(memberships).set({ role: "member" }).where(sameMembership(memberships, user));
+      await replaceGroups(tx, user, []);
+    },
+    async () =>
+      storage().dioramas.publishVersion(
+        accessTo(bob, "publish", { ...diorama, owner: { type: "space", spaceId: space.id } }, [
+          "editor",
+        ]),
+        {
+          baseVersionId: diorama.currentVersion.id,
+          page: {},
+          dataRules: [],
+          files: [{ path: "index.html", sha256: "0", size: 0, contentType: "text/html" }],
+          resolves: undefined,
+        },
+      ),
+  );
+  await expect(publishing).resolves.toStrictEqual({ outcome: "not-found" });
+});
 
 const signInWithIssuers = async (subject: string) => {
   const { owner: member } = await setUp(subject);

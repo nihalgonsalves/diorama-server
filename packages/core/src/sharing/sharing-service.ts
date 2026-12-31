@@ -1,10 +1,11 @@
+import { isOwnedBy } from "../auth/diorama-owner.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { GuestRole } from "../auth/roles.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
 import type { SharingProposalStore } from "./proposal-store.ts";
-import { subjectKey } from "./sharing-changes.ts";
+import { peopleIn, subjectKey } from "./sharing-changes.ts";
 import type { SharingToSave, SharingStore } from "./sharing-store.ts";
 
 export const personSearchLimit = { count: 30, per: Temporal.Duration.from({ minutes: 1 }) };
@@ -41,7 +42,7 @@ export const createSharingService =
         if (subjects.size !== entries.length) {
           return invalid("A person, or everyone, can have only one role");
         }
-        if (subjects.has(access.diorama.ownerId)) {
+        if (peopleIn(entries).some((userId) => isOwnedBy(access.diorama, userId))) {
           return invalid("The owner already has every permission");
         }
         return sharing.saveSharing(access, { baseVersion, entries, approvesProposalId });

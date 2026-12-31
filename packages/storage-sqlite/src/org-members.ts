@@ -5,7 +5,7 @@ import { alias, QueryBuilder, type SQLiteColumn } from "drizzle-orm/sqlite-core"
 import { z } from "zod";
 
 import { sameMembership } from "./columns.ts";
-import { membershipGroups, memberships, orgs, users } from "./schema.ts";
+import { groups, membershipGroups, memberships, orgs, users } from "./schema.ts";
 
 // Aliased, as the query around it can select from `memberships` too.
 const members = alias(memberships, "members");
@@ -50,15 +50,16 @@ export const orgMemberOf = (signIn: {
   subject: SQLiteColumn;
 }) => {
   const query = new QueryBuilder();
-  const groups = query
+  const groupNames = query
     .select({
-      all: sql`json_group_array(${membershipGroups.name} order by ${membershipGroups.name})`,
+      all: sql`json_group_array(${groups.name} order by ${groups.name})`,
     })
     .from(membershipGroups)
+    .innerJoin(groups, eq(groups.id, membershipGroups.groupId))
     .where(
       and(eq(membershipGroups.userId, members.userId), eq(membershipGroups.orgId, members.orgId)),
     );
-  const principal = sql`json_object('id', ${members.userId}, 'orgId', ${members.orgId}, 'orgSlug', ${orgs.slug}, 'issuer', ${signIn.issuer}, 'subject', ${signIn.subject}, 'email', ${users.email}, 'name', ${users.name}, 'groups', json((${groups})))`;
+  const principal = sql`json_object('id', ${members.userId}, 'orgId', ${members.orgId}, 'orgSlug', ${orgs.slug}, 'issuer', ${signIn.issuer}, 'subject', ${signIn.subject}, 'email', ${users.email}, 'name', ${users.name}, 'groups', json((${groupNames})))`;
   const found = query
     .select({
       all: sql`json_group_array(json_object('orgRole', ${members.role}, 'principal', ${principal}))`,

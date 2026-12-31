@@ -14,7 +14,6 @@ export type Mode = {
   providers: IdentityProviders;
   signUp: SignUp;
   useExtendsAccess: boolean;
-  sharesWith: "members" | "guests";
   accountDeletion: "offered" | "not-offered";
   decideAdmission: (
     user: UpstreamUser,

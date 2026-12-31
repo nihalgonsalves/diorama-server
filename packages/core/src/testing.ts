@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { type AuthorizedDiorama, authorize, type Standing } from "./auth/authorization.ts";
 import type { DioramaAction } from "./auth/diorama-actions.ts";
+import type { DioramaOwner } from "./auth/diorama-owner.ts";
 import {
   type OrgMember,
   type OrgRole,
@@ -39,14 +40,17 @@ export type TestTable =
   | "eventSubscriptions"
   | "emailCounts"
   | "grants"
+  | "groups"
   | "guestAccess"
   | "invitations"
+  | "membershipGroups"
   | "memberships"
   | "orgPublishes"
   | "orgs"
   | "pageData"
   | "pageDocuments"
   | "sharingProposals"
+  | "spaces"
   | "storedFiles"
   | "users";
 
@@ -151,6 +155,11 @@ export const issueCredentials = async (...credentials: Parameters<typeof credent
   const [created] = await Promise.allSettled([session()]);
   return [created, ...(await Promise.allSettled(others.map(async (issue) => issue())))];
 };
+
+export const personOwner = ({ id: userId }: { id: string }): DioramaOwner => ({
+  type: "person",
+  userId,
+});
 
 export const accessWith = <
   Action extends DioramaAction,

@@ -144,7 +144,6 @@ export const createApp = ({
       commentEventsFor,
       dataFor,
       proposalsFor,
-      sharesWith: mode.sharesWith,
       orgs,
       viewRouter,
       clientNames,

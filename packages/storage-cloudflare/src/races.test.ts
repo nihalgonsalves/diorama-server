@@ -2,6 +2,7 @@ import type { DataAccess, DataRules } from "@diorama-server/core/data/data-rules
 import {
   accessTo,
   createTestOrg,
+  personOwner,
   personWith,
   publishTestPage,
   shareDiorama,
@@ -31,7 +32,7 @@ const setup = async () => {
   const [owner, bob] = await Promise.all([signIn(), signIn()]);
   const diorama = await publishTestPage(storage(), owner, openRules);
   await shareDiorama(storage(), owner, diorama.id, [personWith("commenter", bob)]);
-  const facts = { id: diorama.id, orgId, ownerId: owner.id, dataRules: openRules };
+  const facts = { id: diorama.id, orgId, owner: personOwner(owner), dataRules: openRules };
   return {
     dioramaId: diorama.id,
     facts,

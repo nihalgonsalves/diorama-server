@@ -5,6 +5,7 @@ import type {
   Refusal,
   Standing,
 } from "../auth/authorization.ts";
+import type { DioramaOwner } from "../auth/diorama-owner.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { DioramaLocation } from "../content/file-store.ts";
 import type { DataRules } from "../data/data-rules.ts";
@@ -29,7 +30,7 @@ export type Diorama = {
   id: string;
   orgId: string;
   orgSlug: string;
-  ownerId: string;
+  owner: DioramaOwner;
   currentVersion: DioramaVersion;
   updatedAt: Temporal.Instant;
   archived: boolean;
@@ -65,7 +66,7 @@ export type DeletionLease = { id: string; files: StoredFile[] };
 
 /**
  * `shared` is what the person has an entry of their own for or is a guest on, and `direct` adds what they own.
- * `everyone` is what only their org's entry lets them read.
+ * `everyone` is what they have only their org's entry for. Being in a space's audience lists nothing.
  */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
 export type ListScope = (typeof listScopes)[number];

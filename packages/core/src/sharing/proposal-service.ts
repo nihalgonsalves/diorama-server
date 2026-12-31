@@ -1,4 +1,5 @@
 import type { DioramaAccess } from "../auth/authorization.ts";
+import { isOwnedBy } from "../auth/diorama-owner.ts";
 import type { Principal, ProviderAccount } from "../auth/principal.ts";
 import { type GuestRole, hasRole } from "../auth/roles.ts";
 import type { ChangeFeed } from "../changes/change-feed.ts";
@@ -6,6 +7,7 @@ import { latest } from "../changes/latest.ts";
 import { watchChanges } from "../changes/watch.ts";
 import { dioramaAuthorizer } from "../dioramas/diorama-authorizer.ts";
 import type { DioramaStore } from "../dioramas/diorama-store.ts";
+import { sharesWithGuests } from "../orgs/org-store.ts";
 
 import type { createInvitationService } from "./invitation-service.ts";
 import { emailsIn, type ProposedAccess, type SharingProposalStore } from "./proposal-store.ts";
@@ -122,7 +124,7 @@ export const createAgentProposalService =
         const access = await getAllowed(dioramaId, "share");
         if (access.outcome !== "allowed") return needsBrowser;
         const { orgName, orgKind } = await sharing.getSharing(access);
-        if (orgKind === "personal") return { type: "ready" as const, orgName };
+        if (sharesWithGuests(orgKind)) return { type: "ready" as const, orgName };
         const added = await entriesFor(sharing, access, additions);
         if (added.type === "uncertain") return needsBrowser;
         return { type: "ready" as const, orgName };
@@ -137,7 +139,7 @@ export const createAgentProposalService =
         const needsBrowser = { outcome: "needs-browser" as const, diorama };
         if (!grant.sharesFromChat) return needsBrowser;
         const { version, orgKind, entries: current } = await sharing.getSharing(access);
-        if (orgKind === "personal") {
+        if (sharesWithGuests(orgKind)) {
           if (!invitationsFor) return needsBrowser;
           const invited = await invitationsFor(principal).approveProposal(dioramaId, proposalId, {
             emails: emailsIn(additions),
@@ -162,7 +164,7 @@ export const createAgentProposalService =
           const key = subjectKey(entry.subject);
           const held = entries.get(key);
           const alreadyHasRole = held !== undefined && hasRole(held.role, entry.role);
-          if (key !== diorama.ownerId && !alreadyHasRole) entries.set(key, entry);
+          if (!isOwnedBy(diorama, key) && !alreadyHasRole) entries.set(key, entry);
         }
         if (entries.size > maxSharingEntries) return { outcome: "too-many-people" as const };
         const saved = await sharing.saveSharing(access, {

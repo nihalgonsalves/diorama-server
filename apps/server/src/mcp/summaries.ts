@@ -88,8 +88,12 @@ export const personLabelFor = (viewer: Principal, person: Contributor) =>
 
 export const ownerLabelFor = (
   viewer: Principal,
-  { ownerId, ownerName }: Pick<DioramaForMember, "ownerId" | "ownerName">,
-) => personLabelFor(viewer, { id: ownerId, name: ownerName });
+  { owner, ownerName }: Pick<DioramaForMember, "owner" | "ownerName">,
+) =>
+  personLabelFor(viewer, {
+    id: owner.type === "person" ? owner.userId : undefined,
+    name: ownerName,
+  });
 
 const readerRole = (viewer: Principal, diorama: DioramaForMember) => {
   const role = roleOn(viewer, diorama);

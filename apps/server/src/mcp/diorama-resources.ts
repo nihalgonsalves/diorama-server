@@ -1,3 +1,4 @@
+import { isOwnedBy } from "@diorama-server/core/auth/diorama-owner";
 import type { OrgMember } from "@diorama-server/core/auth/principal";
 import type { DioramaService } from "@diorama-server/core/dioramas/diorama-service";
 import type { DioramaForMember } from "@diorama-server/core/dioramas/diorama-store";
@@ -51,10 +52,9 @@ export const registerDioramaResources = (
       name: title,
       title,
       // Claude Code's @ menu shows the description, not the title.
-      description:
-        diorama.ownerId === principal.id
-          ? title
-          : `${title} (shared by ${ownerLabelFor(principal, diorama)})`,
+      description: isOwnedBy(diorama, principal.id)
+        ? title
+        : `${title} (shared by ${ownerLabelFor(principal, diorama)})`,
       mimeType,
       annotations: { lastModified: diorama.updatedAt.toString() },
     };

@@ -5,11 +5,13 @@ import {
   type Standing,
 } from "@diorama-server/core/auth/authorization";
 import type { DioramaAction } from "@diorama-server/core/auth/diorama-actions";
+import { type DioramaOwner, dioramaOwnerSchema } from "@diorama-server/core/auth/diorama-owner";
 import type { Principal } from "@diorama-server/core/auth/principal";
 import { guestRoleSchema, sharedRoleSchema } from "@diorama-server/core/auth/roles";
 import { dataRulesSchema } from "@diorama-server/core/data/data-rules";
 import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
-import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
+import { spaceAudienceRole } from "@diorama-server/core/orgs/spaces";
+import { and, eq, inArray, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import { type PgColumn, QueryBuilder } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -22,7 +24,9 @@ import {
   dioramaVersions,
   guestAccess,
   liveDioramas,
+  membershipGroups,
   memberships,
+  spaces,
 } from "./schema.ts";
 
 const standingSchema = z
@@ -38,6 +42,37 @@ const standingSchema = z
 
 const rowSchema = z.object({ standing: standingSchema });
 
+type SpaceColumn = { spaceId: PgColumn };
+
+type OwnerColumns = SpaceColumn & { ownerId: PgColumn };
+
+type DioramaColumns = SpaceColumn & { id: PgColumn; orgId: PgColumn };
+
+/** Null where an outer join finds no diorama. */
+export const ownerOf = ({ ownerId, spaceId }: OwnerColumns) =>
+  sql`case when ${isNotNull(ownerId)} then json_build_object('type', 'person', 'userId', ${ownerId}) when ${isNotNull(spaceId)} then json_build_object('type', 'space', 'spaceId', ${spaceId}) end`.mapWith(
+    (value: unknown): DioramaOwner => dioramaOwnerSchema.parse(value),
+  );
+
+const isOwningSpace = ({ spaceId }: SpaceColumn) => eq(spaces.id, spaceId);
+const isOpenToEveryone = eq(spaces.audience, "everyone");
+
+/** Doesn't check that the user is in the diorama's org. */
+export const isInSpaceAudience = (diorama: SpaceColumn, userId: PgColumn | string) =>
+  existsIn(
+    spaces,
+    and(
+      isOwningSpace(diorama),
+      or(
+        isOpenToEveryone,
+        existsIn(
+          membershipGroups,
+          and(eq(membershipGroups.groupId, spaces.groupId), eq(membershipGroups.userId, userId)),
+        ),
+      ),
+    ),
+  );
+
 export const isEveryoneEntry = eq(dioramaAccess.subject, "everyone");
 export const isEntryOf = (userId: PgColumn | string) =>
   and(eq(dioramaAccess.subject, "person"), eq(dioramaAccess.userId, userId));
@@ -45,8 +80,8 @@ export const isEntryOf = (userId: PgColumn | string) =>
 const isShared = (dioramaId: PgColumn, entry: SQL | undefined) =>
   existsIn(dioramaAccess, and(eq(dioramaAccess.dioramaId, dioramaId), entry));
 
-export const visibilityOf = (dioramaId: PgColumn) =>
-  sql<Visibility>`case when ${isShared(dioramaId, isEveryoneEntry)} then 'everyone' when ${or(isShared(dioramaId, eq(dioramaAccess.subject, "person")), existsIn(guestAccess, eq(guestAccess.dioramaId, dioramaId)))} then 'people' else 'private' end`;
+export const visibilityOf = (diorama: Pick<DioramaColumns, "id" | "spaceId">) =>
+  sql<Visibility>`case when ${or(existsIn(spaces, and(isOwningSpace(diorama), isOpenToEveryone)), isShared(diorama.id, isEveryoneEntry))} then 'everyone' when ${or(isNotNull(diorama.spaceId), isShared(diorama.id, eq(dioramaAccess.subject, "person")), existsIn(guestAccess, eq(guestAccess.dioramaId, diorama.id)))} then 'people' else 'private' end`;
 
 export const hasOwnEntry = (dioramaId: PgColumn, userId: string) =>
   sql<boolean>`${or(isShared(dioramaId, isEntryOf(userId)), existsIn(guestAccess, isGuestRow(dioramaId, userId)))}`;
@@ -54,18 +89,16 @@ export const hasOwnEntry = (dioramaId: PgColumn, userId: string) =>
 export const areEntriesFor = (dioramaId: PgColumn, userId: PgColumn | string) =>
   and(eq(dioramaAccess.dioramaId, dioramaId), or(isEveryoneEntry, isEntryOf(userId)));
 
-export const standingOf = (
-  diorama: { id: PgColumn; orgId: PgColumn },
-  userId: PgColumn | string,
-) => {
+export const standingOf = (diorama: DioramaColumns, userId: PgColumn | string) => {
   const query = new QueryBuilder();
-  const sharedRoles = query
+  const entryRoles = query
     .select({ role: dioramaAccess.role })
     .from(dioramaAccess)
     .where(areEntriesFor(diorama.id, userId));
+  const sharedRoles = sql`array(${entryRoles}) || case when ${isInSpaceAudience(diorama, userId)} then array[${spaceAudienceRole}::text] else array[]::text[] end`;
   const member = query
     .select({
-      standing: sql`json_build_object('kind', 'member', 'userId', ${memberships.userId}, 'sharedRoles', array(${sharedRoles}))`,
+      standing: sql`json_build_object('kind', 'member', 'userId', ${memberships.userId}, 'sharedRoles', ${sharedRoles})`,
     })
     .from(memberships)
     .where(sameMembership(memberships, { userId, orgId: diorama.orgId }));
@@ -81,16 +114,17 @@ export const standingOf = (
   );
 };
 
-export const authorizedColumns = <
-  Table extends { id: PgColumn; orgId: PgColumn; ownerId: PgColumn },
->(
-  { id, orgId, ownerId }: Table,
+export const authorizedColumns = <Table extends DioramaColumns & OwnerColumns>(
+  diorama: Table,
   userId: PgColumn | string,
-): Pick<Table, "id" | "orgId" | "ownerId"> & { standing: ReturnType<typeof standingOf> } => ({
-  id,
-  orgId,
-  ownerId,
-  standing: standingOf({ id, orgId }, userId),
+): Pick<Table, "id" | "orgId"> & {
+  owner: ReturnType<typeof ownerOf>;
+  standing: ReturnType<typeof standingOf>;
+} => ({
+  id: diorama.id,
+  orgId: diorama.orgId,
+  owner: ownerOf(diorama),
+  standing: standingOf(diorama, userId),
 });
 
 export const isMember = ({ id: userId, orgId }: Principal) =>
@@ -139,13 +173,18 @@ export const holdDioramaUntilTransactionEnds = async (
 };
 
 /** Call before locking a diorama: ending a membership locks in that order. */
-export const lockMembers = async (tx: Transaction, orgId: string, userIds: string[]) => {
+export const lockMembers = async (
+  tx: Transaction,
+  orgId: string,
+  userIds: string[],
+  lock: "key share" | "share" = "key share",
+) => {
   const members = await tx
     .select({ userId: memberships.userId })
     .from(memberships)
     .where(and(eq(memberships.orgId, orgId), inArray(memberships.userId, userIds)))
     .orderBy(memberships.userId)
-    .for("key share");
+    .for(lock);
   return new Set(members.map(({ userId }) => userId));
 };
 
@@ -159,7 +198,8 @@ export const recheckAccess = async <Action extends DioramaAction>(
   dioramaLock: "share" | "no key update",
 ) => {
   const { dioramaId, principal, action } = access;
-  await lockMembers(tx, principal.orgId, [principal.id]);
+  // A sign-in updates the membership before it replaces the groups, and only "share" waits for that.
+  await lockMembers(tx, principal.orgId, [principal.id], "share");
   await tx
     .select({ id: dioramas.id })
     .from(dioramas)

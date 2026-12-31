@@ -1,8 +1,13 @@
 import { setTimeout } from "node:timers/promises";
 
 import { authorize } from "@diorama-server/core/auth/authorization";
+import { isOwnedBy } from "@diorama-server/core/auth/diorama-owner";
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
-import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
+import {
+  type DioramaForMember,
+  type ListScope,
+  listScopes,
+} from "@diorama-server/core/dioramas/diorama-store";
 import { proposalRateLimit } from "@diorama-server/core/sharing/proposal-service";
 import { personSearchLimit } from "@diorama-server/core/sharing/sharing-service";
 import {
@@ -348,10 +353,10 @@ describe("listing agrees with authorize", () => {
         ? await storage().rows.find("guestAccess", { userId: person.id })
         : await storage().rows.find("dioramaAccess", { subject: "person", userId: person.id });
     const ownEntries = new Set(entries.map((entry) => entry["dioramaId"]));
-    const isIn: Record<ListScope, (diorama: { ownerId: string; id: string }) => boolean> = {
-      direct: ({ ownerId, id }) => ownerId === person.id || ownEntries.has(id),
-      owned: ({ ownerId }) => ownerId === person.id,
-      shared: ({ ownerId, id }) => ownerId !== person.id && ownEntries.has(id),
+    const isIn: Record<ListScope, (diorama: DioramaForMember) => boolean> = {
+      direct: (diorama) => isOwnedBy(diorama, person.id) || ownEntries.has(diorama.id),
+      owned: (diorama) => isOwnedBy(diorama, person.id),
+      shared: (diorama) => !isOwnedBy(diorama, person.id) && ownEntries.has(diorama.id),
       everyone: (diorama) => !isIn.direct(diorama),
     };
     const expected = (scope: ListScope, archived: boolean) =>

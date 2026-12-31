@@ -1,12 +1,12 @@
 import { authorLabel, inQuotes } from "@diorama-server/core/auth/display-names";
 import { type GuestRole, guestRoleSchema } from "@diorama-server/core/auth/roles";
+import { type Org, sharesWithGuests } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import { emailsIn, type ProposedAccess } from "@diorama-server/core/sharing/proposal-store";
 import { typeId, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import type { Mode } from "../modes/mode.ts";
 import { listFormat } from "../shared/locale.ts";
 import { proposalHash } from "../shared/share-hash.ts";
 import {
@@ -73,14 +73,16 @@ export const registerSharingProposalTools = (
   server: McpAppsServer,
   {
     proposals,
-    sharesWith,
+    orgKind,
     summarise,
   }: {
     proposals: ReturnType<Services["proposalsFor"]>;
-    sharesWith: Mode["sharesWith"];
+    orgKind: Org["kind"];
     summarise: ReturnType<typeof summariseWith>;
   },
 ) => {
+  const invitesGuests = sharesWithGuests(orgKind);
+
   const waitForDecision = async (dioramaId: string, id: string, signal: AbortSignal) => {
     const deadline = AbortSignal.any([
       signal,
@@ -209,10 +211,9 @@ export const registerSharingProposalTools = (
           return inputRequired({
             inputRequests: {
               [approveKey]: inputRequired.elicit({
-                message:
-                  sharesWith === "guests"
-                    ? invitationQuestion(summarise(diorama).title, additions)
-                    : approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
+                message: invitesGuests
+                  ? invitationQuestion(summarise(diorama).title, additions)
+                  : approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
                 requestedSchema: approvalForm(role),
               }),
             },
@@ -231,11 +232,11 @@ export const registerSharingProposalTools = (
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
-      openWorldHint: sharesWith === "guests",
+      openWorldHint: invitesGuests,
     },
     _meta: { ui: modelOnly },
   };
-  if (sharesWith === "guests") {
+  if (invitesGuests) {
     server.registerTool(
       "propose_sharing",
       {

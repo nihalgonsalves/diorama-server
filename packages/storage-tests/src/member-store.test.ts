@@ -6,6 +6,7 @@ import {
   createTestOrg,
   endMembership,
   issueCredentials,
+  personOwner,
   signInNow,
   publishTestPage,
   signInTestMember,
@@ -200,7 +201,7 @@ it("deleting a membership ends all access but keeps the person's dioramas and co
   expect(returned.id).toBe(leaver.id);
   await expect(sessions.getSession(hash)).resolves.toBeUndefined();
   await expect(dioramas.getDiorama(diorama.id, returned)).resolves.toMatchObject({
-    ownerId: leaver.id,
+    owner: personOwner(leaver),
   });
   await expect(
     comments.listForDiorama(accessTo(returned, "read_comments", diorama), {
