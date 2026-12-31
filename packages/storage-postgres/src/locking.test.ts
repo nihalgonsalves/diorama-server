@@ -7,6 +7,7 @@ import {
   createTestServices,
   credentialIssuers,
   issueCredentials,
+  personOwner,
   personWith,
   publishTestPage,
   reserveLongAgo,
@@ -15,7 +16,7 @@ import {
   signInTestMember,
 } from "@diorama-server/core/testing";
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { lockMembers } from "./access.ts";
 import { endAccess } from "./accounts.ts";
@@ -163,10 +164,17 @@ const setUpSpace = async () => {
     comment: accessTo(bob, "comment", facts, ["manager"]),
     publish: accessTo(bob, "publish", facts, ["manager"]),
   };
+  const own = await publishTestPage(storage(), bob);
   return {
     admin,
     bobId: bob.id,
     dioramaId: id,
+    ownId: own.id,
+    moveIn: async () =>
+      storage().sharing.moveDiorama(
+        accessTo(bob, "move", { id: own.id, orgId, owner: personOwner(bob) }),
+        { type: "space", spaceId: space.id },
+      ),
     changeAudience: async () =>
       storage().spaces.changeSpace(admin, { spaceId: space.id, audience }),
     writes: {
@@ -236,6 +244,59 @@ describe.each(["page data write", "publish", "comment"] as const)(
     });
   },
 );
+
+describe("moving into a space while its audience changes", () => {
+  it("is refused if the change comes first", async () => {
+    const { admin, bobId, ownId, moveIn, changeAudience } = await setUpSpace();
+    const { changing, moving } = await getDb().transaction(async (tx) => {
+      // Holds up the change after it locks the space, when it records its event.
+      await tx.select().from(orgs).where(eq(orgs.id, admin.orgId)).for("update");
+      const change = changeAudience();
+      await waitForBlockedQuery(getDb());
+      const move = moveIn();
+      await waitForBlockedQuery(getDb(), 2);
+      return { changing: change, moving: move };
+    });
+    await expect(changing).resolves.toStrictEqual({ outcome: "saved" });
+    await expect(moving).resolves.toStrictEqual({ outcome: "space-not-usable" });
+    await expect(
+      getDb().$count(dioramas, and(eq(dioramas.id, ownId), eq(dioramas.ownerId, bobId))),
+    ).resolves.toBe(1);
+  });
+
+  it("finishes before a change that comes second, which then covers the diorama", async () => {
+    const { ownId, moveIn, changeAudience } = await setUpSpace();
+    const order: string[] = [];
+    const onChange = vi.fn<() => void>();
+    const opened = Promise.withResolvers<undefined>();
+    const subscription = storage().changes.subscribe(
+      { subjectId: ownId, topic: "access" },
+      {
+        onChange,
+        onOpen: () => {
+          opened.resolve(undefined);
+        },
+      },
+    );
+    onTestFinished(async () => subscription[Symbol.asyncDispose]());
+    await opened.promise;
+    const { changing, moving } = await getDb().transaction(async (tx) => {
+      // Holds up the move after it locks the space.
+      await tx.select().from(dioramas).where(eq(dioramas.id, ownId)).for("update");
+      const move = moveIn().finally(() => order.push("move"));
+      await waitForBlockedQuery(getDb());
+      const change = changeAudience().finally(() => order.push("change"));
+      await waitForBlockedQuery(getDb(), 2);
+      return { changing: change, moving: move };
+    });
+    await expect(moving).resolves.toStrictEqual({ outcome: "moved" });
+    await expect(changing).resolves.toStrictEqual({ outcome: "saved" });
+    expect(order).toStrictEqual(["move", "change"]);
+    await vi.waitFor(() => {
+      expect(onChange).toHaveBeenCalledTimes(2);
+    });
+  });
+});
 
 const signInWithIssuers = async (subject: string) => {
   const { owner: member } = await setUp(subject);

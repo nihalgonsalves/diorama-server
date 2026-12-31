@@ -169,7 +169,7 @@ export const createApp = ({
     data: {
       index: libraryData,
       spaceLibrary: spaceLibraryData,
-      shell: createShellData({ config, dioramasFor }),
+      shell: createShellData({ config, dioramasFor, orgs }),
       deleted: deletedData,
       connectedApps: connectedAppsData,
       signedInBrowsers: signedInBrowsersData,
@@ -312,6 +312,7 @@ export const createApp = ({
       signedInBrowsersData,
       spacesData,
       spacesFor,
+      orgs,
       changes,
       oauthStore: store,
       sessionStore: sessions,

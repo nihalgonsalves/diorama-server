@@ -10,8 +10,10 @@ import {
   discardFiles,
   endMembership,
   nextMillisecond,
+  personWith,
   publishTestPage,
   sessionGrant,
+  shareDiorama,
   signInTestMember,
 } from "@diorama-server/core/testing";
 import { typeId } from "@diorama-server/core/type-ids";
@@ -403,6 +405,130 @@ describe("a space's diorama", () => {
     await expect(
       actingAs(colleague).dioramas.versionHistory(diorama.id, { limit: 10 }),
     ).resolves.toMatchObject({ versions: [{ publisher: { id: undefined, name: undefined } }] });
+  });
+});
+
+const ownLibrary = { type: "own-library" } as const;
+const moved = { outcome: "moved" };
+
+describe("moving a diorama", () => {
+  it("into a space ends its sharing, and gives it to everyone there", async () => {
+    const { orgId, designer, engineer, spaceId } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    const guest = await signIn(await createTestOrg(storage(), "personal"), "guest");
+    const { id } = await publishTestPage(storage(), designer);
+    await shareDiorama(storage(), designer, id, [personWith("editor", engineer)]);
+    await storage().rows.insert("guestAccess", {
+      dioramaId: id,
+      userId: guest.id,
+      role: "viewer",
+    });
+    const tokens: string[] = [];
+    const { invitationsFor, proposalsFor } = createTestServices(
+      storage(),
+      discardFiles,
+      async ({ token }) => {
+        tokens.push(token);
+        return "accepted";
+      },
+    );
+    if (!invitationsFor) throw new Error("There are no invitations without an email sender");
+    const to = "invited@example.com";
+    await invitationsFor(designer).invite(id, { emails: [to], role: "viewer" });
+    const proposals = proposalsFor(designer, {
+      id: await createTestGrant(storage(), designer),
+      sharesFromChat: false,
+    });
+    const proposed = await proposals.propose(id, [
+      { to: { kind: "email", email: to }, role: "viewer" },
+    ]);
+    if (proposed.outcome !== "proposed") throw new Error(proposed.outcome);
+
+    const { sharing } = actingAs(designer);
+    await expect(sharing.move(id, { type: "space", spaceId })).resolves.toStrictEqual(moved);
+
+    for (const member of [designer, colleague]) {
+      await expect(actingAs(member).dioramas.view(id)).resolves.toMatchObject({
+        role: "manager",
+        diorama: { ownerName: "Handbook", hasOwnEntry: false },
+      });
+    }
+    await expectNoAccess(engineer, id);
+    await expectNoAccess(guest, id);
+    await expect(invitationsFor(engineer).accept(tokens.at(-1) ?? "")).resolves.toMatchObject({
+      outcome: "not-usable",
+    });
+    const cleared = ["dioramaAccess", "guestAccess", "invitations", "sharingProposals"] as const;
+    for (const table of cleared) {
+      await expect(storage().rows.find(table, { dioramaId: id })).resolves.toStrictEqual([]);
+    }
+  });
+
+  it("out of a space gives it to whoever moves it, privately", async () => {
+    const { orgId, designer, engineer, diorama } = await setUp();
+    const colleague = await signIn(orgId, "colleague", ["design"]);
+    await storage().rows.insert("dioramaAccess", {
+      dioramaId: diorama.id,
+      orgId,
+      subject: "person",
+      userId: engineer.id,
+      role: "viewer",
+    });
+
+    await expect(actingAs(colleague).sharing.move(diorama.id, ownLibrary)).resolves.toStrictEqual(
+      moved,
+    );
+    await expect(actingAs(colleague).dioramas.view(diorama.id)).resolves.toMatchObject({
+      role: "owner",
+    });
+    await expectNoAccess(designer, diorama.id);
+    await expectNoAccess(engineer, diorama.id);
+  });
+
+  it("works between spaces, but not into one the person can't use", async () => {
+    const { orgId, designer, engineer, diorama } = await setUp();
+    const [open, engineering, elsewhere] = await Promise.all([
+      addSpace(orgId, "everyone"),
+      addSpace(orgId, { group: "engineering" }),
+      createTestOrg(storage()).then(async (otherOrgId) => addSpace(otherOrgId, "everyone")),
+    ]);
+    const { sharing } = actingAs(designer);
+
+    for (const spaceId of [engineering, elsewhere, crypto.randomUUID()]) {
+      await expect(sharing.move(diorama.id, { type: "space", spaceId })).resolves.toStrictEqual({
+        outcome: "space-not-usable",
+      });
+    }
+    await expectNoAccess(engineer, diorama.id);
+
+    await expect(sharing.move(diorama.id, { type: "space", spaceId: open })).resolves.toStrictEqual(
+      moved,
+    );
+    await expect(actingAs(engineer).dioramas.view(diorama.id)).resolves.toMatchObject({
+      role: "manager",
+    });
+  });
+
+  it("to where it already is keeps its sharing", async () => {
+    const { designer, engineer } = await setUp();
+    const { id } = await publishTestPage(storage(), designer);
+    await shareDiorama(storage(), designer, id, [personWith("viewer", engineer)]);
+
+    await expect(actingAs(designer).sharing.move(id, ownLibrary)).resolves.toStrictEqual(moved);
+    await expect(actingAs(engineer).dioramas.view(id)).resolves.toMatchObject({ role: "viewer" });
+  });
+
+  it("is refused for others' dioramas and deleted ones", async () => {
+    const { designer, engineer, spaceId, diorama } = await setUp();
+    const { id } = await publishTestPage(storage(), engineer);
+    const { sharing, dioramas } = actingAs(designer);
+    const into = { type: "space", spaceId } as const;
+
+    await expect(sharing.move(id, into)).resolves.toStrictEqual(notFound);
+    await shareDiorama(storage(), engineer, id, [personWith("editor", designer)]);
+    await expect(sharing.move(id, into)).resolves.toMatchObject(forbidden);
+    await dioramas.delete(diorama.id);
+    await expect(sharing.move(diorama.id, ownLibrary)).resolves.toMatchObject(notFound);
   });
 });
 

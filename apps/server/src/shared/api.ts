@@ -42,6 +42,7 @@ import {
   spaceLibrarySchema,
 } from "./library.ts";
 import { memberSummarySchema } from "./member.ts";
+import { moveDestinationsSchema, moveInputSchema } from "./moving.ts";
 import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
 import { proposalIdInputSchema, sharingProposalSchema } from "./sharing-proposals.ts";
 import {
@@ -412,6 +413,17 @@ export const apiContract = {
     change: procedure
       .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
       .input(changeSpaceInputSchema),
+  },
+  /** Keep out of views. Only a person in their browser can move a diorama. */
+  moving: {
+    destinations: procedure
+      .route({ method: "GET", path: "/dioramas/{diorama_id}/destinations" })
+      .input(dioramaIdInputSchema)
+      .output(moveDestinationsSchema),
+    move: procedure
+      .route({ method: "PUT", path: "/dioramas/{diorama_id}/owner", successStatus: 204 })
+      .errors({ SPACE_NOT_USABLE: { status: 409 } })
+      .input(moveInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

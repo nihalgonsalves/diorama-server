@@ -9,6 +9,7 @@ export const minimumRoles = {
   share: "owner",
   propose_sharing: "owner",
   manage_page_data: "manager",
+  move: "manager",
   archive: "manager",
   delete: "manager",
   restore: "manager",

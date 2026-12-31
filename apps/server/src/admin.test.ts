@@ -11,8 +11,11 @@ import {
   signInToApp,
   signInToMcp,
   startServer,
+  structured,
 } from "../test/testing.ts";
 
+import { dioramaWithFilesSchema } from "./shared/diorama-tools.ts";
+import { moveDestinationsSchema } from "./shared/moving.ts";
 import { spaceListSchema } from "./shared/spaces.ts";
 
 const getDb = useTestDatabase();
@@ -183,3 +186,47 @@ it.each([" ", "\u200B\u2800", "a\0b", "a\uD800b", "a".repeat(81)])(
     ).resolves.toStrictEqual({ status: 400, code: "BAD_REQUEST" });
   },
 );
+
+const publishAs = async (login: string) => {
+  const oauthClient = createTestOAuthClient();
+  await signInToMcp(appFetch, oauthClient, login);
+  const client = await connect(oauthClient, appFetch);
+  const { diorama } = await structured(dioramaWithFilesSchema, client, "create_diorama", {
+    content: "<title>Plan</title>",
+  });
+  await client.close();
+  return diorama.id;
+};
+
+describe("moving a diorama from the browser", () => {
+  it("offers the spaces a person can use, and moves it there and back", async () => {
+    const admin = await signInAsAdmin();
+    const spaceId = await createHandbook(admin);
+    const { browse } = await signInToApp(appFetch, bob);
+    const id = await publishAs(bob);
+    const destinations = async (as: Browse) => send(as, "GET", `/dioramas/${id}/destinations`);
+    const move = async (as: Browse, to: unknown) =>
+      answerOf(await send(as, "PUT", `/dioramas/${id}/owner`, { to }));
+    const into = { type: "space", space_id: spaceId };
+
+    await expect(answerOf(await destinations(admin.browse))).resolves.toStrictEqual(notFound);
+    await expect(move(admin.browse, into)).resolves.toStrictEqual(notFound);
+    const offered = moveDestinationsSchema.parse(await (await destinations(browse)).json());
+    expect(offered.spaces).toMatchObject([{ id: spaceId }]);
+    expect(offered.current_space_id).toBeUndefined();
+
+    await expect(move(browse, { type: "space", space_id: newSpaceId() })).resolves.toStrictEqual({
+      status: 409,
+      code: "SPACE_NOT_USABLE",
+    });
+    await expect(move(browse, into)).resolves.toStrictEqual({ status: 204, code: undefined });
+    await expect((await destinations(admin.browse)).json()).resolves.toMatchObject({
+      current_space_id: spaceId,
+    });
+    await expect(move(admin.browse, { type: "own-library" })).resolves.toStrictEqual({
+      status: 204,
+      code: undefined,
+    });
+    await expect(move(browse, into)).resolves.toStrictEqual(notFound);
+  });
+});

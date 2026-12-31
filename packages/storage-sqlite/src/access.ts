@@ -72,6 +72,9 @@ export const isSpaceOpenTo = (userId: SQLiteColumn | string) =>
     ),
   );
 
+export const isUsableBy = (principal: Principal) =>
+  and(eq(spaces.orgId, principal.orgId), isSpaceOpenTo(principal.id));
+
 /** Doesn't check that the user is in the diorama's org. */
 export const isInSpaceAudience = (diorama: SpaceColumn, userId: SQLiteColumn | string) =>
   existsIn(spaces, and(isOwningSpace(diorama), isSpaceOpenTo(userId)));

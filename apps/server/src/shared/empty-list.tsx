@@ -60,7 +60,7 @@ const explain = (
   if (archived) return { message: `Nothing archived in ${name}.`, waysOut: [showActive] };
   if (spaceName !== undefined) {
     return {
-      message: "Nothing here yet. You can’t put dioramas into spaces yet.",
+      message: "Nothing here yet. Choose “Move to…” in a diorama’s menu to move it here.",
       waysOut: [],
     };
   }

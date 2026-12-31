@@ -11,9 +11,11 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Database,
   Download,
   Ellipsis,
   ExternalLink,
+  FolderInput,
   History,
   Link2,
   LogOut,
@@ -298,7 +300,7 @@ const abilities: Record<Exclude<Role, "owner">, string> = {
   viewer: "You can view.",
   commenter: "You can view and comment.",
   editor: "You can edit.",
-  manager: "You can edit and delete.",
+  manager: "You can edit, move and delete.",
 };
 
 /**
@@ -310,6 +312,8 @@ export const DioramaMenu = ({
   owner,
   inSpace,
   share,
+  move,
+  showUserData,
   leave,
   title,
   description,
@@ -334,6 +338,8 @@ export const DioramaMenu = ({
   owner: string;
   inSpace: boolean;
   share: { label: string; onClick: () => void } | undefined;
+  move?: (() => void) | undefined;
+  showUserData?: (() => void) | undefined;
   leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
   title: string;
   description: string | undefined;
@@ -375,6 +381,8 @@ export const DioramaMenu = ({
   const mayArchive = roleAllows(role, "archive");
   const mayDelete = roleAllows(role, "delete");
   const shared = roleAllows(role, "share") ? share : undefined;
+  const mayMove = roleAllows(role, "move");
+  const needsOwnUserDataDialog = roleAllows(role, "manage_page_data") && !roleAllows(role, "share");
   const editHintId = useId();
   const details = { title, description: description ?? "" };
   const detailed =
@@ -429,6 +437,18 @@ export const DioramaMenu = ({
                 <Menu.Item className={styles.item} onClick={shared.onClick}>
                   <UserPlus className={iconStyle} />
                   {shared.label}
+                </Menu.Item>
+              )}
+              {move && mayMove && (
+                <Menu.Item className={styles.item} onClick={move}>
+                  <FolderInput className={iconStyle} />
+                  Move to…
+                </Menu.Item>
+              )}
+              {showUserData && needsOwnUserDataDialog && (
+                <Menu.Item className={styles.item} onClick={showUserData}>
+                  <Database className={iconStyle} />
+                  User data…
                 </Menu.Item>
               )}
               {versionChoice && versionChoice.versions.length > 1 && (

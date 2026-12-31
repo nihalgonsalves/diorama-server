@@ -6,7 +6,7 @@ import type { DioramaStore } from "../dioramas/diorama-store.ts";
 
 import type { SharingProposalStore } from "./proposal-store.ts";
 import { peopleIn, subjectKey } from "./sharing-changes.ts";
-import type { SharingToSave, SharingStore } from "./sharing-store.ts";
+import type { MoveDestination, SharingToSave, SharingStore } from "./sharing-store.ts";
 
 export const personSearchLimit = { count: 30, per: Temporal.Duration.from({ minutes: 1 }) };
 
@@ -84,6 +84,18 @@ export const createSharingService =
         const access = await getAllowed(dioramaId, "read");
         if (access.outcome !== "allowed") return access;
         return sharing.removeOwnAccess(access);
+      },
+
+      ownerToMoveFrom: async (dioramaId: string) => {
+        const access = await getAllowed(dioramaId, "move");
+        return access.outcome === "allowed"
+          ? { outcome: "read" as const, owner: access.diorama.owner }
+          : access;
+      },
+
+      move: async (dioramaId: string, to: MoveDestination) => {
+        const access = await getAllowed(dioramaId, "move");
+        return access.outcome === "allowed" ? sharing.moveDiorama(access, to) : access;
       },
     };
   };

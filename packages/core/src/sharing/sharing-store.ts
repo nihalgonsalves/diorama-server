@@ -69,6 +69,10 @@ export type ChangeGuestOutcome =
 
 export type RemoveOwnAccessOutcome = { outcome: "removed" } | { outcome: "no-entry" } | Refusal;
 
+export type MoveDestination = { type: "own-library" } | { type: "space"; spaceId: string };
+
+export type MoveOutcome = { outcome: "moved" } | { outcome: "space-not-usable" } | Refusal;
+
 export type SharingStore = {
   getSharing: (access: DioramaAccess<"share">) => Promise<DioramaSharing>;
   /** Replaces the entries if `baseVersion` is still current. Entries that stay the same keep who granted them, and when. */
@@ -89,4 +93,6 @@ export type SharingStore = {
   ) => Promise<ChangeGuestOutcome>;
   removeGuest: (access: DioramaAccess<"share">, userId: string) => Promise<ChangeGuestOutcome>;
   removeOwnAccess: (access: DioramaAccess<"read">) => Promise<RemoveOwnAccessOutcome>;
+  /** Ends all sharing, unless the diorama is already there. */
+  moveDiorama: (access: DioramaAccess<"move">, to: MoveDestination) => Promise<MoveOutcome>;
 };

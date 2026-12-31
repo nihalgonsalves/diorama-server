@@ -68,8 +68,7 @@ export const Spaces = ({ org, rendered }: { org: ShownOrg; rendered: Rendered<Sp
     <>
       <div className={styles.header}>
         <p className={styles.explanation}>
-          Everyone who can use a space can open, edit and delete all of its dioramas. You can’t put
-          dioramas into spaces yet.
+          Everyone who can use a space can open, edit, move and delete all of its dioramas.
         </p>
         <PendingButton
           variant="primary"

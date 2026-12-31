@@ -49,7 +49,7 @@ import {
   isEntryOf,
   isEveryoneEntry,
   isInSpaceAudience,
-  isSpaceOpenTo,
+  isUsableBy,
   isMember,
   ownerOf,
   standingOf,
@@ -237,9 +237,6 @@ const isReadable = (db: Database, principal: Principal) =>
     ),
     isOpenToGuest(db, principal),
   );
-
-const isUsableBy = (principal: Principal) =>
-  and(eq(spaces.orgId, principal.orgId), isSpaceOpenTo(principal.id));
 
 const isInUsableSpace = (db: Database, principal: Principal) =>
   and(

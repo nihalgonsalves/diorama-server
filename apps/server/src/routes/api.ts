@@ -14,6 +14,7 @@ import {
 } from "@diorama-server/core/content/content-hosts";
 import type { PrivateArea } from "@diorama-server/core/data/private-areas";
 import { viewerPath } from "@diorama-server/core/orgs/org-paths";
+import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import { emailsIn } from "@diorama-server/core/sharing/proposal-store";
 import type {
@@ -132,6 +133,7 @@ const createApiRouter = ({
   signedInBrowsersData,
   spacesData,
   spacesFor,
+  orgs,
   changes,
   oauthStore,
   sessionStore,
@@ -153,6 +155,7 @@ const createApiRouter = ({
   signedInBrowsersData: SignedInBrowsersData;
   spacesData: SpacesData;
   spacesFor: Services["spacesFor"];
+  orgs: Pick<OrgStore, "getOrg">;
   changes: ChangeFeed;
   oauthStore: OAuthStore;
   sessionStore: SessionStore;
@@ -537,6 +540,33 @@ const createApiRouter = ({
           audience: audience && audienceFrom(audience),
         });
         if (changed.outcome === "not-found") throw errors.NOT_FOUND();
+      }),
+    },
+    moving: {
+      destinations: api.moving.destinations.handler(async ({ context, input, errors }) => {
+        const { principal } = context;
+        const read = await sharingFor(principal).ownerToMoveFrom(input.diorama_id);
+        if (read.outcome !== "read") throw refusalError(errors, read);
+        const [listed, org] = await Promise.all([
+          spacesData(context, principal.orgId, "usable"),
+          orgs.getOrg(principal.orgId),
+        ]);
+        if (listed.outcome === "not-found") throw errors.NOT_FOUND();
+        return {
+          ...listed.list,
+          org_name: org.name,
+          current_space_id:
+            read.owner.type === "space" ? typeId("spc", read.owner.spaceId) : undefined,
+        };
+      }),
+      move: api.moving.move.handler(async ({ context, input, errors }) => {
+        const { diorama_id: dioramaId, to } = input;
+        const moved = await sharingFor(context.principal).move(
+          dioramaId,
+          to.type === "space" ? { type: to.type, spaceId: to.space_id } : to,
+        );
+        if (moved.outcome === "space-not-usable") throw errors.SPACE_NOT_USABLE();
+        if (moved.outcome !== "moved") throw refusalError(errors, moved);
       }),
     },
     accountDeletion: {

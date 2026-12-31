@@ -77,7 +77,7 @@ const Consequences = ({
 }) => {
   const before = audienceOf(space.audience, list, orgName);
   const after = audienceOf(to, list, orgName);
-  const who = `${countOf(after.people, person)} can open, edit and delete`;
+  const who = `${countOf(after.people, person)} can open, edit, move and delete`;
   return (
     <>
       <div className={styles.box}>

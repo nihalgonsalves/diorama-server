@@ -19,7 +19,9 @@ import { installMethod, installWebApp, type ManualInstallMethod } from "../insta
 import { refusalReason } from "../refusal-reason.ts";
 import { ProposalDialog } from "../sharing/proposal-dialog.tsx";
 import { ShareDialog } from "../sharing/share-dialog.tsx";
+import { UserDataDialog } from "../sharing/user-data-dialog.tsx";
 import { setShareLink, useLinkedProposal, useShareLink } from "../shell/shell-url.ts";
+import { MoveDialog, type MovedTo } from "../spaces/move-dialog.tsx";
 import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
@@ -28,7 +30,7 @@ import { linkedVersionId, type VersionChoice } from "../versions.ts";
 import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
 import { installSteps } from "./install-steps.ts";
 
-export type Toggled = { pinned?: boolean; archived?: boolean };
+export type Toggled = { pinned?: boolean; archived?: boolean } & Partial<MovedTo>;
 
 export const AppDioramaMenu = ({
   orgSlug,
@@ -37,6 +39,7 @@ export const AppDioramaMenu = ({
   role,
   owner,
   inSpace,
+  hasSpaces,
   visibility,
   sharedWithYou,
   versionId,
@@ -56,6 +59,7 @@ export const AppDioramaMenu = ({
   role: Role;
   owner: string;
   inSpace: boolean;
+  hasSpaces: boolean;
   visibility: Visibility;
   sharedWithYou: boolean;
   versionId?: TypeId<"ver"> | undefined;
@@ -73,6 +77,7 @@ export const AppDioramaMenu = ({
   const shareLinked = useShareLink();
   const linkedProposal = useLinkedProposal();
   const [sharingHere, setSharingHere] = useState(false);
+  const [dialog, setDialog] = useState<"move" | "user-data">();
   const inShell = place === "shell";
   const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
   const proposalId = inShell ? linkedProposal : undefined;
@@ -206,8 +211,18 @@ export const AppDioramaMenu = ({
             setSharing(true);
           },
         }}
+        move={
+          hasSpaces
+            ? () => {
+                setDialog("move");
+              }
+            : undefined
+        }
+        showUserData={() => {
+          setDialog("user-data");
+        }}
         leave={
-          sharedWithYou
+          sharedWithYou && role !== "manager"
             ? {
                 mutation: leaving,
                 note:
@@ -232,7 +247,7 @@ export const AppDioramaMenu = ({
         duplication={duplication}
         pinning={pinning}
         versionChoice={versionChoice}
-        isCallerDialogOpen={sharing || stepsShown !== undefined}
+        isCallerDialogOpen={sharing || dialog !== undefined || stepsShown !== undefined}
         onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
         copyLink={() => {
           copyAppLink(viewerPath(orgSlug, id, linkedVersionId(versionChoice)));
@@ -249,6 +264,26 @@ export const AppDioramaMenu = ({
           steps={installSteps(stepsShown, openUrl)}
           onClose={() => {
             setStepsShown(undefined);
+          }}
+        />
+      )}
+      {dialog === "move" && (
+        <MoveDialog
+          dioramaId={id}
+          title={title}
+          orgSlug={homeOrgSlug}
+          onMoved={showToggled}
+          onClose={() => {
+            setDialog(undefined);
+          }}
+        />
+      )}
+      {dialog === "user-data" && (
+        <UserDataDialog
+          dioramaId={id}
+          title={title}
+          onClose={() => {
+            setDialog(undefined);
           }}
         />
       )}

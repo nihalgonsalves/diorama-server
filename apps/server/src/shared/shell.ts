@@ -40,6 +40,7 @@ export type ShellConfig = {
   role: Role;
   owner: string;
   inSpace: boolean;
+  hasSpaces: boolean;
   sharedWithYou: boolean;
   visibility: Visibility;
   dioramaId: TypeId<"dio">;

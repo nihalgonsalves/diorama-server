@@ -21,6 +21,7 @@ Only people with a role can read or change a diorama.
 | Archive, delete and restore it              |        |           |        |    ✓    |   ✓   |
 | Read and change page data limited to owners |        |           |        |    ✓    |   ✓   |
 | Clear a person's private page data          |        |           |        |    ✓    |   ✓   |
+| Move it to a space or their own library     |        |           |        |    ✓    |   ✓   |
 | Share it, or delete it permanently          |        |           |        |         |   ✓   |
 
 One person or one space owns a diorama. If a space owns it, everyone who can use the space is a
@@ -44,6 +45,12 @@ period.
   audience and number of dioramas of the spaces they can use, the number of people in the org, and
   the names and sizes of their own groups. A person who isn't an admin can create 20 spaces an hour.
   Creating or changing a space needs a browser session on the app origin; apps can't do it.
+- **Moving.** People can move a diorama that they own or manage to a space they can use, or to their
+  own library. This needs a browser session on the app origin; apps can't do it. A move ends all
+  other sharing, including invitations and pending proposals. Everyone in the new space can read its
+  comments, old versions and page data limited to owners. Whoever moves a diorama to their own
+  library becomes its owner, so they can share it or delete it permanently. The activity log doesn't
+  record moves.
 - **Admins.** In a team org, admins can also create a space for any group, rename spaces, and choose
   who can use each one. Everyone they choose is a manager of the space's dioramas. Admins can see
   every space's name, audience and number of dioramas, and the names and sizes of groups. Being an
@@ -94,6 +101,9 @@ or make new changes once the save finishes. Pages they have open stop within abo
 that they have through other sharing stays. Someone removed as an admin or from a group at the
 sign-in provider can keep the admin role or the group's access for as long as access can last in
 `single`, described below.
+
+When someone moves a diorama, people who lose access can't open it or make new changes once the move
+finishes. Pages they have open stop within about a minute.
 
 What's already on screen can stay there until someone reloads or closes the page, so people don't
 lose unsaved work.

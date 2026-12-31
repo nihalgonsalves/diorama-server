@@ -72,10 +72,12 @@ const deletionTitle = ({ name, email }: PrivateArea) => {
 
 export const UserData = ({
   dioramaId,
+  place,
   disabled,
   onCleared,
 }: {
   dioramaId: TypeId<"dio">;
+  place: "sharing-dialog" | "own-dialog";
   disabled: boolean;
   onCleared: () => void;
 }) => {
@@ -100,16 +102,19 @@ export const UserData = ({
     },
   });
 
-  if (!data) return isError && <Note problem>Couldn’t load the user data.</Note>;
-  if (data.areas.length === 0 && !clearing) return null;
-  return (
-    <details className={styles.section}>
-      <summary className={styles.summary}>
-        <ChevronRight className={styles.chevron} aria-hidden="true" />
-        User data
-      </summary>
+  const isOwnDialog = place === "own-dialog";
+  if (!data) {
+    if (isError) return <Note problem>Couldn’t load the user data.</Note>;
+    return isOwnDialog && <p className={styles.hint}>Loading the user data…</p>;
+  }
+  if (data.areas.length === 0 && !clearing) {
+    return isOwnDialog && <p className={styles.hint}>This page has no user data yet.</p>;
+  }
+  const people = (
+    <>
       <p className={styles.hint}>
-        Data that this page keeps separately for each person. It uses the page’s space.
+        Data that this page keeps separately for each person. It counts towards the page’s storage
+        limit.
       </p>
       <ul className={styles.list} aria-label="People with user data">
         {data.areas.map((area) => (
@@ -145,6 +150,16 @@ export const UserData = ({
           setClearing(undefined);
         }}
       />
+    </>
+  );
+  if (isOwnDialog) return people;
+  return (
+    <details className={styles.section}>
+      <summary className={styles.summary}>
+        <ChevronRight className={styles.chevron} aria-hidden="true" />
+        User data
+      </summary>
+      {people}
     </details>
   );
 };
