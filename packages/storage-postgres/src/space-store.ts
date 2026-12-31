@@ -159,7 +159,7 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
                 name: settings.name,
                 ...audienceColumns(settings.audience),
               })
-              .onConflictDoNothing({ target: spaces.id })
+              .onConflictDoNothing()
               .returning({ id: spaces.id });
       if (!space) {
         const [existing] = await tx
