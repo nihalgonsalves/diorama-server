@@ -1,3 +1,4 @@
+import { onOneLine } from "@diorama-server/core/auth/display-names";
 import type { UserIdentity } from "@diorama-server/core/auth/principal";
 import { httpUrlSchema } from "@diorama-server/core/urls";
 import { z } from "zod";
@@ -35,5 +36,5 @@ export const identityFrom = (claims: IdTokenClaims): UserIdentity => ({
   email: claims.email,
   emailVerified: isEmailVerified(claims),
   name: claims.name,
-  groups: claims.groups ?? [],
+  groups: (claims.groups ?? []).filter((name) => onOneLine(name) !== ""),
 });

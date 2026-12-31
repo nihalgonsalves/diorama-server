@@ -6,6 +6,7 @@ import { typeId } from "@diorama-server/core/type-ids";
 import { implement } from "@orpc/server";
 
 import type { Config } from "./config.ts";
+import { spaceListFor } from "./mcp/space-list.ts";
 import { authorshipFor, commentListFor, summariseWith, versionListFor } from "./mcp/summaries.ts";
 import { viewContract } from "./shared/api.ts";
 
@@ -13,9 +14,17 @@ type ViewRouterDependencies = {
   config: Config;
   dioramasFor: Services["dioramasFor"];
   commentsFor: Services["commentsFor"];
+  sharingFor: Services["sharingFor"];
+  spacesFor: Services["spacesFor"];
 };
 
-type ViewContext = { principal: OrgMember; viaApp?: string | undefined };
+type ViewContext = {
+  principal: OrgMember;
+  /** The app that acts for the principal, unless they use their browser session. */
+  app?: { name: string; sharesFromChat: boolean };
+};
+
+const mustMoveInBrowser = ({ app }: ViewContext) => app?.sharesFromChat === false;
 
 type RefusalErrors = {
   NOT_FOUND: () => Error;
@@ -28,7 +37,13 @@ export const refusalError = (errors: RefusalErrors, refusal: Refusal) =>
     : errors.NOT_FOUND();
 
 /** The procedures the shell and the MCP Apps view share, acting as `principal`. */
-export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRouterDependencies) => {
+export const createViewRouter = ({
+  config,
+  dioramasFor,
+  commentsFor,
+  sharingFor,
+  spacesFor,
+}: ViewRouterDependencies) => {
   const api = implement(viewContract).$context<ViewContext>();
   const dioramas = api.dioramas.use(async ({ context, next }) =>
     next({
@@ -41,7 +56,7 @@ export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRoute
   const comments = api.comments.use(async ({ context, next }) =>
     next({
       context: {
-        comments: commentsFor({ principal: context.principal, viaApp: context.viaApp }),
+        comments: commentsFor({ principal: context.principal, viaApp: context.app?.name }),
       },
     }),
   );
@@ -123,6 +138,33 @@ export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRoute
       remove: comments.remove.handler(async ({ context, input, errors }) => {
         const deleted = await context.comments.delete(input.comment_id);
         if (deleted.outcome !== "deleted") throw refusalError(errors, deleted);
+      }),
+    },
+    moving: {
+      destinations: api.moving.destinations.handler(async ({ context, input, errors }) => {
+        if (mustMoveInBrowser(context)) throw errors.NEEDS_BROWSER();
+        const { principal } = context;
+        const movable = await sharingFor(principal).getMovable(input.diorama_id);
+        if (movable.outcome !== "movable") throw refusalError(errors, movable);
+        const session = { principal, orgRole: "member" as const };
+        const listed = await spacesFor(session, principal.orgId).list("usable");
+        if (listed.outcome === "not-found") throw errors.NOT_FOUND();
+        const { owner } = movable.diorama;
+        return {
+          ...spaceListFor(listed),
+          org_name: listed.org.name,
+          current_space_id: owner.type === "space" ? typeId("spc", owner.spaceId) : undefined,
+        };
+      }),
+      move: api.moving.move.handler(async ({ context, input, errors }) => {
+        if (mustMoveInBrowser(context)) throw errors.NEEDS_BROWSER();
+        const { diorama_id: dioramaId, to } = input;
+        const moved = await sharingFor(context.principal).move(
+          dioramaId,
+          to.type === "space" ? { type: to.type, spaceId: to.space_id } : to,
+        );
+        if (moved.outcome === "space-not-usable") throw errors.SPACE_NOT_USABLE();
+        if (moved.outcome !== "moved") throw refusalError(errors, moved);
       }),
     },
   });

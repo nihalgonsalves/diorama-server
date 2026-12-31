@@ -188,7 +188,9 @@ export default async function ConsentPage() {
               />
             </span>
             <span>
-              {org.kind === "personal" ? "Invite people by email" : `Share within ${org.name}`}
+              {org.kind === "personal"
+                ? "Invite people by email"
+                : `Share and move dioramas within ${org.name}`}
               <span className={cx(styles.label, styles.hint)}>
                 The app must ask you first. Allow only if you trust it to.
               </span>

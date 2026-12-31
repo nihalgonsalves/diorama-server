@@ -16,7 +16,7 @@ import {
 import { and, eq, exists, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { authorizedColumns, standingOf } from "./access.ts";
+import { authorizedColumns, ownerOf, standingOf } from "./access.ts";
 import {
   expiresWithinGrant,
   isExpired,
@@ -235,7 +235,7 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
         file: draftFileColumns,
         dioramaId: liveDioramas.id,
         dioramaOrgId: liveDioramas.orgId,
-        ownerId: liveDioramas.ownerId,
+        owner: ownerOf(liveDioramas),
         standing: standingOf(liveDioramas, grant.userId),
       })
       .from(liveDrafts)
@@ -245,13 +245,13 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
       .where(and(holderIsLive(db, grant), isDraftOf(grant)))
       .limit(1);
     if (!row) return undefined;
-    const { orgId, principal, dioramaId, dioramaOrgId, ownerId, standing } = row;
+    const { orgId, principal, dioramaId, dioramaOrgId, owner, standing } = row;
     const draft = { orgId, principal, file: row.file ?? undefined };
     if (row.baseVersionId === null) return { ...draft, kind: "new" };
     const diorama =
-      dioramaId === null || dioramaOrgId === null || ownerId === null
+      dioramaId === null || dioramaOrgId === null
         ? undefined
-        : { id: dioramaId, orgId: dioramaOrgId, ownerId, standing };
+        : { id: dioramaId, orgId: dioramaOrgId, owner, standing };
     return { ...draft, kind: "existing", diorama };
   },
 
@@ -331,7 +331,7 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
         file: row.file,
         id: row.id,
         orgId: row.orgId,
-        ownerId: row.ownerId,
+        owner: row.owner,
         standing: row.standing,
         principal: row.principal,
       }
@@ -348,7 +348,7 @@ export const createPostgresContentStore = (db: Database): ContentStore => ({
         files: rows.map((row) => row.file),
         id: first.id,
         orgId: first.orgId,
-        ownerId: first.ownerId,
+        owner: first.owner,
         standing: first.standing,
         principal: first.principal,
       }

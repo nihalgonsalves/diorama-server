@@ -1,7 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { z } from "zod";
+
 import { type AuthorizedDiorama, authorize, type Standing } from "./auth/authorization.ts";
 import type { DioramaAction } from "./auth/diorama-actions.ts";
+import type { DioramaOwner } from "./auth/diorama-owner.ts";
 import {
   type OrgMember,
   type OrgRole,
@@ -12,7 +15,7 @@ import {
   signInOf,
   type UserIdentity,
 } from "./auth/principal.ts";
-import type { SharedRole } from "./auth/roles.ts";
+import type { HeldRole, SharedRole } from "./auth/roles.ts";
 import type { VersionGrant } from "./content/content-store.ts";
 import type { DioramaLocation, FileStore } from "./content/file-store.ts";
 import { sha256Hex } from "./crypto/digest.ts";
@@ -39,14 +42,18 @@ export type TestTable =
   | "eventSubscriptions"
   | "emailCounts"
   | "grants"
+  | "groups"
   | "guestAccess"
   | "invitations"
+  | "membershipGroups"
   | "memberships"
+  | "orgEvents"
   | "orgPublishes"
   | "orgs"
   | "pageData"
   | "pageDocuments"
   | "sharingProposals"
+  | "spaces"
   | "storedFiles"
   | "users";
 
@@ -91,6 +98,11 @@ export const signInTestMember = async (
     signedInAt: Temporal.Now.instant(),
   });
   return principal;
+};
+
+export const groupIdOf = async ({ rows }: TestStorage, orgId: string, name: string) => {
+  const [group] = await rows.find("groups", { orgId, name });
+  return z.string().parse(group?.["id"]);
 };
 
 export const signInNow = (principal: OrgMember) =>
@@ -152,6 +164,11 @@ export const issueCredentials = async (...credentials: Parameters<typeof credent
   return [created, ...(await Promise.allSettled(others.map(async (issue) => issue())))];
 };
 
+export const personOwner = ({ id: userId }: { id: string }): DioramaOwner => ({
+  type: "person",
+  userId,
+});
+
 export const accessWith = <
   Action extends DioramaAction,
   Diorama extends Omit<AuthorizedDiorama, "standing">,
@@ -166,7 +183,7 @@ export const accessWith = <
   return access;
 };
 
-/** As if `sharedRoles` had just been read for `principal`, whatever the database holds now. */
+/** As if `heldRoles` had just been read for `principal`, whatever the database holds now. */
 export const accessTo = <
   Action extends DioramaAction,
   Diorama extends Omit<AuthorizedDiorama, "standing">,
@@ -174,8 +191,8 @@ export const accessTo = <
   principal: Principal,
   action: Action,
   diorama: Diorama,
-  sharedRoles: SharedRole[] = [],
-) => accessWith(principal, action, diorama, { kind: "member", userId: principal.id, sharedRoles });
+  heldRoles: HeldRole[] = [],
+) => accessWith(principal, action, diorama, { kind: "member", userId: principal.id, heldRoles });
 
 export const discardDeliveries: DeliveryScheduler = { schedule: async () => undefined };
 
@@ -347,4 +364,15 @@ export const publishTestPage = async (
   });
   if (created.outcome !== "created") throw new Error(`Creating failed: ${created.outcome}`);
   return created.diorama;
+};
+
+export const publishTestPageInSpace = async (
+  storage: TestStorage,
+  author: Principal,
+  spaceId: string,
+  dataRules?: DataRules,
+) => {
+  const { id, orgId, currentVersion } = await publishTestPage(storage, author, dataRules);
+  await storage.rows.update("dioramas", { id }, { ownerId: null, spaceId });
+  return { id, orgId, owner: { type: "space", spaceId } as const, currentVersion };
 };

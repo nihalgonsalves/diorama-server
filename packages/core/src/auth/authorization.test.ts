@@ -10,8 +10,8 @@ const alice = {
 const diorama = {
   id: "a1",
   orgId: alice.orgId,
-  ownerId: alice.id,
-  standing: { kind: "member" as const, userId: alice.id, sharedRoles: [] },
+  owner: { type: "person" as const, userId: alice.id },
+  standing: { kind: "member" as const, userId: alice.id, heldRoles: [] },
 };
 
 const requiresPublish = (access: DioramaAccess<"publish"> | undefined) => access?.action;

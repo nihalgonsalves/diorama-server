@@ -5,6 +5,17 @@ import { idTokenClaimsSchema, identityFrom } from "./id-token.ts";
 const google = "https://accounts.google.com";
 const other = "https://idp.example";
 
+it("leaves out groups whose names look empty", () => {
+  const { groups } = identityFrom(
+    idTokenClaimsSchema.parse({
+      sub: "alice",
+      iss: other,
+      groups: ["design", "", " \t", "\u200B\u2800"],
+    }),
+  );
+  expect(groups).toStrictEqual(["design"]);
+});
+
 it.each([
   [{ iss: other, email_verified: true }, true],
   [{ iss: other, email_verified: "true" }, true],

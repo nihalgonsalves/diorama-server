@@ -94,8 +94,10 @@ Exactly one rule determines who can sign in.
 | `ORG_TRUST_ALL_USERS=true` | Everyone the provider authenticates                                                                                  |
 
 Admin rights are separate. Set both `ORG_ADMIN_CLAIM` and `ORG_ADMIN_VALUES` or neither. For
-example, `groups` and `["admins"]` grant admin rights to members of that group. Only the provider's
-administrators should control the claim.
+example, `groups` and `["admins"]` grant admin rights to members of that group.
+
+Only the provider's administrators should control the admin and `groups` claims. Spaces match groups
+by name. If you reuse the name of a removed group, its new members can use the old group's spaces.
 
 With refresh tokens (`offline_access`), `diorama-server` rechecks access about hourly during browser
 use and when an MCP client refreshes its token. A missing admission claim ends access. Missing group

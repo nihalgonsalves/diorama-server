@@ -9,6 +9,7 @@ import {
   createTestOrg,
   createTestServices,
   discardFiles,
+  personOwner,
   personWith,
   publishTestPage,
   saveTestGrant,
@@ -48,7 +49,7 @@ const setUp = async () => {
     userId: guest.id,
     role: "viewer",
   });
-  const facts = { id, orgId, ownerId: owner.id };
+  const facts = { id, orgId, owner: personOwner(owner) };
   const may = <Action extends DioramaAction>(action: Action) => accessTo(owner, action, facts);
   const mayOnceDeleted = <Action extends DioramaAction>(action: Action) =>
     accessTo(owner, action, { ...facts, deletedAt: Temporal.Now.instant() });
@@ -228,6 +229,21 @@ const heardWrites: [write: string, hears: Heard[], prepare: Prepare][] = [
         shareDiorama(storage(), owner, id, [personWith("viewer", member)]),
   ],
   [
+    "moving into a space",
+    everyLibrary,
+    async ({ orgId, may }) => {
+      const spaceId = crypto.randomUUID();
+      await storage().rows.insert("spaces", {
+        id: spaceId,
+        orgId,
+        name: "Handbook",
+        audience: "everyone",
+        groupId: null,
+      });
+      return async () => storage().sharing.moveDiorama(may("move"), { type: "space", spaceId });
+    },
+  ],
+  [
     "changing a guest's role",
     everyLibrary,
     async ({ may, guest }) =>
@@ -356,6 +372,12 @@ const unheardWrites: [write: string, prepare: Prepare][] = [
     async ({ may }) =>
       async () =>
         storage().dioramas.setArchived(may("archive"), false),
+  ],
+  [
+    "moving to where it already is",
+    async ({ may }) =>
+      async () =>
+        storage().sharing.moveDiorama(may("move"), { type: "own-library" }),
   ],
   [
     "deleting again",

@@ -1,5 +1,7 @@
 import type { WriteBatch } from "@diorama-server/protocol/data";
 
+import { pageRoleOf } from "../auth/roles.ts";
+
 import { type DataUsage, dataQuotas, exceedsQuota } from "./data-quotas.ts";
 import { accessAllowsData, type DataAccess } from "./data-rules.ts";
 import type { DataWriteResult } from "./data-store.ts";
@@ -65,7 +67,7 @@ export const decideWrite = (
     ({ updatedBy }) => updatedBy === authorId,
   );
   if (
-    access.role !== "owner" &&
+    pageRoleOf(access.role) !== "owner" &&
     exceedsQuota(dataQuotas.perPerson, lastWrittenByAuthor, authorAfter)
   ) {
     return { outcome: "quota-exceeded" };

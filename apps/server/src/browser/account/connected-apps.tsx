@@ -1,11 +1,15 @@
 "use client";
 
+import type { Org } from "@diorama-server/core/orgs/org-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plug } from "lucide-react";
 import { useState } from "react";
 
+import { button } from "#styled-system/recipes";
+
 import { clientLabel, type ConnectedApp } from "../../shared/connected-apps.ts";
 import { emptyListStyle } from "../../shared/empty-list.tsx";
+import { ItemRow } from "../../shared/item-row.tsx";
 import { pillStyle } from "../../shared/pill.ts";
 import { CardRows, Section } from "../../shared/section.tsx";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
@@ -17,8 +21,6 @@ import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { notify } from "../toasts.tsx";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
-
-import { AccountRow, quietButton } from "./account-row.tsx";
 
 type Disconnecting = ConnectedApp | "all";
 
@@ -34,10 +36,12 @@ const activityOf = (app: ConnectedApp, now: Temporal.Instant, timeZone: string) 
 
 export const ConnectedApps = ({
   appName,
+  orgKind,
   rendered,
   mcpUrl,
 }: {
   appName: string;
+  orgKind: Org["kind"];
   rendered: Rendered<ConnectedApp[]>;
   mcpUrl: string;
 }) => {
@@ -74,7 +78,7 @@ export const ConnectedApps = ({
         apps.length > 0 && (
           <button
             type="button"
-            className={quietButton}
+            className={button({ variant: "ghost" })}
             disabled={!isHydrated}
             onClick={() => {
               ask("all");
@@ -91,7 +95,7 @@ export const ConnectedApps = ({
       ) : (
         <CardRows>
           {apps.map((app) => (
-            <AccountRow
+            <ItemRow
               key={app.client_id}
               icon={Plug}
               name={clientLabel(app.name)}
@@ -103,14 +107,18 @@ export const ConnectedApps = ({
                   {app.connections > 1 && (
                     <span className={pillStyle}>{app.connections} connections</span>
                   )}
-                  {app.shares_from_chat && <span className={pillStyle}>Can share from chat</span>}
+                  {app.shares_from_chat && (
+                    <span className={pillStyle}>
+                      {orgKind === "team" ? "Can share and move from chat" : "Can share from chat"}
+                    </span>
+                  )}
                 </>
               }
-              activity={activityOf(app, now, timeZone)}
+              detail={activityOf(app, now, timeZone)}
               action={
                 <button
                   type="button"
-                  className={quietButton}
+                  className={button({ variant: "ghost" })}
                   aria-label={`Disconnect ${clientLabel(app.name)}`}
                   disabled={!isHydrated}
                   onClick={() => {

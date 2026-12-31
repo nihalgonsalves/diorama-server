@@ -1,9 +1,11 @@
-import { LogOut, UserRound } from "lucide-react";
+import { adminPath } from "@diorama-server/core/orgs/org-paths";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 
 import { css, cx } from "#styled-system/css";
 import { vstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
+import { signedInPageContext } from "../http/page-context.ts";
 import { focusRing } from "../shared/focus-ring.ts";
 import { iconStyle } from "../shared/icon.ts";
 import { menuStyles } from "../shared/menu.ts";
@@ -68,6 +70,16 @@ const styles = {
   ),
 };
 
+const AdminLink = async () => {
+  const { data, ...session } = signedInPageContext();
+  return (await data.adminAccess(session)).outcome === "not-found" ? null : (
+    <a href={adminPath(session.principal.orgSlug)} className={styles.account}>
+      <ShieldCheck className={iconStyle} />
+      Admin
+    </a>
+  );
+};
+
 export const Account = ({ name }: { name: string }) => (
   <>
     <button
@@ -89,6 +101,7 @@ export const Account = ({ name }: { name: string }) => (
         <UserRound className={iconStyle} />
         Account
       </a>
+      <AdminLink />
       <form method="post" action="/auth/logout">
         <button type="submit" className={styles.signOut}>
           <LogOut className={iconStyle} />

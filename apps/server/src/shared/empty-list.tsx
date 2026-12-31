@@ -37,8 +37,9 @@ type WayOut = { label: string; change: Partial<ListSearch>; isPrimary?: boolean 
 const explain = (
   { query, scope, archived }: ListSearch,
   orgName: string | undefined,
+  spaceName: string | undefined,
 ): Explanation => {
-  const name = scopeName(scope, orgName);
+  const name = spaceName ?? scopeName(scope, orgName);
   const showActive: WayOut = { label: "Show active ones", change: { archived: false } };
   if (query !== undefined) {
     const wider = scope === "direct" ? "everyone" : "direct";
@@ -57,6 +58,12 @@ const explain = (
     };
   }
   if (archived) return { message: `Nothing archived in ${name}.`, waysOut: [showActive] };
+  if (spaceName !== undefined) {
+    return {
+      message: "Nothing here yet. Choose “Move to…” in a diorama’s menu to move it here.",
+      waysOut: [],
+    };
+  }
   const seeEveryones: WayOut = {
     label: `See what’s shared with ${everyoneAt(orgName)}`,
     change: { scope: "everyone" },
@@ -90,14 +97,16 @@ export const EmptyList = ({
   search,
   scopes = listScopes,
   orgName,
+  spaceName,
   renderSearch,
 }: {
   search: ListSearch;
   scopes?: readonly ListScope[] | undefined;
   orgName?: string | undefined;
+  spaceName?: string | undefined;
   renderSearch: RenderSearch;
 }) => {
-  const { message, waysOut } = explain(search, orgName);
+  const { message, waysOut } = explain(search, orgName, spaceName);
   const waysOutHere = waysOut.filter(
     ({ change: { scope } }) => scope === undefined || scopes.includes(scope),
   );

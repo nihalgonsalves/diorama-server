@@ -11,11 +11,13 @@ import { AppFooter } from "./app-footer.tsx";
 
 export const OrgPage = ({
   title,
+  tags,
   breadcrumb,
   width,
   children,
 }: {
   title: string;
+  tags?: ReactNode;
   breadcrumb: ReactNode;
   width?: MainWidth;
   children: ReactNode;
@@ -29,7 +31,7 @@ export const OrgPage = ({
     >
       <title>{documentTitle(title, appName)}</title>
       <PageMain width={width}>
-        <PageHeading>{title}</PageHeading>
+        <PageHeading tags={tags}>{title}</PageHeading>
         {children}
       </PageMain>
       <AppFooter />

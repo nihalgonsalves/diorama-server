@@ -11,6 +11,8 @@ const kinds = {
   org: "an organisation id",
   inv: "an invitation id",
   spr: "a sharing proposal id",
+  spc: "a space id",
+  grp: "a group id",
 } as const;
 
 export type IdPrefix = keyof typeof kinds;

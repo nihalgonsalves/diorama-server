@@ -2,16 +2,19 @@
 
 import { deletedPath } from "@diorama-server/core/orgs/org-paths";
 import { useMutation } from "@tanstack/react-query";
+import { Box } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 
 import { css } from "#styled-system/css";
-import { hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import type { DeletedSummary } from "../../shared/diorama-tools.ts";
 import { emptyListStyle } from "../../shared/empty-list.tsx";
-import type { deletedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
+import { inlineIconStyle } from "../../shared/icon.ts";
+import { ItemRow } from "../../shared/item-row.tsx";
+import type { pagedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
+import { CardRows } from "../../shared/section.tsx";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
@@ -21,31 +24,11 @@ import { PageLinks } from "../page-links.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
+import { withVisibleCharacters } from "../visible-characters.ts";
 
 const styles = {
-  list: css({
-    padding: "0",
-    margin: "0",
-    listStyle: "none",
-    overflow: "hidden",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "border-secondary",
-    borderRadius: "lg",
-  }),
-  row: hstack({
-    gap: "3",
-    paddingBlock: "2",
-    paddingInline: "3",
-    "&:not(:last-child)": {
-      borderBottomWidth: "regular",
-      borderBottomStyle: "solid",
-      borderBottomColor: "border-secondary",
-    },
-  }),
-  details: css({ display: "flex", flexDirection: "column", flex: "1", minWidth: "0" }),
-  name: css({ truncate: true, fontWeight: "medium" }),
-  when: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
+  space: css({ color: "text-secondary", fontSize: "text-xs", overflowWrap: "anywhere" }),
+  spaceLabel: css({ srOnly: true }),
 };
 
 const PurgeDialog = ({ diorama, onClose }: { diorama: DeletedSummary; onClose: () => void }) => {
@@ -86,12 +69,16 @@ export const DeletedList = ({
 }: {
   orgSlug: string;
   page: number;
-  input: z.input<typeof deletedInputSchema>;
+  input: z.input<typeof pagedInputSchema>;
   rendered: Rendered<Deleted>;
 }) => {
-  const { data: { dioramas, has_next: hasNext } = rendered.data, now } = useLiveQuery(
+  const { data: deleted = rendered.data, now } = useLiveQuery(
     orpc.library.watchDeleted.experimental_liveOptions({ input }),
     rendered,
+  );
+  const { has_next: hasNext } = deleted;
+  const dioramas = deleted.dioramas.map(({ title, ...diorama }) =>
+    Object.assign(diorama, { title: withVisibleCharacters(title) }),
   );
   const refreshUnlessLive = useRefreshUnlessLive();
   const guard = useStolenClickGuard(dioramas.map(({ id }) => id).join());
@@ -114,41 +101,57 @@ export const DeletedList = ({
           {page === 1 ? "Nothing deleted." : "Nothing else deleted."}
         </p>
       ) : (
-        <ul className={styles.list}>
+        <CardRows>
           {dioramas.map((diorama) => (
-            <li key={diorama.id} className={styles.row}>
-              <span className={styles.details}>
-                <span className={styles.name}>{diorama.title}</span>
-                <span className={styles.when}>
+            <ItemRow
+              key={diorama.id}
+              name={diorama.title}
+              tags={
+                diorama.space !== undefined && (
+                  <span className={styles.space}>
+                    <Box className={inlineIconStyle} aria-hidden="true" />
+                    <span className={styles.spaceLabel}>Space: </span>
+                    <bdi>{withVisibleCharacters(diorama.space)}</bdi>
+                  </span>
+                )
+              }
+              detail={
+                <>
                   Deleted{" "}
                   <time dateTime={diorama.deleted_at}>{timeAgo(diorama.deleted_at, now)}</time>
-                </span>
-              </span>
-              <button
-                type="button"
-                className={button()}
-                aria-label={`Restore “${diorama.title}”`}
-                disabled={guard === "waiting" || restoring.isPending}
-                onClick={() => {
-                  restoring.mutate(diorama);
-                }}
-              >
-                Restore
-              </button>
-              <button
-                type="button"
-                className={button({ variant: "danger" })}
-                aria-label={`Delete “${diorama.title}” permanently`}
-                disabled={!isHydrated}
-                onClick={() => {
-                  setPurging(diorama);
-                }}
-              >
-                Delete permanently…
-              </button>
-            </li>
+                </>
+              }
+              action={
+                <>
+                  <button
+                    type="button"
+                    className={button()}
+                    aria-label={`Restore “${diorama.title}”`}
+                    disabled={guard === "waiting" || restoring.isPending}
+                    onClick={() => {
+                      restoring.mutate(diorama);
+                    }}
+                  >
+                    Restore
+                  </button>
+                  {diorama.space === undefined && (
+                    <button
+                      type="button"
+                      className={button({ variant: "danger" })}
+                      aria-label={`Delete “${diorama.title}” permanently`}
+                      disabled={!isHydrated}
+                      onClick={() => {
+                        setPurging(diorama);
+                      }}
+                    >
+                      Delete permanently…
+                    </button>
+                  )}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </CardRows>
       )}
       <PageLinks
         page={page}

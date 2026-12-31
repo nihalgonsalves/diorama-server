@@ -65,6 +65,8 @@ export const createShellData = ({
       homeOrgSlug: principal.orgSlug,
       role: viewed.role,
       owner: ownerLabelFor(principal, viewed.diorama),
+      inSpace: viewed.diorama.owner.type === "space",
+      hasSpaces: viewed.diorama.orgKind === "team",
       sharedWithYou: viewed.diorama.hasOwnEntry,
       visibility: viewed.diorama.visibility,
       dioramaId: typeId("dio", dioramaId),

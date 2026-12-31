@@ -1,14 +1,14 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import { css, cx } from "#styled-system/css";
+import { css } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
 
 import { ErrorMessage } from "../../shared/error-message.tsx";
-import { inputStyle } from "../../shared/input.ts";
 import { CardRow, CardRows, Section } from "../../shared/section.tsx";
+import { TextField } from "../../shared/text-field.tsx";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
@@ -18,8 +18,6 @@ const phrase = "delete my account";
 const styles = {
   explanation: css({ marginTop: "0", marginBottom: "3" }),
   list: css({ marginBlock: "3", paddingInlineStart: "4" }),
-  label: css({ display: "block", color: "text-primary" }),
-  input: css({ marginTop: "1", width: "full" }),
 };
 
 export const DeleteAccount = ({
@@ -27,7 +25,6 @@ export const DeleteAccount = ({
 }: {
   hasConfirmedAnotherAccount: boolean;
 }) => {
-  const inputId = useId();
   const isHydrated = useIsHydrated();
   const [isAsking, setIsAsking] = useState(false);
   const [typed, setTyped] = useState("");
@@ -91,18 +88,12 @@ export const DeleteAccount = ({
             name.
           </li>
         </ul>
-        <label className={styles.label} htmlFor={inputId}>
-          Type “{phrase}” to continue
-        </label>
-        <input
-          id={inputId}
-          className={cx(inputStyle, styles.input)}
+        <TextField
+          label={`Type “${phrase}” to continue`}
           value={typed}
           autoComplete="off"
           autoCapitalize="none"
-          onChange={(event) => {
-            setTyped(event.target.value);
-          }}
+          onValueChange={setTyped}
         />
       </ConfirmDialog>
     </Section>

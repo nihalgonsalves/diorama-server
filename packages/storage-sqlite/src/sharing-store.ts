@@ -1,6 +1,11 @@
 import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
 import { keepDecisionsFor } from "@diorama-server/core/sharing/proposal-store";
-import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
+import {
+  decideSharing,
+  isAlreadyAt,
+  ownerColumnsAt,
+  peopleIn,
+} from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
   DioramaSharing,
@@ -14,7 +19,7 @@ import { and, count, eq, or, type SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 
-import { isEntryOf, isEveryoneEntry, recheckAccess } from "./access.ts";
+import { isEntryOf, isEveryoneEntry, isUsableBy, recheckAccess } from "./access.ts";
 import { recordChange, recordLibraryChange } from "./changes.ts";
 import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
@@ -29,6 +34,7 @@ import {
   orgs,
   personSearches,
   sharingProposals,
+  spaces,
   users,
 } from "./schema.ts";
 
@@ -141,7 +147,7 @@ const readSharing = async (db: Database, dioramaId: string): Promise<DioramaShar
     listInvitations(db, dioramaId),
   ]);
   const [first] = rows;
-  if (!first) throw new Error("The diorama was purged");
+  if (!first) throw new Error("The diorama was purged or moved into a space");
   return {
     version: first.version,
     orgName: first.orgName,
@@ -360,5 +366,30 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
         db.delete(guestAccess).where(isGuest),
       );
       return removed.type === "refused" ? "stale" : { outcome: "removed" };
+    }),
+
+  moveDiorama: async (access, to) =>
+    retryWhileStale(async () => {
+      const { current, isUnchanged } = await recheckAccess(db, access);
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, diorama, principal } = current;
+      if (isAlreadyAt(to, diorama, principal.id)) return { outcome: "moved" };
+      const isDestination =
+        to.type === "space" ? and(eq(spaces.id, to.spaceId), isUsableBy(principal)) : undefined;
+      if (isDestination && (await db.$count(spaces, isDestination)) === 0) {
+        return { outcome: "space-not-usable" };
+      }
+      const moved = await commitIf(
+        db,
+        and(isUnchanged, isDestination && existsIn(spaces, isDestination)),
+        ...entriesChanged(db, dioramaId),
+        recordChange(db, { subjectId: dioramaId, topic: "proposals", change: {} }),
+        db.update(dioramas).set(ownerColumnsAt(to, principal.id)).where(eq(dioramas.id, dioramaId)),
+        db.delete(dioramaAccess).where(eq(dioramaAccess.dioramaId, dioramaId)),
+        db.delete(invitations).where(eq(invitations.dioramaId, dioramaId)),
+        db.delete(sharingProposals).where(eq(sharingProposals.dioramaId, dioramaId)),
+        db.delete(guestAccess).where(eq(guestAccess.dioramaId, dioramaId)),
+      );
+      return moved.type === "refused" ? "stale" : { outcome: "moved" };
     }),
 });

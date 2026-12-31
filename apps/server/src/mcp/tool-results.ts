@@ -4,6 +4,7 @@ import { inToolSpan, markSpanFailed } from "@diorama-server/telemetry/spans";
 import {
   type CallToolResult,
   type InputRequiredResult,
+  type McpServer,
   ProtocolError,
   ProtocolErrorCode,
   type StandardSchemaWithJSON,
@@ -54,6 +55,18 @@ export const failed = (text: string) => ({
 });
 
 export const dioramaNotFound = () => failed("No such diorama, or no access to it.");
+
+export const spaceNotFound = () => failed("No such space, or no access to it.");
+
+export const supportedPrompts = ({ server }: McpServer) => {
+  // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
+  const elicitation = server.getClientCapabilities()?.elicitation;
+  return {
+    url: elicitation?.url !== undefined,
+    // Clients from before URL prompts declare neither kind.
+    form: elicitation !== undefined && (elicitation.form !== undefined || !elicitation.url),
+  };
+};
 
 export const refused = (refusal: Refusal, notFound = dioramaNotFound) =>
   refusal.outcome === "forbidden"

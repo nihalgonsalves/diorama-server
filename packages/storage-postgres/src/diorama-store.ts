@@ -1,21 +1,25 @@
 import { randomUUIDv7 } from "node:crypto";
 
 import { notFound } from "@diorama-server/core/auth/authorization";
+import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
+import type { DioramaOwner } from "@diorama-server/core/auth/diorama-owner";
 import type { Principal } from "@diorama-server/core/auth/principal";
 import type { DioramaLocation } from "@diorama-server/core/content/file-store";
 import type { DataRules } from "@diorama-server/core/data/data-rules";
 import type {
   Diorama,
   DioramaForMember,
+  DioramaPage,
   DioramaStore,
   DeletedDiorama,
   DioramaVersion,
   Contributor,
-  ListScope,
+  LookupScope,
   StoredFile,
   VersionFile,
 } from "@diorama-server/core/dioramas/diorama-store";
 import type { PageMetadata } from "@diorama-server/core/dioramas/page-metadata";
+import type { Org } from "@diorama-server/core/orgs/org-store";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   and,
@@ -36,7 +40,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { QueryBuilder } from "drizzle-orm/pg-core";
+import { alias, QueryBuilder } from "drizzle-orm/pg-core";
 
 import {
   areEntriesFor,
@@ -44,14 +48,25 @@ import {
   hasOwnEntry,
   isEntryOf,
   isEveryoneEntry,
+  isInSpaceAudience,
+  isUsableBy,
   isMember,
+  ownerOf,
   standingOf,
   lockMembers,
   readDataRules,
   recheckAccess,
 } from "./access.ts";
 import { librariesWith, notifyChanges, personLibraryOf } from "./change-feed.ts";
-import { ago, countInWindow, nameOfUser, sameMembership, slugOfOrg, expiresIn } from "./columns.ts";
+import {
+  ago,
+  countInWindow,
+  nameOfUser,
+  sameMembership,
+  slugOfOrg,
+  kindOfOrg,
+  expiresIn,
+} from "./columns.ts";
 import { resolveThreads } from "./comment-store.ts";
 import {
   contentContributorsOf,
@@ -74,6 +89,7 @@ import {
   invitations,
   memberships,
   orgPublishes,
+  spaces,
   storedFiles,
   users,
   versionFiles,
@@ -84,7 +100,8 @@ const dioramaRowColumns = {
   id: dioramas.id,
   orgId: dioramas.orgId,
   orgSlug: slugOfOrg(dioramas.orgId),
-  ownerId: dioramas.ownerId,
+  orgKind: kindOfOrg(dioramas.orgId),
+  owner: ownerOf(dioramas),
   updatedAt: dioramas.updatedAt,
   archivedAt: dioramas.archivedAt,
   deletedAt: dioramas.deletedAt,
@@ -118,8 +135,8 @@ const containing = (term: string) => `%${term.replaceAll(/[\\%_]/g, String.raw`\
 
 type DioramaRow = Pick<
   typeof dioramas.$inferSelect,
-  Exclude<keyof typeof dioramaRowColumns, "orgSlug">
-> & { orgSlug: string };
+  Exclude<keyof typeof dioramaRowColumns, "orgSlug" | "orgKind" | "owner">
+> & { orgSlug: string; orgKind: Org["kind"]; owner: DioramaOwner };
 type VersionRow = Pick<
   typeof dioramaVersions.$inferSelect,
   Exclude<keyof ReturnType<typeof versionColumnsFor>, "contentContributors">
@@ -128,8 +145,9 @@ type VersionRow = Pick<
 const isLiveDiorama = isNull(dioramas.deletedAt);
 const isDeletedDiorama = isNotNull(dioramas.deletedAt);
 const wasDeletedFor = (duration: Temporal.Duration) => lte(dioramas.deletedAt, ago(duration));
-const liveDiorama = (id: string) => and(eq(dioramas.id, id), isLiveDiorama);
-const deletedDiorama = (id: string) => and(eq(dioramas.id, id), isDeletedDiorama);
+
+const owners = alias(users, "owners");
+const owningSpaces = alias(spaces, "owning_spaces");
 
 const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | undefined) =>
   db
@@ -138,14 +156,15 @@ const selectAnyDioramas = (db: Database, principal: Principal, where: SQL | unde
       version: versionColumnsFor(principal.orgId),
       pinnedAt: dioramaPins.pinnedAt,
       standing: standingOf(dioramas, principal.id),
-      ownerName: sql<
-        string | null
-      >`(select ${users.name} from ${users} where ${users.id} = ${dioramas.ownerId})`,
-      visibility: visibilityOf(dioramas.id),
+      ownerName: owners.name,
+      spaceName: owningSpaces.name,
+      visibility: visibilityOf(dioramas),
       hasOwnEntry: hasOwnEntry(dioramas.id, principal.id),
     })
     .from(dioramas)
     .innerJoin(dioramaVersions, eq(dioramaVersions.id, dioramas.currentVersionId))
+    .leftJoin(owners, eq(owners.id, dioramas.ownerId))
+    .leftJoin(owningSpaces, eq(owningSpaces.id, dioramas.spaceId))
     .leftJoin(
       dioramaPins,
       and(eq(dioramaPins.dioramaId, dioramas.id), eq(dioramaPins.userId, principal.id)),
@@ -182,19 +201,20 @@ const isOpenToGuest = (db: Database, principal: Principal) =>
     ),
   );
 
-/** `authorize`'s rules for reading, as conditions that an index can answer. */
+/** `authorize`'s rules for reading, except through a space, as conditions that an index can answer. */
 const readableThrough = (db: Database, principal: Principal) => {
   const inOrg = inOrgOf(principal);
+  const isSomeoneElses = or(isNull(dioramas.ownerId), ne(dioramas.ownerId, principal.id));
   const ownEntries = idsOfEntries(db, principal, isEntryOf(principal.id));
   const everyonesEntries = idsOfEntries(db, principal, isEveryoneEntry);
   return {
     ownership: and(inOrg, eq(dioramas.ownerId, principal.id)),
-    ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), ne(dioramas.ownerId, principal.id)),
+    ownEntry: and(inOrg, inArray(dioramas.id, ownEntries), isSomeoneElses),
     guest: isOpenToGuest(db, principal),
     onlyEveryonesEntry: and(
       inOrg,
       inArray(dioramas.id, everyonesEntries),
-      ne(dioramas.ownerId, principal.id),
+      isSomeoneElses,
       notInArray(dioramas.id, ownEntries),
     ),
   };
@@ -207,9 +227,19 @@ const isReadable = (db: Database, principal: Principal) =>
       or(
         eq(dioramas.ownerId, principal.id),
         existsIn(dioramaAccess, areEntriesFor(dioramas.id, principal.id)),
+        isInSpaceAudience(dioramas, principal.id),
       ),
     ),
     isOpenToGuest(db, principal),
+  );
+
+const isInUsableSpace = (db: Database, principal: Principal) =>
+  and(
+    inOrgOf(principal),
+    inArray(
+      dioramas.spaceId,
+      db.select({ id: spaces.id }).from(spaces).where(isUsableBy(principal)),
+    ),
   );
 
 /** Each condition is its own query, so that each can use its own index. */
@@ -261,11 +291,12 @@ const dioramaForMember = ({
   version,
   pinnedAt,
   ownerName,
+  spaceName,
   ...forMember
 }: SelectedRow): DioramaForMember => ({
   ...dioramaFromRows(diorama, version, pinnedAt),
   ...forMember,
-  ownerName: ownerName ?? undefined,
+  ownerName: ownerName ?? spaceName ?? undefined,
 });
 
 const deletedFromRows = (rows: SelectedRow[]) =>
@@ -338,22 +369,34 @@ const insertVersion = async (
   return inserted;
 };
 
+const purgeIn = async (tx: Transaction, { orgId, dioramaId }: DioramaLocation, condition?: SQL) => {
+  const libraries = await librariesWith(tx, [dioramaId]);
+  const purged = await tx
+    .delete(dioramas)
+    .where(and(eq(dioramas.id, dioramaId), condition))
+    .returning({ id: dioramas.id });
+  if (purged.length === 0) return notFound;
+  await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
+  await notifyChanges(tx, libraries);
+  return { outcome: "purged" as const };
+};
+
 export const purgeIf = async (
   db: Database,
-  { orgId, dioramaId }: DioramaLocation,
+  location: DioramaLocation,
   condition: SQL | undefined,
-) =>
-  db.transaction(async (tx) => {
-    const libraries = await librariesWith(tx, [dioramaId]);
-    const purged = await tx
-      .delete(dioramas)
-      .where(and(eq(dioramas.id, dioramaId), condition))
-      .returning({ id: dioramas.id });
-    if (purged.length === 0) return notFound;
-    await tx.insert(dioramaFilesToDelete).values({ orgId, dioramaId });
-    await notifyChanges(tx, libraries);
-    return { outcome: "purged" as const };
-  });
+) => db.transaction(async (tx) => purgeIn(tx, location, condition));
+
+const matchesFilter = ({
+  after,
+  terms,
+  archived,
+}: Pick<DioramaPage, "after" | "terms" | "archived">) =>
+  and(
+    archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
+    after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
+    ...terms.map((term) => ilike(sql`${searchableText}`, containing(term))),
+  );
 
 export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
@@ -362,16 +405,20 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   },
 
   getDeletedDiorama: async (id, principal) => {
-    const rows = await selectAnyDioramas(db, principal, deletedDiorama(id)).limit(1);
+    const rows = await selectAnyDioramas(
+      db,
+      principal,
+      and(eq(dioramas.id, id), isDeletedDiorama),
+    ).limit(1);
     return deletedFromRows(rows)[0];
   },
 
-  listDeletedBy: async (principal, { limit, after, offset = 0 }) => {
+  listRestorableBy: async (principal, { limit, after, offset = 0 }) => {
     const rows = await selectAnyDioramas(
       db,
       principal,
       and(
-        readableThrough(db, principal).ownership,
+        or(readableThrough(db, principal).ownership, isInUsableSpace(db, principal)),
         isDeletedDiorama,
         after && isPairBefore([dioramas.deletedAt, dioramas.id], [after.deletedAt, after.id]),
       ),
@@ -387,29 +434,38 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
   listContributors: async ({ dioramaId, principal }) =>
     listContributors(db, dioramaId, principal.orgId),
 
-  listVisibleTo: async (principal, { limit, after, offset = 0, terms, archived, scope }) => {
+  listVisibleTo: async (principal, { scope, limit, offset = 0, ...filter }) => {
     const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
-    const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
+    const conditions: Record<LookupScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
       direct: [ownership, ownEntry, guest],
       owned: [ownership],
       shared: [ownEntry, guest],
       everyone: [onlyEveryonesEntry],
+      all: [ownership, ownEntry, guest, onlyEveryonesEntry, isInUsableSpace(db, principal)],
     };
-    const page = newestIds(
-      db,
-      conditions[scope],
-      and(
-        archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
-        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
-        ...terms.map((term) => ilike(sql`${searchableText}`, containing(term))),
-      ),
-      offset + limit,
-    );
+    const page = newestIds(db, conditions[scope], matchesFilter(filter), offset + limit);
     const rows = await selectDioramas(db, principal, sql`${dioramas.id} in (${page})`)
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
       .limit(limit)
       .offset(offset);
     return rows.map(dioramaForMember);
+  },
+
+  listInSpace: async (principal, spaceId, { limit, offset = 0, ...filter }) => {
+    const [space] = await db
+      .select({ id: spaces.id, name: spaces.name })
+      .from(spaces)
+      .where(and(eq(spaces.id, spaceId), isUsableBy(principal)));
+    if (!space) return notFound;
+    const rows = await selectDioramas(
+      db,
+      principal,
+      and(eq(dioramas.spaceId, spaceId), isInUsableSpace(db, principal), matchesFilter(filter)),
+    )
+      .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
+      .limit(limit)
+      .offset(offset);
+    return { outcome: "listed", space, dioramas: rows.map(dioramaForMember) };
   },
 
   listPinnedBy: async (principal, limit) => {
@@ -439,21 +495,24 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     });
   },
 
-  setArchived: async ({ dioramaId }, archived) => {
-    await db.transaction(async (tx) => {
+  setArchived: async (access, archived) =>
+    db.transaction(async (tx) => {
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
       const changed = await tx
         .update(dioramas)
         .set({ archivedAt: archived ? now : null })
         .where(
           and(
-            liveDiorama(dioramaId),
+            eq(dioramas.id, dioramaId),
             archived ? isNull(dioramas.archivedAt) : isNotNull(dioramas.archivedAt),
           ),
         )
         .returning({ id: dioramas.id });
       if (changed.length > 0) await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
-    });
-  },
+      return { outcome: "changed" };
+    }),
 
   getVersion: async ({ dioramaId, principal }, versionId) => {
     const [row] = await db
@@ -483,7 +542,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       .limit(limit);
     return rows.map(({ publisherId, publisherName, ...version }) =>
       Object.assign(versionFromRow(version), {
-        publisher: { id: publisherId, name: publisherName ?? undefined },
+        publisher: { id: publisherId ?? undefined, name: publisherName ?? undefined },
       }),
     );
   },
@@ -565,7 +624,7 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
         .set({
           currentVersionId: versionId,
           updatedAt: now,
-          ...(current.role === "owner" ? { archivedAt: null } : {}),
+          ...(roleAllows(current.role, "archive") ? { archivedAt: null } : {}),
         })
         .where(and(eq(dioramas.id, dioramaId), eq(dioramas.currentVersionId, baseVersionId)))
         .returning({
@@ -609,20 +668,23 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
       };
     }),
 
-  restoreDiorama: async ({ dioramaId }) =>
+  restoreDiorama: async (access) =>
     db.transaction(async (tx) => {
-      const restored = await tx
-        .update(dioramas)
-        .set({ deletedAt: null })
-        .where(deletedDiorama(dioramaId))
-        .returning({ id: dioramas.id });
-      if (restored.length === 0) return notFound;
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
+      await tx.update(dioramas).set({ deletedAt: null }).where(eq(dioramas.id, dioramaId));
       await notifyChanges(tx, await librariesWith(tx, [dioramaId]));
       return { outcome: "restored" };
     }),
 
-  purgeDiorama: async ({ dioramaId, diorama: { orgId } }) =>
-    purgeIf(db, { orgId, dioramaId }, isDeletedDiorama),
+  purgeDiorama: async (access) =>
+    db.transaction(async (tx) => {
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, diorama } = current;
+      return purgeIn(tx, { orgId: diorama.orgId, dioramaId });
+    }),
 
   listLongDeleted: async (deletedFor, limit) =>
     db
@@ -721,14 +783,12 @@ export const createPostgresDioramaStore = (db: Database): DioramaStore => ({
     await db.delete(dioramaFilesToDelete).where(eq(dioramaFilesToDelete.dioramaId, dioramaId));
   },
 
-  deleteDiorama: async ({ dioramaId }) =>
+  deleteDiorama: async (access) =>
     db.transaction(async (tx) => {
-      const deleted = await tx
-        .update(dioramas)
-        .set({ deletedAt: now })
-        .where(liveDiorama(dioramaId))
-        .returning({ id: dioramas.id });
-      if (deleted.length === 0) return notFound;
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId } = current;
+      await tx.update(dioramas).set({ deletedAt: now }).where(eq(dioramas.id, dioramaId));
       await tx.delete(invitations).where(eq(invitations.dioramaId, dioramaId));
       // Watchers read again, and find it missing.
       await notifyChanges(tx, [

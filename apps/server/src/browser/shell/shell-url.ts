@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { linkableHash, proposalIdIn, shareHash } from "../../shared/share-hash.ts";
+import { linkableHash, moveHash, proposalIdIn, shareHash } from "../../shared/share-hash.ts";
 
 let pageHash = "";
 
@@ -15,7 +15,12 @@ const currentPath = () => `${window.location.pathname}${window.location.search}`
 
 const linkedProposal = () => proposalIdIn(window.location.hash);
 
-const isShareLink = () => window.location.hash === shareHash || linkedProposal() !== undefined;
+type LinkedDialog = "share" | "move";
+
+const linkedDialog = (): LinkedDialog | undefined => {
+  if (window.location.hash === moveHash) return "move";
+  return window.location.hash === shareHash || linkedProposal() !== undefined ? "share" : undefined;
+};
 
 /**
  * Replaces the URL, never pushes it: the frame's own history entries already make Back and Forward
@@ -32,7 +37,7 @@ const replaceUrl = (path: string, hash: string) => {
 };
 
 export const showPathInUrl = (path: string) => {
-  replaceUrl(path, isShareLink() ? window.location.hash : pageHash);
+  replaceUrl(path, linkedDialog() ? window.location.hash : pageHash);
 };
 
 export const shownPageHash = () => pageHash;
@@ -51,19 +56,21 @@ export const onHashRequested = (request: (hash: string) => void, signal: AbortSi
   window.addEventListener(
     "hashchange",
     () => {
-      if (!isShareLink() && window.location.hash !== pageHash) request(window.location.hash);
+      if (!linkedDialog() && window.location.hash !== pageHash) request(window.location.hash);
     },
     { signal },
   );
 };
 
-export const setShareLink = (open: boolean) => {
-  replaceUrl(currentPath(), open ? shareHash : pageHash);
+const dialogHashes = { share: shareHash, move: moveHash };
+
+export const setLinkedDialog = (dialog: LinkedDialog | undefined) => {
+  replaceUrl(currentPath(), dialog ? dialogHashes[dialog] : pageHash);
   // `replaceState` changes the hash without this event.
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 };
 
-export const useShareLink = () => useSyncExternalStore(subscribe, isShareLink, () => false);
+export const useLinkedDialog = () => useSyncExternalStore(subscribe, linkedDialog, () => undefined);
 
 export const useLinkedProposal = () =>
   useSyncExternalStore(subscribe, linkedProposal, () => undefined);

@@ -246,10 +246,10 @@ CREATE TABLE `diorama_versions` (
 	`search_text` text NOT NULL,
 	`thumbnail_path` text,
 	`data_rules` text DEFAULT '[]' NOT NULL,
-	`created_by` text NOT NULL,
+	`created_by` text,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	CONSTRAINT `fk_diorama_versions_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
-	CONSTRAINT `fk_diorama_versions_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`),
+	CONSTRAINT `fk_diorama_versions_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON DELETE SET NULL,
 	CONSTRAINT `diorama_versions_diorama_id_number_unique` UNIQUE(`diorama_id`,`number`),
 	CONSTRAINT `diorama_versions_diorama_id_id_unique` UNIQUE(`diorama_id`,`id`)
 );
@@ -259,7 +259,8 @@ CREATE INDEX `diorama_versions_created_by_index` ON `diorama_versions` (`created
 CREATE TABLE `dioramas` (
 	`id` text PRIMARY KEY,
 	`org_id` text NOT NULL,
-	`owner_id` text NOT NULL,
+	`owner_id` text,
+	`space_id` text,
 	`current_version_id` text NOT NULL,
 	`access_version` integer DEFAULT 0 NOT NULL,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
@@ -268,7 +269,9 @@ CREATE TABLE `dioramas` (
 	`deleted_at` integer,
 	CONSTRAINT `fk_dioramas_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`),
 	CONSTRAINT `fk_dioramas_owner_id_users_id_fk` FOREIGN KEY (`owner_id`) REFERENCES `users`(`id`),
-	CONSTRAINT `dioramas_id_org_id_unique` UNIQUE(`id`,`org_id`)
+	CONSTRAINT `fk_dioramas_space_id_org_id_spaces_id_org_id_fk` FOREIGN KEY (`space_id`,`org_id`) REFERENCES `spaces`(`id`,`org_id`),
+	CONSTRAINT `dioramas_id_org_id_unique` UNIQUE(`id`,`org_id`),
+	CONSTRAINT "dioramas_one_owner" CHECK(("owner_id" is null) <> ("space_id" is null))
 );
 
 CREATE INDEX `dioramas_archived_index` ON `dioramas` (`owner_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
@@ -282,6 +285,14 @@ CREATE INDEX `dioramas_org_id_index` ON `dioramas` (`org_id`);
 CREATE INDEX `dioramas_org_listed_index` ON `dioramas` (`org_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 
 CREATE INDEX `dioramas_owner_id_index` ON `dioramas` (`owner_id`);
+
+CREATE INDEX `dioramas_space_archived_index` ON `dioramas` (`space_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is not null and "dioramas"."deleted_at" is null;
+
+CREATE INDEX `dioramas_space_deleted_index` ON `dioramas` (`space_id`,`deleted_at`,`id`) WHERE ("dioramas"."deleted_at" is not null);
+
+CREATE INDEX `dioramas_space_id_index` ON `dioramas` (`space_id`);
+
+CREATE INDEX `dioramas_space_listed_index` ON `dioramas` (`space_id`,`updated_at`,`id`) WHERE "dioramas"."archived_at" is null and "dioramas"."deleted_at" is null;
 
 CREATE TABLE `download_tokens` (
 	`token_hash` text PRIMARY KEY,
@@ -418,6 +429,17 @@ CREATE INDEX `grants_issuer_subject_index` ON `grants` (`issuer`,`subject`);
 
 CREATE INDEX `grants_user_id_created_at_index` ON `grants` (`user_id`,`created_at`);
 
+CREATE TABLE `groups` (
+	`id` text PRIMARY KEY,
+	`org_id` text NOT NULL,
+	`source` text NOT NULL,
+	`name` text NOT NULL,
+	CONSTRAINT `fk_groups_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `groups_org_id_source_name_unique` UNIQUE(`org_id`,`source`,`name`),
+	CONSTRAINT `groups_id_org_id_unique` UNIQUE(`id`,`org_id`),
+	CONSTRAINT "groups_source" CHECK("source" in ('provider'))
+);
+
 CREATE TABLE `guards` (
 	`holds` integer NOT NULL,
 	CONSTRAINT "guard_holds" CHECK("holds" = 1)
@@ -462,13 +484,16 @@ CREATE INDEX `invitations_expires_at_index` ON `invitations` (`expires_at`);
 
 CREATE INDEX `invitations_invited_by_index` ON `invitations` (`invited_by`);
 
-CREATE TABLE `membership_groups` (
+CREATE TABLE "membership_groups" (
 	`user_id` text NOT NULL,
 	`org_id` text NOT NULL,
-	`name` text NOT NULL,
-	CONSTRAINT `membership_groups_pk` PRIMARY KEY(`user_id`, `org_id`, `name`),
-	CONSTRAINT `fk_membership_groups_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE
+	`group_id` text NOT NULL,
+	CONSTRAINT `membership_groups_pk` PRIMARY KEY(`user_id`, `org_id`, `group_id`),
+	CONSTRAINT `fk_membership_groups_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_membership_groups_group_id_org_id_groups_id_org_id_fk` FOREIGN KEY (`group_id`,`org_id`) REFERENCES `groups`(`id`,`org_id`) ON DELETE CASCADE
 );
+
+CREATE INDEX `membership_groups_group_id_index` ON `membership_groups` (`group_id`);
 
 CREATE TABLE `memberships` (
 	`user_id` text NOT NULL,
@@ -481,6 +506,20 @@ CREATE TABLE `memberships` (
 );
 
 CREATE INDEX `memberships_org_id_index` ON `memberships` (`org_id`);
+
+CREATE TABLE `org_events` (
+	`id` text PRIMARY KEY,
+	`org_id` text NOT NULL,
+	`actor_id` text,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`detail` text NOT NULL,
+	CONSTRAINT `fk_org_events_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_org_events_actor_id_users_id_fk` FOREIGN KEY (`actor_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+);
+
+CREATE INDEX `org_events_actor_id_index` ON `org_events` (`actor_id`);
+
+CREATE INDEX `org_events_org_id_created_at_id_index` ON `org_events` (`org_id`,`created_at`,`id`);
 
 CREATE TABLE `org_publishes` (
 	`org_id` text PRIMARY KEY,
@@ -593,6 +632,23 @@ CREATE INDEX `sharing_proposals_grant_id_index` ON `sharing_proposals` (`grant_i
 
 CREATE INDEX `sharing_proposals_proposed_by_created_at_index` ON `sharing_proposals` (`proposed_by`,`created_at`);
 
+CREATE TABLE `spaces` (
+	`id` text PRIMARY KEY,
+	`org_id` text NOT NULL,
+	`name` text NOT NULL,
+	`audience` text NOT NULL,
+	`group_id` text,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	CONSTRAINT `fk_spaces_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_spaces_group_id_org_id_groups_id_org_id_fk` FOREIGN KEY (`group_id`,`org_id`) REFERENCES `groups`(`id`,`org_id`),
+	CONSTRAINT `spaces_id_org_id_unique` UNIQUE(`id`,`org_id`),
+	CONSTRAINT "spaces_audience" CHECK(case "audience" when 'group' then "group_id" is not null when 'everyone' then "group_id" is null else false end)
+);
+
+CREATE INDEX `spaces_group_id_index` ON `spaces` (`group_id`);
+
+CREATE INDEX `spaces_org_id_index` ON `spaces` (`org_id`);
+
 CREATE TABLE sqlite_sequence(name,seq);
 
 CREATE TABLE `stored_files` (
@@ -633,6 +689,6 @@ CREATE TABLE `version_files` (
 	CONSTRAINT `fk_version_files_version_id_diorama_versions_id_fk` FOREIGN KEY (`version_id`) REFERENCES `diorama_versions`(`id`) ON DELETE CASCADE
 );
 
-CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);
+CREATE VIEW `live_dioramas` AS select "id", "org_id", "owner_id", "space_id", "current_version_id", "created_at", "updated_at", "archived_at", "deleted_at" from "dioramas" where ("dioramas"."deleted_at" is null);
 
 CREATE VIEW `live_drafts` AS select "drafts"."id", "drafts"."user_id", "drafts"."org_id", "drafts"."diorama_id", "drafts"."base_version_id" from "drafts" inner join "grants" on (("grants"."id" = "drafts"."grant_id") and ("grants"."user_id" = "drafts"."user_id") and ("grants"."org_id" = "drafts"."org_id")) where (("drafts"."expires_at" > (cast(round(unixepoch('subsec') * 1000) as integer))) and ("grants"."expires_at" > (cast(round(unixepoch('subsec') * 1000) as integer))));

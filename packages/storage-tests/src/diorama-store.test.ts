@@ -522,6 +522,12 @@ describe("dioramas", () => {
     await expect(search("0%")).resolves.toStrictEqual(["100% done"]);
     await expect(search("_")).resolves.toStrictEqual([]);
 
+    const manyWords = Array.from({ length: 60 }, (_, index) => String(index + 10)).join(" ");
+    await publishPage("Numbers", manyWords);
+    await publishPage("More numbers", manyWords);
+    await expect(search(manyWords, 1)).resolves.toStrictEqual(["More numbers", "Numbers"]);
+    await expect(search(`${manyWords} missing`)).resolves.toStrictEqual([]);
+
     const first = await service(owner).list({ limit: 1, query: " revenue  revenue " });
     if (first.outcome !== "listed") throw new Error("Listing failed");
     expect(first.query).toBe("revenue");

@@ -2,8 +2,11 @@ import type { DataAccess, DataRules } from "@diorama-server/core/data/data-rules
 import {
   accessTo,
   createTestOrg,
+  groupIdOf,
+  personOwner,
   personWith,
   publishTestPage,
+  publishTestPageInSpace,
   shareDiorama,
   signInTestMember,
   type TestStorage,
@@ -31,7 +34,7 @@ const setup = async () => {
   const [owner, bob] = await Promise.all([signIn(), signIn()]);
   const diorama = await publishTestPage(storage(), owner, openRules);
   await shareDiorama(storage(), owner, diorama.id, [personWith("commenter", bob)]);
-  const facts = { id: diorama.id, orgId, ownerId: owner.id, dataRules: openRules };
+  const facts = { id: diorama.id, orgId, owner: personOwner(owner), dataRules: openRules };
   return {
     dioramaId: diorama.id,
     facts,
@@ -80,7 +83,10 @@ const untilHeld = async (dioramaId: string) =>
     await expect(worker().askTestDiorama(dioramaId, "held")).resolves.toBe("1");
   });
 
-const heldWriteDuring = async (context: Setup, change: () => Promise<void>) => {
+const heldWriteDuring = async (
+  context: { dioramaId: string; bobAccess: DataAccess },
+  change: () => Promise<void>,
+) => {
   const { dioramaId, bobAccess } = context;
   await worker().askTestDiorama(dioramaId, "hold");
   const writing = write(bobAccess, "tasks/late");
@@ -110,6 +116,51 @@ it.each(Object.entries(changes))(
     expect(outcome).toBe("written");
   },
 );
+
+const setUpInSpace = async () => {
+  const orgId = await createTestOrg(storage());
+  const [admin, bob] = [
+    await signInTestMember(storage(), orgId, { subject: "admin", orgRole: "admin" }),
+    await signInTestMember(storage(), orgId, { subject: "bob", groups: ["design"] }),
+  ];
+  const spaceId = crypto.randomUUID();
+  await storage().rows.insert("spaces", {
+    id: spaceId,
+    orgId,
+    name: "Handbook",
+    audience: "group",
+    groupId: await groupIdOf(storage(), orgId, "design"),
+  });
+  await signInTestMember(storage(), orgId, { subject: "carol", groups: ["engineering"] });
+  const audience = {
+    type: "group",
+    groupId: await groupIdOf(storage(), orgId, "engineering"),
+  } as const;
+  const diorama = await publishTestPageInSpace(storage(), bob, spaceId, openRules);
+  return {
+    dioramaId: diorama.id,
+    bobAccess: accessTo(bob, "read", { ...diorama, dataRules: openRules }, ["manager"]),
+    changeAudience: async ({ spaces }: Pick<TestStorage, "spaces">) =>
+      expect(spaces.changeSpace(admin, { spaceId, audience })).resolves.toStrictEqual({
+        outcome: "saved",
+      }),
+  };
+};
+
+it("refuses a write that read its access before a change of its space's audience", async () => {
+  const context = await setUpInSpace();
+  const { outcome } = await heldWriteDuring(context, async () => context.changeAudience(storage()));
+  expect(outcome).toBe("not-found");
+  await expect(storedSeq(context)).resolves.toBe(0);
+});
+
+it("without the fence, accepts a write that read its access before a change of its space's audience", async () => {
+  const context = await setUpInSpace();
+  const { outcome } = await heldWriteDuring(context, async () =>
+    context.changeAudience(unfenced()),
+  );
+  expect(outcome).toBe("written");
+});
 
 it("refuses a write held across a purge, and keeps no data", async () => {
   const context = await setup();

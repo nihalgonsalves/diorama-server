@@ -1,4 +1,6 @@
-import type { AccessEntry, AccessSubject } from "./sharing-store.ts";
+import { type DioramaOwner, isOwnedBy } from "../auth/diorama-owner.ts";
+
+import type { AccessEntry, AccessSubject, MoveDestination } from "./sharing-store.ts";
 
 export const maxSharingEntries = 500;
 
@@ -13,6 +15,20 @@ type SharingDecision =
   | { outcome: "unchanged" }
   | { outcome: "conflict" }
   | { outcome: "not-members"; userIds: string[] };
+
+export const isAlreadyAt = (
+  to: MoveDestination,
+  diorama: { owner: DioramaOwner },
+  moverId: string,
+) =>
+  to.type === "space"
+    ? diorama.owner.type === "space" && diorama.owner.spaceId === to.spaceId
+    : isOwnedBy(diorama, moverId);
+
+export const ownerColumnsAt = (to: MoveDestination, moverId: string) =>
+  to.type === "space"
+    ? { ownerId: null, spaceId: to.spaceId }
+    : { ownerId: moverId, spaceId: null };
 
 export const subjectKey = (subject: AccessSubject) =>
   subject.kind === "person" ? subject.userId : subject.kind;

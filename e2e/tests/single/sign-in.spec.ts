@@ -83,7 +83,7 @@ test("an app shares from chat only if the person ticks the box when they connect
   const connectAndPropose = async (allows: boolean) => {
     const { startAt, transport, provider } = await beginMcpSignIn(`${listener.url}callback`);
     await browser.goto(startAt.href);
-    const box = browser.getByRole("checkbox", { name: /^Share within/ });
+    const box = browser.getByRole("checkbox", { name: /^Share and move dioramas within/ });
     await expect(box).not.toBeChecked();
     if (allows) await box.check();
     await browser.getByRole("button", { name: "Allow" }).click();
@@ -115,7 +115,7 @@ test("an app shares from chat only if the person ticks the box when they connect
       .getByRole("region", { name: "Connected apps" })
       .getByRole("listitem")
       .filter({ hasText: provider.clientMetadata.client_name ?? "" });
-    await expect(app.getByText("Can share from chat")).toHaveCount(allows ? 1 : 0);
+    await expect(app.getByText("Can share and move from chat")).toHaveCount(allows ? 1 : 0);
   };
 
   await connectAndPropose(false);

@@ -30,7 +30,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import type { AccountDeletion } from "../auth/account-deletion.ts";
-import type { SessionEnv } from "../auth/session.ts";
+import type { SessionEnv, SignedInSession } from "../auth/session.ts";
 import type { Config } from "../config.ts";
 import { dioramaAttributes } from "../diorama-attributes.ts";
 import { logger } from "../logger.ts";
@@ -47,8 +47,9 @@ import { apiContract, apiPrefix } from "../shared/api.ts";
 import { refusalError, type ViewRouter } from "../view-router.ts";
 
 import type { ConnectedAppsData, SignedInBrowsersData } from "./account-page.ts";
+import { audienceFrom, type SpacesData } from "./admin-page.ts";
 import type { DeletedData } from "./deleted-page.ts";
-import type { IndexData } from "./index-page.ts";
+import type { IndexData, SpaceLibraryData } from "./index-page.ts";
 
 const historyPageSize = 20;
 
@@ -125,9 +126,12 @@ const createApiRouter = ({
   invitationsFor,
   dataFor,
   libraryData,
+  spaceLibraryData,
   deletedData,
   connectedAppsData,
   signedInBrowsersData,
+  spacesData,
+  spacesFor,
   changes,
   oauthStore,
   sessionStore,
@@ -143,9 +147,12 @@ const createApiRouter = ({
   invitationsFor: Services["invitationsFor"];
   dataFor: Services["dataFor"];
   libraryData: IndexData;
+  spaceLibraryData: SpaceLibraryData;
   deletedData: DeletedData;
   connectedAppsData: ConnectedAppsData;
   signedInBrowsersData: SignedInBrowsersData;
+  spacesData: SpacesData;
+  spacesFor: Services["spacesFor"];
   changes: ChangeFeed;
   oauthStore: OAuthStore;
   sessionStore: SessionStore;
@@ -153,11 +160,12 @@ const createApiRouter = ({
 }) => {
   const hosts = createContentHosts(config);
   const openStreams = createConcurrencyLimiter(maxOpenStreamsPerPerson);
-  const api = implement(apiContract).$context<{
-    principal: OrgMember;
-    sessionIdHash: string;
-    confirmAccountDeletion: () => ReturnType<AccountDeletion["confirmAtProvider"]>;
-  }>();
+
+  const api = implement(apiContract).$context<
+    SignedInSession & {
+      confirmAccountDeletion: () => ReturnType<AccountDeletion["confirmAtProvider"]>;
+    }
+  >();
 
   /**
    * What `watch` sends, failing as not found once it sends nothing, and as unauthorized once the
@@ -453,6 +461,19 @@ const createApiRouter = ({
           watch: dioramasFor(context.principal).watchLibrary,
         });
       }),
+      watchSpace: api.library.watchSpace.handler(async function* (options) {
+        const { context, input, errors } = options;
+        const { principal } = context;
+        const { space_id: spaceId, ...query } = input;
+        yield* changesOf(options, {
+          read: async () => {
+            const listed = await spaceLibraryData(principal, spaceId, query);
+            if (listed.outcome !== "listed") throw errors.NOT_FOUND();
+            return listed.library;
+          },
+          watch: dioramasFor(principal).watchLibrary,
+        });
+      }),
       watchDeleted: api.library.watchDeleted.handler(async function* (options) {
         const { context, input, errors } = options;
         yield* changesOf(options, {
@@ -494,6 +515,28 @@ const createApiRouter = ({
       signOutOthers: api.signedInBrowsers.signOutOthers.handler(async ({ context }) =>
         sessionStore.endSessions(context.principal.id, { allExceptIdHash: context.sessionIdHash }),
       ),
+    },
+    spaces: {
+      list: api.spaces.list.handler(async ({ context, input, errors }) => {
+        const listed = await spacesData(context, input.org_id, "all");
+        if (listed.outcome === "not-found") throw errors.NOT_FOUND();
+        return listed.list;
+      }),
+      create: api.spaces.create.handler(async ({ context, input, errors }) => {
+        const { org_id: orgId, space_id: spaceId, name, audience } = input;
+        const settings = { name, audience: audienceFrom(audience) };
+        const created = await spacesFor(context, orgId).create(spaceId, settings);
+        if (created.outcome === "not-found") throw errors.NOT_FOUND();
+      }),
+      change: api.spaces.change.handler(async ({ context, input, errors }) => {
+        const { org_id: orgId, space_id: spaceId, name, audience } = input;
+        const changed = await spacesFor(context, orgId).change({
+          spaceId,
+          name,
+          audience: audience && audienceFrom(audience),
+        });
+        if (changed.outcome === "not-found") throw errors.NOT_FOUND();
+      }),
     },
     accountDeletion: {
       confirmAtProvider: api.accountDeletion.confirmAtProvider.handler(
@@ -566,9 +609,10 @@ export const createApiHandler = ({
   });
 
   return async (c: Context<SessionEnv>): Promise<Response> => {
-    const { principal, sessionIdHash } = c.var;
+    const { principal, orgRole, sessionIdHash } = c.var;
     const context = {
       principal,
+      orgRole,
       sessionIdHash,
       confirmAccountDeletion: async () =>
         accountDeletion.confirmAtProvider(c, { principal, sessionIdHash }),

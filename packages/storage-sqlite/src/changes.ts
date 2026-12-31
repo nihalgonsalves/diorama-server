@@ -56,7 +56,7 @@ export const recordChange = <Topic extends ChangeTopic>(
 
 export const recordChangeOfEachDiorama = (
   db: Database,
-  topic: "comments" | "versions",
+  topic: "access" | "comments" | "versions",
   isChanging: SQL | undefined,
 ) =>
   announced(

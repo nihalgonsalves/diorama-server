@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import type { Database } from "./database.ts";
 
-const migrationsFolder = fileURLToPath(new URL("../migrations", import.meta.url));
+export const migrationsFolder = fileURLToPath(new URL("../migrations", import.meta.url));
 const migrationLockId = 7_461_726_574;
 
 /** Drizzle's migrator takes no lock, so replicas starting together queue on an advisory lock. */

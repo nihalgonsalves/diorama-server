@@ -5,9 +5,11 @@ import type {
   Refusal,
   Standing,
 } from "../auth/authorization.ts";
+import type { DioramaOwner } from "../auth/diorama-owner.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { DioramaLocation } from "../content/file-store.ts";
 import type { DataRules } from "../data/data-rules.ts";
+import type { Org } from "../orgs/org-store.ts";
 
 import type { PageMetadata } from "./page-metadata.ts";
 
@@ -29,7 +31,8 @@ export type Diorama = {
   id: string;
   orgId: string;
   orgSlug: string;
-  ownerId: string;
+  orgKind: Org["kind"];
+  owner: DioramaOwner;
   currentVersion: DioramaVersion;
   updatedAt: Temporal.Instant;
   archived: boolean;
@@ -63,14 +66,22 @@ export type StoredFile = DioramaLocation & { sha256: string };
 
 export type DeletionLease = { id: string; files: StoredFile[] };
 
-/**
- * `shared` is what the person has an entry of their own for or is a guest on, and `direct` adds what they own.
- * `everyone` is what only their org's entry lets them read.
- */
+/** A space's audience alone doesn't put a diorama in these lists. */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
 export type ListScope = (typeof listScopes)[number];
 
+export const lookupScopes = [...listScopes, "all"] as const;
+export type LookupScope = (typeof lookupScopes)[number];
+
 export type DioramaPageCursor = { updatedAt: Temporal.Instant; id: string };
+
+export type DioramaPage = {
+  limit: number;
+  after?: DioramaPageCursor | undefined;
+  offset?: number;
+  terms: readonly string[];
+  archived: boolean;
+};
 
 export type ExpectedDraft = { id: string; revision: number };
 
@@ -109,19 +120,24 @@ export type DioramaStore = {
   /** Most recently updated first. The title or description must contain each of `terms`, ignoring letter case. */
   listVisibleTo: (
     principal: Principal,
-    page: {
-      limit: number;
-      after?: DioramaPageCursor | undefined;
-      offset?: number;
-      terms: readonly string[];
-      archived: boolean;
-      scope: ListScope;
-    },
+    page: DioramaPage & { scope: LookupScope },
   ) => Promise<DioramaForMember[]>;
+  /** Most recently updated first. */
+  listInSpace: (
+    principal: Principal,
+    spaceId: string,
+    page: DioramaPage,
+  ) => Promise<
+    | { outcome: "listed"; space: { id: string; name: string }; dioramas: DioramaForMember[] }
+    | NotFound
+  >;
   /** Most recently pinned first. Omits archived dioramas. */
   listPinnedBy: (principal: Principal, limit: number) => Promise<DioramaForMember[]>;
   setPinned: (access: DioramaAccess<"read">, pinned: boolean) => Promise<void>;
-  setArchived: (access: DioramaAccess<"archive">, archived: boolean) => Promise<void>;
+  setArchived: (
+    access: DioramaAccess<"archive">,
+    archived: boolean,
+  ) => Promise<{ outcome: "changed" } | Refusal>;
   getVersion: (access: VersionAccess, versionId: string) => Promise<DioramaVersion | undefined>;
   /** Newest first. With `before`, only versions with a lower number. */
   listVersions: (
@@ -151,7 +167,7 @@ export type DioramaStore = {
     copiedFrom?: DioramaAccess<"read"> | undefined;
     draft?: ExpectedDraft | undefined;
   }) => Promise<CreateOutcome>;
-  /** Publishes only if `baseVersionId` is still the current version. If the owner publishes, this unarchives the diorama. */
+  /** Publishes only if `baseVersionId` is still the current version. If someone who may archive it publishes, this unarchives the diorama. */
   publishVersion: (
     access: DioramaAccess<"publish">,
     version: {
@@ -163,24 +179,24 @@ export type DioramaStore = {
       draft?: ExpectedDraft | undefined;
     },
   ) => Promise<PublishOutcome>;
-  deleteDiorama: (access: DioramaAccess<"delete">) => Promise<{ outcome: "deleted" } | NotFound>;
+  deleteDiorama: (access: DioramaAccess<"delete">) => Promise<{ outcome: "deleted" } | Refusal>;
 
   /** Returns only a deleted diorama. Every other read treats a deleted diorama as missing. */
   getDeletedDiorama: (
     id: string,
     principal: Principal,
   ) => Promise<(DioramaForMember & DeletedDiorama) | undefined>;
-  /** The owner's deleted dioramas, most recently deleted first. */
-  listDeletedBy: (
+  /** Most recently deleted first. */
+  listRestorableBy: (
     principal: Principal,
     page: {
       limit: number;
       after?: Pick<DeletedDiorama, "id" | "deletedAt"> | undefined;
       offset?: number;
     },
-  ) => Promise<DeletedDiorama[]>;
-  restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | NotFound>;
-  purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | NotFound>;
+  ) => Promise<(DioramaForMember & DeletedDiorama)[]>;
+  restoreDiorama: (access: DioramaAccess<"restore">) => Promise<{ outcome: "restored" } | Refusal>;
+  purgeDiorama: (access: DioramaAccess<"purge">) => Promise<{ outcome: "purged" } | Refusal>;
   /** Oldest deletion first. */
   listLongDeleted: (deletedFor: Temporal.Duration, limit: number) => Promise<DioramaLocation[]>;
   purgeLongDeleted: (

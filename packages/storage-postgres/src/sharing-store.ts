@@ -1,6 +1,11 @@
 import type { DioramaAccess } from "@diorama-server/core/auth/authorization";
 import { keepDecisionsFor } from "@diorama-server/core/sharing/proposal-store";
-import { decideSharing, peopleIn } from "@diorama-server/core/sharing/sharing-changes";
+import {
+  decideSharing,
+  isAlreadyAt,
+  ownerColumnsAt,
+  peopleIn,
+} from "@diorama-server/core/sharing/sharing-changes";
 import type {
   AccessSubject,
   DioramaSharing,
@@ -11,7 +16,7 @@ import type {
 import { and, eq, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { isEntryOf, isEveryoneEntry, lockMembers, recheckAccess } from "./access.ts";
+import { isEntryOf, isEveryoneEntry, isUsableBy, lockMembers, recheckAccess } from "./access.ts";
 import { librariesWith, notifyChanges, personLibraryOf } from "./change-feed.ts";
 import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { lockPageData } from "./data-store.ts";
@@ -27,6 +32,7 @@ import {
   orgs,
   personSearches,
   sharingProposals,
+  spaces,
   users,
 } from "./schema.ts";
 
@@ -130,7 +136,7 @@ const readSharing = async (
     // Not by when access was given, as changing a role would move the person.
     .orderBy(sql`lower(coalesce(${users.name}, ${users.email}))`, dioramaAccess.userId);
   const [first] = rows;
-  if (!first) throw new Error("The diorama was purged");
+  if (!first) throw new Error("The diorama was purged or moved into a space");
   return {
     version: first.version,
     orgName: first.orgName,
@@ -324,5 +330,40 @@ export const createPostgresSharingStore = (db: Database): SharingStore => ({
       if (entries.length + guests.length === 0) return { outcome: "no-entry" };
       await entriesChanged(tx, dioramaId, guests);
       return { outcome: "removed" };
+    }),
+
+  moveDiorama: async (access, to) =>
+    db.transaction(async (tx) => {
+      const { principal } = access;
+      await lockMembers(tx, principal.orgId, [principal.id], "share");
+      // Changing a space's audience locks the space before its dioramas.
+      const usable =
+        to.type === "space"
+          ? await tx
+              .select({ id: spaces.id })
+              .from(spaces)
+              .where(and(eq(spaces.id, to.spaceId), isUsableBy(principal)))
+              .for("share")
+          : [];
+      const current = await recheckAccess(tx, access, "no key update");
+      if (current.outcome !== "allowed") return current;
+      const { dioramaId, diorama } = current;
+      if (isAlreadyAt(to, diorama, principal.id)) return { outcome: "moved" };
+      if (to.type === "space" && usable.length === 0) return { outcome: "space-not-usable" };
+
+      await tx
+        .update(dioramas)
+        .set(ownerColumnsAt(to, principal.id))
+        .where(eq(dioramas.id, dioramaId));
+      await tx.delete(dioramaAccess).where(eq(dioramaAccess.dioramaId, dioramaId));
+      await tx.delete(invitations).where(eq(invitations.dioramaId, dioramaId));
+      await tx.delete(sharingProposals).where(eq(sharingProposals.dioramaId, dioramaId));
+      const guests = await tx
+        .delete(guestAccess)
+        .where(eq(guestAccess.dioramaId, dioramaId))
+        .returning({ userId: guestAccess.userId });
+      await entriesChanged(tx, dioramaId, guests);
+      await notifyChanges(tx, [{ subjectId: dioramaId, topic: "proposals" }]);
+      return { outcome: "moved" };
     }),
 });

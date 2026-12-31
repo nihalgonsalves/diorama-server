@@ -49,12 +49,13 @@ import { createClientNames } from "./oauth/client-names.ts";
 import { createPendingConsents } from "./oauth/pending-consents.ts";
 import type { JsonFetcher } from "./oauth/safe-fetch.ts";
 import { createConnectedAppsData, createSignedInBrowsersData } from "./routes/account-page.ts";
+import { createActivityData, createSpacesData } from "./routes/admin-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
 import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
-import { createIndexData } from "./routes/index-page.ts";
+import { createIndexData, createSpaceLibraryData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
 import { createOpenRoutes } from "./routes/open.ts";
@@ -95,6 +96,7 @@ export const createApp = ({
   invitationsFor,
   invitations,
   dataFor,
+  spacesFor,
   contentAccess,
   pageRenderer,
   oauthRateLimit,
@@ -132,7 +134,13 @@ export const createApp = ({
   const clientNames = createClientNames(config.serverSecrets);
   const viewer = createViewer(config, { reload: config.nodeEnv === "development" });
   const pageGuide = createPageGuide(config.pageSources);
-  const viewRouter = createViewRouter({ config, dioramasFor, commentsFor });
+  const viewRouter = createViewRouter({
+    config,
+    dioramasFor,
+    commentsFor,
+    sharingFor,
+    spacesFor,
+  });
   const mcpHandler = createMcpHandler(async ({ era, authInfo, requestInfo }) =>
     createMcpServer({
       config,
@@ -144,7 +152,8 @@ export const createApp = ({
       commentEventsFor,
       dataFor,
       proposalsFor,
-      sharesWith: mode.sharesWith,
+      sharingFor,
+      spacesFor,
       orgs,
       viewRouter,
       clientNames,
@@ -156,19 +165,25 @@ export const createApp = ({
 
   const unsubscribeLinks = createUnsubscribeLinks(config);
   const libraryData = createIndexData({ config, dioramasFor });
+  const spaceLibraryData = createSpaceLibraryData({ config, dioramasFor });
   const deletedData = createDeletedData({ dioramasFor });
   const connectedAppsData = createConnectedAppsData({ store, clientNames });
   const signedInBrowsersData = createSignedInBrowsersData({ sessions });
+  const spacesData = createSpacesData({ spacesFor });
   const pages = createPages({
     config,
     mode,
     renderer: pageRenderer,
     data: {
       index: libraryData,
+      spaceLibrary: spaceLibraryData,
       shell: createShellData({ config, dioramasFor }),
       deleted: deletedData,
       connectedApps: connectedAppsData,
       signedInBrowsers: signedInBrowsersData,
+      adminAccess: async (session) => spacesFor(session, session.principal.orgId).authorizeAdmin(),
+      spaces: spacesData,
+      activity: createActivityData({ spacesFor }),
       invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
       unsubscribingEmail: unsubscribeLinks.emailIn,
       orgOf: async ({ orgId }) => orgs.getOrg(orgId),
@@ -299,9 +314,12 @@ export const createApp = ({
       invitationsFor,
       dataFor,
       libraryData,
+      spaceLibraryData,
       deletedData,
       connectedAppsData,
       signedInBrowsersData,
+      spacesData,
+      spacesFor,
       changes,
       oauthStore: store,
       sessionStore: sessions,

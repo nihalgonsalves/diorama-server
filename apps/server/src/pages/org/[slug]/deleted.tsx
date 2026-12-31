@@ -7,7 +7,7 @@ import { DeletedList } from "../../../browser/deleted/deleted-list.tsx";
 import { HomeCrumbs } from "../../../browser/shell/home-crumbs.tsx";
 import { OrgPage } from "../../../components/org-page.tsx";
 import { signedInPageContext } from "../../../http/page-context.ts";
-import { deletedInputSchema } from "../../../shared/library.ts";
+import { pagedInputSchema } from "../../../shared/library.ts";
 import { daysOf } from "../../../shared/locale.ts";
 import { statusStyle } from "../../../shared/status.ts";
 
@@ -15,7 +15,7 @@ const noteStyle = css({ marginTop: "0", marginBottom: "4", color: "text-secondar
 
 export default async function DeletedPage({ query }: PageProps<"/org/[slug]/deleted">) {
   const { appName, principal, data, deletedRetention, respondWith } = signedInPageContext();
-  const { data: input } = deletedInputSchema.safeParse(
+  const { data: input } = pagedInputSchema.safeParse(
     Object.fromEntries(new URLSearchParams(query)),
   );
   const listed = input && (await data.deleted(principal, input));
@@ -27,13 +27,11 @@ export default async function DeletedPage({ query }: PageProps<"/org/[slug]/dele
     >
       {input && listed?.outcome === "listed" ? (
         <>
-          <p className={noteStyle}>
-            Dioramas are deleted permanently {daysOf(deletedRetention)} after you delete them.
-          </p>
+          <p className={noteStyle}>You can restore dioramas for {daysOf(deletedRetention)}.</p>
           <DeletedList
             orgSlug={principal.orgSlug}
             page={input.page ?? 1}
-            input={z.encode(deletedInputSchema, input)}
+            input={z.encode(pagedInputSchema, input)}
             rendered={{ data: listed.deleted, at: Temporal.Now.instant().toString() }}
           />
         </>

@@ -32,12 +32,12 @@ import { useRefreshIfReachable } from "../use-refresh.ts";
 import { showingHistoryAtom, shownPageAtom, statusAtom, titleAtom } from "./create-viewer.ts";
 import {
   onHashRequested,
-  setShareLink,
+  setLinkedDialog,
   showPageHash,
   shownPageHash,
   showPathInUrl,
   takeStartHash,
-  useShareLink,
+  useLinkedDialog,
 } from "./shell-url.ts";
 import { VersionHistoryDialog } from "./version-history-dialog.tsx";
 import { useViewer, useViewerValue, useWatchedDiorama } from "./viewer-context.ts";
@@ -87,13 +87,23 @@ export const Viewer = () => {
   const pagePath = shownPage === undefined ? startPath : keptPathOf(shownPage);
   const shownStatus = lostAccess ? noAccess : status;
   const [latest] = shownVersion.versions;
-  const sharing = useShareLink();
-  const maySeeSharing = roleAllows(role, "share");
+  const linkedDialog = useLinkedDialog();
+  const mayOpenDialog =
+    linkedDialog === "move"
+      ? config.hasSpaces && roleAllows(role, "move")
+      : roleAllows(role, "share");
   useEffect(() => {
-    if (!sharing || maySeeSharing) return;
-    notify("Only the owner can share this.", { type: "error" });
-    setShareLink(false);
-  }, [sharing, maySeeSharing]);
+    if (linkedDialog === undefined || mayOpenDialog) return;
+    notify(
+      linkedDialog === "move"
+        ? "You can’t move this."
+        : role === "manager"
+          ? "A space owns this, so you can’t share it."
+          : "Only the owner can share this.",
+      { type: "error" },
+    );
+    setLinkedDialog(undefined);
+  }, [linkedDialog, mayOpenDialog, role]);
   useEffect(() => {
     if (sessionEnded) offerSignIn();
   }, [sessionEnded]);
@@ -131,8 +141,8 @@ export const Viewer = () => {
     latest,
     follows,
     paused: showingHistory,
-    // The new version would close the share dialog while someone uses it.
-    runtime: () => (sharing ? { canLeave: async () => false } : runtimeRef.current),
+    // The new version would close a dialog while someone uses it.
+    runtime: () => (linkedDialog ? { canLeave: async () => false } : runtimeRef.current),
     show: async () => loadLatest(pagePath, shownPageHash()),
   });
   const openVersion = (version: VersionEntry) => {

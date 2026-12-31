@@ -4,7 +4,11 @@ import {
   uploadedThumbnailLimits,
 } from "@diorama-server/core/dioramas/diorama-limits";
 import { dioramaPathSchema } from "@diorama-server/core/dioramas/diorama-paths";
-import { listScopes, visibilities } from "@diorama-server/core/dioramas/diorama-store";
+import {
+  listScopes,
+  lookupScopes,
+  visibilities,
+} from "@diorama-server/core/dioramas/diorama-store";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { typeIdSchema, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { httpUrlSchema } from "@diorama-server/core/urls";
@@ -12,6 +16,7 @@ import { frameAncestorsUpTo, maxFrameAncestors } from "@diorama-server/protocol/
 import { secretPattern } from "@diorama-server/protocol/shell";
 import { z } from "zod";
 
+import { shownSpaceNameSchema } from "./spaces.ts";
 import { authorshipSchema } from "./untrusted.ts";
 
 const dioramaIdHelp = "The diorama's id.";
@@ -21,6 +26,7 @@ export const versionIdSchema = typeIdSchema("ver");
 export const dioramaUuidSchema = uuidFromTypeIdSchema("dio").describe(dioramaIdHelp);
 export const versionUuidSchema = uuidFromTypeIdSchema("ver");
 export const draftUuidSchema = uuidFromTypeIdSchema("dft");
+export const spaceUuidSchema = uuidFromTypeIdSchema("spc");
 
 export const bindingHashSchema = z.string().regex(secretPattern);
 
@@ -125,19 +131,31 @@ export const listDioramasInputSchema = z.object({
     ),
   cursor: z
     .string()
-    .max(512)
-    .optional()
-    .describe("next_cursor from the previous page, which keeps its query, scope and archived."),
-  scope: listScopeSchema
+    .max(2048)
     .optional()
     .describe(
-      "direct (the default): what is yours and what is shared with you directly. owned: only yours. shared: only what is shared with you directly. everyone: other dioramas that everyone in the organisation can open, which no other scope lists.",
+      "next_cursor from the previous page, which keeps its query, scope, space_id and archived.",
     ),
+  scope: z
+    .enum(lookupScopes)
+    .optional()
+    .describe(
+      "Which dioramas to list. direct (the default): what is yours and what is shared with you directly. owned: only yours. shared: only what is shared with you directly. everyone: what is shared with everyone in the organisation and not listed under direct. all: everything you can open, including dioramas in spaces. Use all to look one up.",
+    ),
+  space_id: spaceUuidSchema
+    .optional()
+    .describe("Only the dioramas in this space, from list_spaces. Give it without scope."),
   archived: z
     .boolean()
     .optional()
     .describe("true to list only archived dioramas, which are otherwise left out."),
   limit: z.number().int().min(1).max(100).default(50),
+});
+
+export const showDioramasInputSchema = listDioramasInputSchema.omit({ cursor: true }).extend({
+  scope: listScopeSchema
+    .optional()
+    .describe("The same values as scope in list_dioramas, except all."),
 });
 
 const versionSummarySchema = z.object({
@@ -200,12 +218,17 @@ export const dioramaSummarySchema = z.object({
   description: z.string().optional().describe('From index.html\'s <meta name="description">.'),
   url: httpUrlSchema().describe("Where a signed-in user with access can view the diorama."),
   role: roleSchema.describe(
-    "Your role on it. Viewers open it, commenters also comment, editors also publish, and the owner does everything.",
+    "Your role on it. Viewers open it. Commenters also comment. Editors also publish. Managers also archive, delete, restore and move it. The owner also shares it.",
   ),
   owner: z
     .string()
     .describe(
-      "The owner's name: you, or someone else's name in “quotation marks”. People choose their own names.",
+      "The owner's name: you, or the name of another person or of a space in “quotation marks”. People choose these names.",
+    ),
+  space_id: typeIdSchema("spc")
+    .optional()
+    .describe(
+      "The space that owns it. Everyone who can use the space is a manager. Nobody can share it or delete it permanently.",
     ),
   visibility: z
     .enum(visibilities)
@@ -221,6 +244,9 @@ export const dioramaSummarySchema = z.object({
     .describe(
       "For the user, as its owner, to choose who can open it. No tool can do that without their approval.",
     ),
+  move_url: httpUrlSchema()
+    .optional()
+    .describe("Where the user can move it to a space or to their own library."),
   has_thumbnail: z
     .boolean()
     .describe(
@@ -337,7 +363,8 @@ export const revertedSchema = linkedPublishedSchema.extend({
 
 export const listDioramasOutputSchema = z.object({
   query: searchQuerySchema.optional().describe("The words searched for, which next_cursor keeps."),
-  scope: listScopeSchema,
+  scope: listScopeSchema.optional(),
+  space: z.object({ id: typeIdSchema("spc"), name: shownSpaceNameSchema }).optional(),
   org_kind: z.enum(orgKinds),
   archived: z.literal(true).optional().describe("Only archived dioramas are listed."),
   dioramas: z.array(dioramaSummarySchema),
@@ -349,7 +376,10 @@ export const listDioramasOutputSchema = z.object({
 });
 
 export const linkedDioramaListSchema = listDioramasOutputSchema.extend({
-  list_url: httpUrlSchema().describe("Where the signed-in user can browse this list or search."),
+  scope: z.enum(lookupScopes).optional(),
+  list_url: httpUrlSchema()
+    .optional()
+    .describe("Where the signed-in user can browse this list or search. Absent for scope all."),
 });
 
 /** The server puts the embed host above the view's own. */
@@ -437,7 +467,7 @@ export const deleteDioramaOutputSchema = z.object({
   diorama_id: dioramaIdSchema,
   deleted: z.literal(true),
   restore_url: httpUrlSchema().describe(
-    "The diorama's page, which now shows its owner only a button to restore it.",
+    "The diorama's page, which now shows only a button to restore it, to people who can restore it.",
   ),
 });
 
@@ -450,6 +480,7 @@ export const deletedSummarySchema = z.object({
   id: dioramaIdSchema,
   title: z.string(),
   deleted_at: z.string(),
+  space: z.string().optional(),
 });
 
 export type DeletedSummary = z.infer<typeof deletedSummarySchema>;

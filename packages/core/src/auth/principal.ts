@@ -30,6 +30,8 @@ export const orgRoles = ["member", "admin"] as const;
 
 export type OrgRole = (typeof orgRoles)[number];
 
+export const groupSources = ["provider"] as const;
+
 export type OrgUser = { userId: string; orgId: string };
 
 export const orgUserOf = ({ id, orgId }: Principal): OrgUser => ({ userId: id, orgId });

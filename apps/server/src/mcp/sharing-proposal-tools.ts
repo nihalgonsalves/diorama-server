@@ -1,12 +1,12 @@
 import { authorLabel, inQuotes } from "@diorama-server/core/auth/display-names";
 import { type GuestRole, guestRoleSchema } from "@diorama-server/core/auth/roles";
+import { type Org, sharesWithGuests } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import { emailsIn, type ProposedAccess } from "@diorama-server/core/sharing/proposal-store";
 import { typeId, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import type { Mode } from "../modes/mode.ts";
 import { listFormat } from "../shared/locale.ts";
 import { proposalHash } from "../shared/share-hash.ts";
 import {
@@ -18,7 +18,14 @@ import {
 
 import type { McpAppsServer } from "./mcp-apps-server.ts";
 import type { summariseWith } from "./summaries.ts";
-import { failed, guarded, modelOnly, refused, succeeded } from "./tool-results.ts";
+import {
+  failed,
+  guarded,
+  modelOnly,
+  refused,
+  succeeded,
+  supportedPrompts,
+} from "./tool-results.ts";
 
 const linkOpenedKey = "review";
 const approveKey = "approve";
@@ -73,14 +80,16 @@ export const registerSharingProposalTools = (
   server: McpAppsServer,
   {
     proposals,
-    sharesWith,
+    orgKind,
     summarise,
   }: {
     proposals: ReturnType<Services["proposalsFor"]>;
-    sharesWith: Mode["sharesWith"];
+    orgKind: Org["kind"];
     summarise: ReturnType<typeof summariseWith>;
   },
 ) => {
+  const invitesGuests = sharesWithGuests(orgKind);
+
   const waitForDecision = async (dioramaId: string, id: string, signal: AbortSignal) => {
     const deadline = AbortSignal.any([
       signal,
@@ -88,16 +97,6 @@ export const registerSharingProposalTools = (
     ]);
     const read = await proposals.waitForDecision(dioramaId, id, deadline);
     return read.outcome === "read" ? resultOf(id, read.status) : refused(read);
-  };
-
-  const supportedPrompts = () => {
-    // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
-    const elicitation = server.server.getClientCapabilities()?.elicitation;
-    return {
-      url: elicitation?.url !== undefined,
-      // Clients from before URL prompts declare neither kind.
-      form: elicitation !== undefined && (elicitation.form !== undefined || !elicitation.url),
-    };
   };
 
   const askInBrowser = (
@@ -108,7 +107,7 @@ export const registerSharingProposalTools = (
     const proposalId = typeId("spr", id);
     const { title, url } = summarise(diorama);
     const reviewUrl = `${url}${proposalHash(proposalId)}`;
-    if (!supportedPrompts().url) {
+    if (!supportedPrompts(server).url) {
       return succeeded(agentProposalSchema, {
         proposal_id: proposalId,
         status: "pending",
@@ -203,16 +202,15 @@ export const registerSharingProposalTools = (
       if (proposed.outcome !== "proposed") return refused(proposed);
       const { id, diorama } = proposed;
 
-      if (supportedPrompts().form) {
+      if (supportedPrompts(server).form) {
         const prepared = await proposals.prepareChatPrompt(diorama_id, additions);
         if (prepared.type === "ready") {
           return inputRequired({
             inputRequests: {
               [approveKey]: inputRequired.elicit({
-                message:
-                  sharesWith === "guests"
-                    ? invitationQuestion(summarise(diorama).title, additions)
-                    : approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
+                message: invitesGuests
+                  ? invitationQuestion(summarise(diorama).title, additions)
+                  : approvalQuestion(summarise(diorama).title, prepared.orgName, additions),
                 requestedSchema: approvalForm(role),
               }),
             },
@@ -231,11 +229,11 @@ export const registerSharingProposalTools = (
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
-      openWorldHint: sharesWith === "guests",
+      openWorldHint: invitesGuests,
     },
     _meta: { ui: modelOnly },
   };
-  if (sharesWith === "guests") {
+  if (invitesGuests) {
     server.registerTool(
       "propose_sharing",
       {

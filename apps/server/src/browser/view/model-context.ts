@@ -186,6 +186,12 @@ export const shownPageSummary = (page: PageState, authorship: Authorship): Secti
     : ["The view shows the page ", authored(subpage.path, authorship), ", not the entry page."];
 };
 
+export const spaceForModel = ({ id, name }: { id: string; name: string }): Section => [
+  "the space “",
+  { text: name, author: "whoever named the space" },
+  `” (${id})`,
+];
+
 const listedWhat: Record<ListScope, string> = {
   direct: "dioramas, theirs and those shared with them",
   owned: "dioramas that they own",
@@ -195,15 +201,16 @@ const listedWhat: Record<ListScope, string> = {
 
 export const listSummary = ({
   query,
-  scope,
+  scope = "direct",
+  space,
   archived,
   dioramas,
   next_cursor,
 }: z.infer<typeof listDioramasOutputSchema>): Section => [
+  `The person ${query === undefined ? "listed" : "searched"} the ${archived ? "archived " : ""}`,
+  ...(space ? ["dioramas in ", ...spaceForModel(space)] : [listedWhat[scope]]),
   [
-    query === undefined
-      ? `The person listed the ${archived ? "archived " : ""}${listedWhat[scope]}, in the view.`
-      : `The person searched the ${archived ? "archived " : ""}${listedWhat[scope]}, in the view for "${query}".`,
+    query === undefined ? ", in the view." : `, in the view for "${query}".`,
     dioramas.length === 0
       ? "None are listed."
       : `Listed, most recently updated first${next_cursor === undefined ? "" : ", with more to load"}:`,

@@ -6,7 +6,10 @@ import { createTanstackQueryUtils, type RouterUtils } from "@orpc/tanstack-query
 
 import { apiContract, apiPrefix, type viewContract } from "../shared/api.ts";
 
+import { hasErrorCode } from "./refusal-reason.ts";
 import { offerSignIn } from "./session-ended.ts";
+
+export const isNotFound = (error: unknown) => hasErrorCode(error, "NOT_FOUND");
 
 export const isUnauthorized = (error: unknown) =>
   error instanceof ORPCError && error.code === "UNAUTHORIZED";

@@ -7,15 +7,15 @@ import type {
 } from "@diorama-server/core/auth/member-store";
 import type { OrgUser } from "@diorama-server/core/auth/principal";
 import { newPersonalOrg } from "@diorama-server/core/orgs/new-personal-org";
-import { and, eq, lte, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, notExists, sql } from "drizzle-orm";
 
 import { isMember } from "./access.ts";
 import { endAccess, latestOf, ofAccount } from "./accounts.ts";
 import { sameMembership } from "./columns.ts";
 import { commitIf, type Database, readNow, retryWhileStale } from "./database.ts";
-import { eachOf, foldCase, now } from "./expressions.ts";
+import { foldCase, isAmong, now, selectRows, valueFor } from "./expressions.ts";
 import { orgMemberOf } from "./org-members.ts";
-import { accounts, membershipGroups, memberships, orgs, users } from "./schema.ts";
+import { accounts, groups, membershipGroups, memberships, orgs, users } from "./schema.ts";
 
 export const emailColumns = (email: string | undefined, emailVerified: boolean) => ({
   email: email ?? null,
@@ -23,14 +23,46 @@ export const emailColumns = (email: string | undefined, emailVerified: boolean) 
   emailVerified,
 });
 
+const isProviderGroupOf = (orgId: string) =>
+  and(eq(groups.orgId, orgId), eq(groups.source, "provider"));
+
 export const replaceGroups = (db: Database, user: OrgUser, names: readonly string[]) =>
   [
-    db.delete(membershipGroups).where(sameMembership(membershipGroups, user)),
     db
-      .insert(membershipGroups)
+      .insert(groups)
       .select(
-        sql`select distinct ${user.userId}, ${user.orgId}, value from ${eachOf(names)} where ${isMember(user)}`,
+        selectRows(
+          groups,
+          names.map((name) => ({
+            id: randomUUIDv7(),
+            orgId: user.orgId,
+            source: "provider" as const,
+            name,
+          })),
+        ),
+      )
+      .onConflictDoNothing(),
+    db
+      .delete(membershipGroups)
+      .where(
+        and(
+          sameMembership(membershipGroups, user),
+          inArray(
+            membershipGroups.groupId,
+            db.select({ id: groups.id }).from(groups).where(isProviderGroupOf(user.orgId)),
+          ),
+        ),
       ),
+    db.insert(membershipGroups).select(
+      db
+        .select({
+          userId: valueFor(membershipGroups.userId, user.userId),
+          orgId: groups.orgId,
+          groupId: groups.id,
+        })
+        .from(groups)
+        .where(and(isProviderGroupOf(user.orgId), isAmong(groups.name, names), isMember(user))),
+    ),
   ] as const;
 
 export const orgIdOf = async (db: Database, userId: string, org: OrgToJoin) => {

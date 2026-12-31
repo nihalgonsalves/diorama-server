@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { css, cva } from "#styled-system/css";
+import { flex } from "#styled-system/patterns";
 
 import { TopBar } from "./top-bar.tsx";
 
@@ -22,14 +23,23 @@ const styles = {
     variants: {
       width: {
         wide: { maxWidth: "[72rem]" },
+        medium: { maxWidth: "[43rem]" },
         narrow: { maxWidth: "[35rem]" },
         card: { maxWidth: "[28rem]" },
       },
     },
   }),
-  heading: css({
-    marginTop: "0",
+  headingLine: flex({
+    wrap: "wrap",
+    align: "center",
+    columnGap: "3",
+    rowGap: "1",
     marginBottom: "4",
+  }),
+  heading: css({
+    minWidth: "0",
+    margin: "0",
+    overflowWrap: "anywhere",
     fontSize: "heading-lg",
     lineHeight: "heading-lg",
     fontWeight: "semibold",
@@ -50,7 +60,7 @@ export const PageLayout = ({
   </div>
 );
 
-export type MainWidth = "wide" | "narrow" | "card";
+export type MainWidth = "wide" | "medium" | "narrow" | "card";
 
 export const PageMain = ({
   width = "wide",
@@ -60,6 +70,9 @@ export const PageMain = ({
   children?: ReactNode;
 }) => <main className={styles.main({ width })}>{children}</main>;
 
-export const PageHeading = ({ children }: { children: ReactNode }) => (
-  <h1 className={styles.heading}>{children}</h1>
+export const PageHeading = ({ tags, children }: { tags?: ReactNode; children: ReactNode }) => (
+  <div className={styles.headingLine}>
+    <h1 className={styles.heading}>{children}</h1>
+    {tags}
+  </div>
 );

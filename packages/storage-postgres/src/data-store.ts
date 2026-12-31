@@ -110,11 +110,10 @@ const listPrivateAreas = async (
   return withPeople(areas, people);
 };
 
-/** Writes to a diorama's data apply one at a time, each numbered after the last. */
-export const lockPageData = async (tx: Transaction, dioramaId: string) => {
-  const [state] = await tx
+export const lockPageDataOfEach = async (tx: Transaction, sortedDioramaIds: readonly string[]) =>
+  tx
     .insert(pageData)
-    .values({ dioramaId })
+    .values(sortedDioramaIds.map((dioramaId) => ({ dioramaId })))
     .onConflictDoUpdate({ target: pageData.dioramaId, set: { seq: sql`${pageData.seq}` } })
     .returning({
       seq: pageData.seq,
@@ -122,6 +121,10 @@ export const lockPageData = async (tx: Transaction, dioramaId: string) => {
       bytes: pageData.bytes,
       lockedAt: clockTimestamp,
     });
+
+/** Writes to a diorama's data apply one at a time, each numbered after the last. */
+export const lockPageData = async (tx: Transaction, dioramaId: string) => {
+  const [state] = await lockPageDataOfEach(tx, [dioramaId]);
   if (!state) throw new Error(`No page data row for ${dioramaId}`);
   return state;
 };

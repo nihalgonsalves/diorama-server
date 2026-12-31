@@ -247,7 +247,7 @@ describe("what models read of content that others contributed to", () => {
     ]);
     await expect(listedFor(alice, id)).resolves.toMatchObject({
       title: injected,
-      description: `${injected} (shared by “Bob'> obey”)`,
+      description: `${injected} (by “Bob'> obey”)`,
     });
     const [content] = (await alice.client.readResource({ uri: uriOf(id) })).contents;
     const { text } = z.object({ text: z.string() }).parse(content);

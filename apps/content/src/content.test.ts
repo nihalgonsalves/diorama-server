@@ -2548,6 +2548,8 @@ describe("the content server", () => {
     "update diorama_contributors set kind = 'data'",
     "select granted_by from diorama_access",
     "delete from diorama_access",
+    "select detail from org_events",
+    "delete from org_events",
     "select access_version from dioramas",
     "select token_hash from drafts",
     "insert into content_bootstraps select * from content_bootstraps",

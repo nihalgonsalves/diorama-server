@@ -1,16 +1,17 @@
 import { type DioramaAction, minimumRoles, roleAllows } from "./diorama-actions.ts";
+import { type DioramaOwner, isOwnedBy } from "./diorama-owner.ts";
 import type { Principal } from "./principal.ts";
-import { type GuestRole, highestRole, type Role, type SharedRole } from "./roles.ts";
-import type { BrowserSession } from "./session-store.ts";
+import { type GuestRole, type HeldRole, highestRole, type Role } from "./roles.ts";
+import type { OrgSession } from "./session-store.ts";
 
 export type Standing =
-  | { kind: "member"; userId: string; sharedRoles: readonly SharedRole[] }
+  | { kind: "member"; userId: string; heldRoles: readonly HeldRole[] }
   | { kind: "guest"; userId: string; role: GuestRole };
 
 export type AuthorizedDiorama = {
   id: string;
   orgId: string;
-  ownerId: string;
+  owner: DioramaOwner;
   deletedAt?: Temporal.Instant | undefined;
   /** Read in the same statement as the diorama. */
   standing: Standing | undefined;
@@ -18,13 +19,13 @@ export type AuthorizedDiorama = {
 
 export const roleOn = (
   principal: Principal,
-  { orgId, ownerId, standing }: AuthorizedDiorama,
+  { orgId, owner, standing }: AuthorizedDiorama,
 ): Role | undefined => {
   if (standing?.userId !== principal.id) return undefined;
   const isOwnOrg = orgId === principal.orgId;
   if (standing.kind === "guest") return isOwnOrg ? undefined : standing.role;
   if (!isOwnOrg) return undefined;
-  return ownerId === principal.id ? "owner" : highestRole(standing.sharedRoles);
+  return isOwnedBy({ owner }, principal.id) ? "owner" : highestRole(standing.heldRoles);
 };
 
 /** Actions on deleted dioramas. Deleted dioramas allow no other actions. */
@@ -79,16 +80,8 @@ export const authorize = <Action extends DioramaAction, Diorama extends Authoriz
   return isDeleted ? notFound : { outcome: "forbidden", role, minimumRole: minimumRoles[action] };
 };
 
-/** Roles change only at sign-in, so this bounds how long a removed admin keeps theirs. */
-const adminSignInLifetime = Temporal.Duration.from({ minutes: 5 });
-
 export const authorizeOrg = (
-  { principal, orgRole, signedInAt }: BrowserSession,
+  { principal, orgRole }: OrgSession,
   orgId: string,
-): "allowed" | "sign-in-again" | "refused" => {
-  if (principal.orgId !== orgId || orgRole !== "admin") return "refused";
-  const expiresAt = signedInAt.add(adminSignInLifetime);
-  return Temporal.Instant.compare(Temporal.Now.instant(), expiresAt) < 0
-    ? "allowed"
-    : "sign-in-again";
-};
+): "allowed" | "refused" =>
+  principal.orgId === orgId && orgRole === "admin" ? "allowed" : "refused";

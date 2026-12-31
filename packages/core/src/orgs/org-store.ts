@@ -17,6 +17,8 @@ export type Org = {
   kind: (typeof orgKinds)[number];
 };
 
+export const sharesWithGuests = (kind: Org["kind"]) => kind === "personal";
+
 export type OrgStore = {
   /**
    * The only org of a single-org deployment, created if the database has none. Updates its name.

@@ -1,3 +1,4 @@
+import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { and, eq, gt, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
@@ -79,6 +80,11 @@ export const nameOfUser = (userId: SQLiteColumn, viewerOrgId: string) => {
 export const slugOfOrg = (orgId: SQLiteColumn) => {
   const slug = sql`(select ${orgs.slug} from ${orgs} where ${orgs.id} = ${orgId})`;
   return sql`${slug}`.mapWith(String);
+};
+
+export const kindOfOrg = (orgId: SQLiteColumn) => {
+  const kind = sql`(select ${orgs.kind} from ${orgs} where ${orgs.id} = ${orgId})`;
+  return sql`${kind}`.mapWith((value: unknown) => z.enum(orgKinds).parse(value));
 };
 
 export const liveGrantOf = (token: MembershipColumns & { grantId: SQLiteColumn | string }) =>

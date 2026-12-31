@@ -11,9 +11,11 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Database,
   Download,
   Ellipsis,
   ExternalLink,
+  FolderInput,
   History,
   Link2,
   LogOut,
@@ -36,9 +38,9 @@ import { dialogStyles } from "../../shared/dialog.ts";
 import type { dioramaDetailsSchema, updateDetailsInputSchema } from "../../shared/diorama-tools.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
 import { iconStyle } from "../../shared/icon.ts";
-import { inputStyle } from "../../shared/input.ts";
 import { MenuCollisionContext } from "../../shared/menu-collision.ts";
 import { menuStyles } from "../../shared/menu.ts";
+import { TextField } from "../../shared/text-field.tsx";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
@@ -65,8 +67,6 @@ const styles = {
   hint: css({ color: "text-tertiary", fontSize: "text-xs", lineHeight: "text-xs" }),
   versions: css({ maxHeight: "[20rem]", overflowY: "auto" }),
   fields: vstack({ alignItems: "stretch", gap: "3" }),
-  field: vstack({ alignItems: "stretch", gap: "1", fontWeight: "medium" }),
-  textarea: css({ resize: "vertical", fontWeight: "normal" }),
 };
 
 export type DioramaDetails = z.output<typeof dioramaDetailsSchema>;
@@ -163,7 +163,6 @@ const DetailsDialog = ({
   mutation: UseMutationResult<unknown, Error, EditedDetails>;
   thumbnail?: EditableThumbnail | undefined;
 }) => {
-  const ids = { title: useId(), description: useId() };
   const [details, setDetails] = useState(initial);
   const [thumbnailChange, setThumbnailChange] = useState<EditedDetails["thumbnail"]>();
   const reading = useMutation({
@@ -211,34 +210,26 @@ const DetailsDialog = ({
         <Dialog.Popup className={styles.dialog}>
           <Dialog.Title className={styles.title}>{action.heading}</Dialog.Title>
           <div className={styles.fields}>
-            <label className={styles.field} htmlFor={ids.title}>
-              Title
-              <input
-                id={ids.title}
-                className={inputStyle}
-                value={details.title}
-                maxLength={pageDetailCharacterLimits.titleLength}
-                required
-                onChange={(event) => {
-                  setDetails({ ...details, title: event.target.value });
-                }}
-                onKeyDown={saveOnEnter}
-              />
-            </label>
-            <label className={styles.field} htmlFor={ids.description}>
-              Description
-              <textarea
-                id={ids.description}
-                className={cx(inputStyle, styles.textarea)}
-                value={details.description}
-                maxLength={pageDetailCharacterLimits.descriptionLength}
-                rows={3}
-                onChange={(event) => {
-                  setDetails({ ...details, description: event.target.value });
-                }}
-                onKeyDown={saveOnEnter}
-              />
-            </label>
+            <TextField
+              label="Title"
+              value={details.title}
+              maxLength={pageDetailCharacterLimits.titleLength}
+              required
+              onValueChange={(title) => {
+                setDetails({ ...details, title });
+              }}
+              onKeyDown={saveOnEnter}
+            />
+            <TextField
+              label="Description"
+              value={details.description}
+              maxLength={pageDetailCharacterLimits.descriptionLength}
+              textareaRows={3}
+              onValueChange={(description) => {
+                setDetails({ ...details, description });
+              }}
+              onKeyDown={saveOnEnter}
+            />
             {thumbnail && (
               <ThumbnailField
                 current={thumbnail.current}
@@ -309,6 +300,7 @@ const abilities: Record<Exclude<Role, "owner">, string> = {
   viewer: "You can view.",
   commenter: "You can view and comment.",
   editor: "You can edit.",
+  manager: "You can edit, move and delete.",
 };
 
 /**
@@ -318,7 +310,10 @@ const abilities: Record<Exclude<Role, "owner">, string> = {
 export const DioramaMenu = ({
   role,
   owner,
+  inSpace,
   share,
+  move,
+  showUserData,
   leave,
   title,
   description,
@@ -341,7 +336,10 @@ export const DioramaMenu = ({
 }: {
   role: Role;
   owner: string;
+  inSpace: boolean;
   share: { label: string; onClick: () => void } | undefined;
+  move: { label: string; onClick: () => void } | undefined;
+  showUserData?: (() => void) | undefined;
   leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
   title: string;
   description: string | undefined;
@@ -383,6 +381,8 @@ export const DioramaMenu = ({
   const mayArchive = roleAllows(role, "archive");
   const mayDelete = roleAllows(role, "delete");
   const shared = roleAllows(role, "share") ? share : undefined;
+  const mayMove = roleAllows(role, "move");
+  const needsOwnUserDataDialog = roleAllows(role, "manage_page_data") && !roleAllows(role, "share");
   const editHintId = useId();
   const details = { title, description: description ?? "" };
   const detailed =
@@ -427,7 +427,7 @@ export const DioramaMenu = ({
                 <>
                   <Menu.Group>
                     <Menu.GroupLabel className={styles.access}>
-                      Owner: {owner}. {abilities[role]}
+                      {inSpace ? "Space" : "Owner"}: {owner}. {abilities[role]}
                     </Menu.GroupLabel>
                   </Menu.Group>
                   <Menu.Separator className={styles.separator} />
@@ -437,6 +437,18 @@ export const DioramaMenu = ({
                 <Menu.Item className={styles.item} onClick={shared.onClick}>
                   <UserPlus className={iconStyle} />
                   {shared.label}
+                </Menu.Item>
+              )}
+              {move && mayMove && (
+                <Menu.Item className={styles.item} onClick={move.onClick}>
+                  <FolderInput className={iconStyle} />
+                  {move.label}
+                </Menu.Item>
+              )}
+              {showUserData && needsOwnUserDataDialog && (
+                <Menu.Item className={styles.item} onClick={showUserData}>
+                  <Database className={iconStyle} />
+                  User data…
                 </Menu.Item>
               )}
               {versionChoice && versionChoice.versions.length > 1 && (

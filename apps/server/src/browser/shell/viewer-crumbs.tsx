@@ -13,7 +13,10 @@ export const ViewerCrumbs = () => {
   const status = useViewerValue(statusAtom);
   const shownPage = useViewerValue(shownPageAtom);
   const toggled = useViewerValue(toggledAtom);
-  const { pinned, archived } = { ...config, ...(toggled?.since === config && toggled.change) };
+  const { pinned, archived, owner, inSpace } = {
+    ...config,
+    ...(toggled?.since === config && toggled.change),
+  };
   return (
     <HomeCrumbs
       appName={config.appName}
@@ -37,7 +40,9 @@ export const ViewerCrumbs = () => {
             homeOrgSlug={config.homeOrgSlug}
             id={config.dioramaId}
             role={role}
-            owner={config.owner}
+            owner={owner}
+            inSpace={inSpace}
+            hasSpaces={config.hasSpaces}
             visibility={config.visibility}
             sharedWithYou={config.sharedWithYou}
             versionId={config.shownVersionId}

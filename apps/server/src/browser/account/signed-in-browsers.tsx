@@ -4,34 +4,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 
-import { locale } from "../../shared/locale.ts";
+import { button } from "#styled-system/recipes";
+
+import { ItemRow } from "../../shared/item-row.tsx";
 import { pillStyle } from "../../shared/pill.ts";
 import { CardRows, Section } from "../../shared/section.tsx";
 import type { SignedInBrowser } from "../../shared/signed-in-browsers.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
-import { dayOf } from "../day.ts";
+import { dayAndTimeOf } from "../day.ts";
 import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { notify } from "../toasts.tsx";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
 
-import { AccountRow, quietButton } from "./account-row.tsx";
-
 const labelOf = ({ label }: SignedInBrowser) => label ?? "Unknown browser";
 
-const signInTimeOf = (
-  { signed_in_at }: SignedInBrowser,
-  now: Temporal.Instant,
-  timeZone: string,
-) => {
-  const instant = Temporal.Instant.from(signed_in_at);
-  const time = instant
-    .toZonedDateTimeISO(timeZone)
-    .toLocaleString(locale, { hour: "2-digit", minute: "2-digit" });
-  return `${dayOf(instant, now, timeZone)}, ${time}`;
-};
+const signInTimeOf = ({ signed_in_at }: SignedInBrowser, now: Temporal.Instant, timeZone: string) =>
+  dayAndTimeOf(Temporal.Instant.from(signed_in_at), now, timeZone);
 
 export const SignedInBrowsers = ({
   appName,
@@ -80,7 +71,7 @@ export const SignedInBrowsers = ({
         hasOthers && (
           <button
             type="button"
-            className={quietButton}
+            className={button({ variant: "ghost" })}
             disabled={!isHydrated}
             onClick={() => {
               signOutOthers.reset();
@@ -95,17 +86,17 @@ export const SignedInBrowsers = ({
     >
       <CardRows>
         {browsers.map((browser) => (
-          <AccountRow
+          <ItemRow
             key={browser.id}
             icon={Monitor}
             name={labelOf(browser)}
             tags={browser.is_current && <span className={pillStyle}>This browser</span>}
-            activity={`Signed in ${signInTimeOf(browser, now, timeZone)}`}
+            detail={`Signed in ${signInTimeOf(browser, now, timeZone)}`}
             action={
               !browser.is_current && (
                 <button
                   type="button"
-                  className={quietButton}
+                  className={button({ variant: "ghost" })}
                   aria-label={`Sign out ${labelOf(browser)}, signed in ${signInTimeOf(browser, now, timeZone)}`}
                   disabled={guard === "waiting" || signOut.isPending}
                   onClick={() => {

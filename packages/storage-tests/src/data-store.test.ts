@@ -14,6 +14,7 @@ import {
   createTestOrg,
   createTestServices,
   nextMillisecond,
+  personOwner,
   personWith,
   publishTestPage,
   shareDiorama,
@@ -42,7 +43,7 @@ const setup = async (rules: DataRules = []) => {
   const [dioramaOwner, commenter] = await Promise.all([signIn(), signIn()]);
   const { id: dioramaId } = await publishTestPage(storage(), dioramaOwner, rules);
   await shareDiorama(storage(), dioramaOwner, dioramaId, [personWith("commenter", commenter)]);
-  const diorama = { id: dioramaId, orgId, ownerId: dioramaOwner.id, dataRules: rules };
+  const diorama = { id: dioramaId, orgId, owner: personOwner(dioramaOwner), dataRules: rules };
   const owner: DataAccess = accessTo(dioramaOwner, "read", diorama);
   const bob: DataAccess = accessTo(commenter, "read", diorama, ["commenter"]);
   const store = storage().data;
@@ -432,8 +433,8 @@ const set = (path: string, data: DocumentData = {}, ifVersion: number | null = n
 const privatePath = ({ principal }: DataAccess, id: string) =>
   `data/users/${typeId("usr", principal.id)}/${id}`;
 
-it("limits what one person last wrote, but not the owner", async () => {
-  const { store, owner, bob } = await setup([{ path: "tasks", write: "commenter" }]);
+it("limits what one person last wrote, but not an owner or manager", async () => {
+  const { store, dioramaId, owner, bob } = await setup([{ path: "tasks", write: "commenter" }]);
   const large = { text: "x".repeat(65_000) };
   const fitting = Math.floor(dataQuotas.perPerson.maxBytes / 65_536);
   const paths = ["tasks/shared", ...Array.from({ length: fitting - 1 }, (_, n) => `tasks/${n}`)];
@@ -457,6 +458,17 @@ it("limits what one person last wrote, but not the owner", async () => {
   await expect(store.write(bob, more)).resolves.toStrictEqual({ outcome: "quota-exceeded" });
   await store.write(owner, set("tasks/shared", large, 1));
   await expect(store.write(bob, more)).resolves.toMatchObject({ outcome: "written" });
+
+  const { orgId } = owner.diorama;
+  const spaceId = crypto.randomUUID();
+  await storage().rows.insert("spaces", { id: spaceId, orgId, name: "Docs", audience: "everyone" });
+  await storage().rows.update("dioramas", { id: dioramaId }, { ownerId: null, spaceId });
+  const manager = accessTo(bob.principal, "read", owner.diorama, ["manager"]);
+  for (const name of ["managers", "too"]) {
+    await expect(store.write(manager, set(`tasks/${name}`, large))).resolves.toMatchObject({
+      outcome: "written",
+    });
+  }
 });
 
 it("clears one person's private area, and tells subscribers", async ({ onTestFinished }) => {
@@ -563,12 +575,12 @@ it("limits the data of a personal org's dioramas together, on the content server
   const { owner } = await setup();
   const store = storage().contentServer.data;
   const { rows } = storage();
-  const { orgId, ownerId } = owner.diorama;
+  const { orgId } = owner.diorama;
   const other = crypto.randomUUID();
   await rows.insert("dioramas", {
     id: other,
     orgId,
-    ownerId,
+    ownerId: owner.principal.id,
     currentVersionId: crypto.randomUUID(),
     deletedAt: Temporal.Now.instant(),
   });
@@ -595,7 +607,7 @@ it("concurrent writes to a personal org's dioramas can't all fit in the same spa
   const { owner } = await setup();
   const { rows } = storage();
   const { diorama, principal } = owner;
-  const { orgId, ownerId } = diorama;
+  const { orgId } = diorama;
   await rows.update("orgs", { id: orgId }, { kind: "personal" });
   const addDiorama = async () => (await publishTestPage(storage(), principal)).id;
   const content = "x".repeat(1000);
@@ -609,7 +621,7 @@ it("concurrent writes to a personal org's dioramas can't all fit in the same spa
   const results = await Promise.all(
     ids.map(async (id) =>
       store.write(
-        accessTo(principal, "read", { id, orgId, ownerId, dataRules: [] }),
+        accessTo(principal, "read", { ...diorama, id, dataRules: [] }),
         batch([{ op: "set", path: "tasks/a", data: { content }, ifVersion: null }]),
       ),
     ),

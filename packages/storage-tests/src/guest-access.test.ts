@@ -1,3 +1,4 @@
+import type { AuthorizedDiorama } from "@diorama-server/core/auth/authorization";
 import type { DioramaAction } from "@diorama-server/core/auth/diorama-actions";
 import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
 import type { GuestRole } from "@diorama-server/core/auth/roles";
@@ -10,6 +11,7 @@ import {
   createTestServices,
   discardFiles,
   everyoneWith,
+  personOwner,
   personWith,
   publishTestPage,
   sessionGrant,
@@ -61,7 +63,7 @@ const setUp = async (role: GuestRole) => {
 const guestAccessTo = <Action extends DioramaAction>(
   guest: Principal,
   action: Action,
-  diorama: { id: string; orgId: string; ownerId: string },
+  diorama: Omit<AuthorizedDiorama, "standing">,
 ) =>
   accessWith(
     guest,
@@ -225,7 +227,7 @@ describe("ending a guest's access", () => {
     const read = guestAccessTo(guest, "read", diorama);
     await expect(copyAs(guest, read)).resolves.toMatchObject({
       outcome: "created",
-      diorama: { orgId: guest.orgId, ownerId: guest.id },
+      diorama: { orgId: guest.orgId, owner: personOwner(guest) },
     });
 
     await actingAs(owner).sharing.removeGuest(diorama.id, guest.id);

@@ -64,7 +64,7 @@ const hasProtoKey = (value: unknown): boolean =>
 
 const unstorableText = "Text must not contain U+0000 or an unpaired surrogate";
 
-const isStorableText = (text: string) => text.isWellFormed() && !text.includes("\0");
+export const isStorableText = (text: string) => text.isWellFormed() && !text.includes("\0");
 
 const hasOnlyStorableText = (value: unknown): boolean => {
   if (typeof value === "string") return isStorableText(value);

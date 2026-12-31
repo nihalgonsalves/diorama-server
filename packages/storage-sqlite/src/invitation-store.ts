@@ -31,6 +31,11 @@ const counterRow = (counter: EmailCounter) => ({
 
 const hasToken = (tokenHash: string) => eq(invitations.tokenHash, tokenHash);
 
+const isInvitersDiorama = and(
+  eq(liveDioramas.id, invitations.dioramaId),
+  eq(liveDioramas.ownerId, invitations.invitedBy),
+);
+
 const isUsable = (tokenHash: string) => and(hasToken(tokenHash), isLive(invitations.expiresAt));
 
 export const createSqliteInvitationStore = (db: Database): InvitationStore => ({
@@ -156,7 +161,7 @@ export const createSqliteInvitationStore = (db: Database): InvitationStore => ({
         orgId: liveDioramas.orgId,
       })
       .from(invitations)
-      .innerJoin(liveDioramas, eq(liveDioramas.id, invitations.dioramaId))
+      .innerJoin(liveDioramas, isInvitersDiorama)
       .innerJoin(dioramaVersions, eq(dioramaVersions.id, liveDioramas.currentVersionId))
       .innerJoin(users, eq(users.id, invitations.invitedBy))
       .where(isUsable(tokenHash));
@@ -178,13 +183,7 @@ export const createSqliteInvitationStore = (db: Database): InvitationStore => ({
         orgSlug: orgs.slug,
       })
       .from(invitations)
-      .innerJoin(
-        liveDioramas,
-        and(
-          eq(liveDioramas.id, invitations.dioramaId),
-          eq(liveDioramas.ownerId, invitations.invitedBy),
-        ),
-      )
+      .innerJoin(liveDioramas, isInvitersDiorama)
       .innerJoin(orgs, eq(orgs.id, liveDioramas.orgId))
       .where(isUsable(tokenHash));
     if (!found) return { outcome: "not-usable" };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Role } from "../auth/roles.ts";
+import type { PageRole } from "../auth/roles.ts";
 import type { TypeId } from "../type-ids.ts";
 
 import { allowsData, dataRulesSchema } from "./data-rules.ts";
@@ -8,7 +8,7 @@ import { allowsData, dataRulesSchema } from "./data-rules.ts";
 const alice = "usr_a1";
 const bob = "usr_b2";
 
-const as = (role: Role, userId: TypeId<"usr"> = bob) => ({ userId, role });
+const as = (role: PageRole, userId: TypeId<"usr"> = bob) => ({ userId, role });
 
 const votes = dataRulesSchema.parse([
   { path: "votes", read: "viewer", write: "owner" },

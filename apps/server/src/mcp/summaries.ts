@@ -30,7 +30,7 @@ import type {
 } from "../shared/diorama-tools.ts";
 import { countOf, listFormat } from "../shared/locale.ts";
 import type { memberSummarySchema } from "../shared/member.ts";
-import { shareHash } from "../shared/share-hash.ts";
+import { moveHash, shareHash } from "../shared/share-hash.ts";
 import { type Authorship, unknownAuthor } from "../shared/untrusted.ts";
 
 import { appUrl } from "./app-url.ts";
@@ -88,8 +88,12 @@ export const personLabelFor = (viewer: Principal, person: Contributor) =>
 
 export const ownerLabelFor = (
   viewer: Principal,
-  { ownerId, ownerName }: Pick<DioramaForMember, "ownerId" | "ownerName">,
-) => personLabelFor(viewer, { id: ownerId, name: ownerName });
+  { owner, ownerName }: Pick<DioramaForMember, "owner" | "ownerName">,
+) =>
+  personLabelFor(viewer, {
+    id: owner.type === "person" ? owner.userId : undefined,
+    name: ownerName,
+  });
 
 const readerRole = (viewer: Principal, diorama: DioramaForMember) => {
   const role = roleOn(viewer, diorama);
@@ -119,9 +123,13 @@ export const summariseWith =
       url,
       role,
       owner: ownerLabelFor(viewer, diorama),
+      ...(diorama.owner.type === "space" ? { space_id: typeId("spc", diorama.owner.spaceId) } : {}),
       visibility: diorama.visibility,
       ...(diorama.hasOwnEntry ? { shared_with_you: true } : {}),
       ...(roleAllows(role, "share") ? { share_url: `${url}${shareHash}` } : {}),
+      ...(roleAllows(role, "move") && diorama.orgKind === "team"
+        ? { move_url: `${url}${moveHash}` }
+        : {}),
       has_thumbnail: diorama.currentVersion.thumbnailPath !== undefined,
       current_version: versionSummary(viewer, diorama.currentVersion),
       updated_at: diorama.updatedAt.toString(),
@@ -136,10 +144,11 @@ export const memberSummary = (member: OrgMember): z.infer<typeof memberSummarySc
   orgId: typeId("org", member.orgId),
 });
 
-export const deletedSummary = (diorama: DeletedDiorama): DeletedSummary => ({
+export const deletedSummary = (diorama: DeletedDiorama & DioramaForMember): DeletedSummary => ({
   id: typeId("dio", diorama.id),
   title: displayTitle(diorama.currentVersion),
   deleted_at: diorama.deletedAt.toString(),
+  ...(diorama.owner.type === "space" ? { space: diorama.ownerName ?? "" } : {}),
 });
 
 export const versionEntryFor =

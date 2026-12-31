@@ -150,20 +150,22 @@ CREATE TABLE public.diorama_versions (
     description text,
     thumbnail_path text,
     data_rules jsonb DEFAULT '[]'::jsonb NOT NULL,
-    created_by uuid NOT NULL,
+    created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE public.dioramas (
     id uuid NOT NULL,
     org_id uuid NOT NULL,
-    owner_id uuid NOT NULL,
+    owner_id uuid,
     current_version_id uuid NOT NULL,
     access_version integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     archived_at timestamp with time zone,
-    deleted_at timestamp with time zone
+    deleted_at timestamp with time zone,
+    space_id uuid,
+    CONSTRAINT dioramas_one_owner CHECK (((owner_id IS NULL) <> (space_id IS NULL)))
 );
 
 CREATE TABLE public.download_tokens (
@@ -249,6 +251,14 @@ CREATE TABLE public.grants (
     shares_from_chat boolean DEFAULT false NOT NULL
 );
 
+CREATE TABLE public.groups (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    org_id uuid NOT NULL,
+    source text NOT NULL,
+    name text NOT NULL,
+    CONSTRAINT groups_source CHECK ((source = 'provider'::text))
+);
+
 CREATE TABLE public.guest_access (
     diorama_id uuid NOT NULL,
     user_id uuid NOT NULL,
@@ -276,6 +286,7 @@ CREATE VIEW public.live_dioramas AS
  SELECT id,
     org_id,
     owner_id,
+    space_id,
     current_version_id,
     created_at,
     updated_at,
@@ -297,7 +308,7 @@ CREATE VIEW public.live_drafts AS
 CREATE TABLE public.membership_groups (
     user_id uuid NOT NULL,
     org_id uuid NOT NULL,
-    name text NOT NULL
+    group_id uuid NOT NULL
 );
 
 CREATE TABLE public.memberships (
@@ -306,6 +317,14 @@ CREATE TABLE public.memberships (
     role text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT memberships_role CHECK ((role = ANY (ARRAY['member'::text, 'admin'::text])))
+);
+
+CREATE TABLE public.org_events (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    org_id uuid NOT NULL,
+    actor_id uuid,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    detail jsonb NOT NULL
 );
 
 CREATE TABLE public.orgs (
@@ -333,10 +352,11 @@ CREATE VIEW public.org_members AS
     memberships.role,
     users.email,
     users.name,
-    ARRAY( SELECT membership_groups.name
-           FROM public.membership_groups
+    ARRAY( SELECT groups.name
+           FROM (public.membership_groups
+             JOIN public.groups ON ((groups.id = membership_groups.group_id)))
           WHERE ((membership_groups.user_id = memberships.user_id) AND (membership_groups.org_id = memberships.org_id))
-          ORDER BY membership_groups.name) AS groups
+          ORDER BY groups.name) AS groups
    FROM ((public.memberships
      JOIN public.users ON ((users.id = memberships.user_id)))
      JOIN public.orgs ON ((orgs.id = memberships.org_id)));
@@ -411,6 +431,21 @@ CREATE TABLE public.sharing_proposals (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     CONSTRAINT sharing_proposals_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'replaced'::text])))
+);
+
+CREATE TABLE public.spaces (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    org_id uuid NOT NULL,
+    name text NOT NULL,
+    audience text NOT NULL,
+    group_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT spaces_audience CHECK (
+CASE audience
+    WHEN 'group'::text THEN (group_id IS NOT NULL)
+    WHEN 'everyone'::text THEN (group_id IS NULL)
+    ELSE false
+END)
 );
 
 CREATE TABLE public.stored_files (
@@ -518,6 +553,15 @@ ALTER TABLE ONLY public.grants
 ALTER TABLE ONLY public.grants
     ADD CONSTRAINT grants_refresh_token_hash_key UNIQUE (refresh_token_hash);
 
+ALTER TABLE ONLY public.groups
+    ADD CONSTRAINT groups_id_org_id_unique UNIQUE (id, org_id);
+
+ALTER TABLE ONLY public.groups
+    ADD CONSTRAINT groups_org_id_source_name_unique UNIQUE (org_id, source, name);
+
+ALTER TABLE ONLY public.groups
+    ADD CONSTRAINT groups_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.guest_access
     ADD CONSTRAINT guest_access_pkey PRIMARY KEY (diorama_id, user_id);
 
@@ -531,10 +575,13 @@ ALTER TABLE ONLY public.invitations
     ADD CONSTRAINT invitations_token_hash_key UNIQUE (token_hash);
 
 ALTER TABLE ONLY public.membership_groups
-    ADD CONSTRAINT membership_groups_pkey PRIMARY KEY (user_id, org_id, name);
+    ADD CONSTRAINT membership_groups_pkey PRIMARY KEY (user_id, org_id, group_id);
 
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_pkey PRIMARY KEY (user_id, org_id);
+
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.org_publishes
     ADD CONSTRAINT org_publishes_pkey PRIMARY KEY (org_id);
@@ -565,6 +612,12 @@ ALTER TABLE ONLY public.person_searches
 
 ALTER TABLE ONLY public.sharing_proposals
     ADD CONSTRAINT sharing_proposals_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_id_org_id_unique UNIQUE (id, org_id);
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.stored_files
     ADD CONSTRAINT stored_files_pkey PRIMARY KEY (diorama_id, sha256);
@@ -641,6 +694,14 @@ CREATE INDEX dioramas_org_listed_index ON public.dioramas USING btree (org_id, u
 
 CREATE INDEX dioramas_owner_id_index ON public.dioramas USING btree (owner_id);
 
+CREATE INDEX dioramas_space_archived_index ON public.dioramas USING btree (space_id, updated_at, id) WHERE ((archived_at IS NOT NULL) AND (deleted_at IS NULL));
+
+CREATE INDEX dioramas_space_deleted_index ON public.dioramas USING btree (space_id, deleted_at, id) WHERE (deleted_at IS NOT NULL);
+
+CREATE INDEX dioramas_space_id_index ON public.dioramas USING btree (space_id);
+
+CREATE INDEX dioramas_space_listed_index ON public.dioramas USING btree (space_id, updated_at, id) WHERE ((archived_at IS NULL) AND (deleted_at IS NULL));
+
 CREATE INDEX download_tokens_diorama_id_index ON public.download_tokens USING btree (diorama_id);
 
 CREATE INDEX download_tokens_expires_at_index ON public.download_tokens USING btree (expires_at);
@@ -685,7 +746,13 @@ CREATE INDEX invitations_expires_at_index ON public.invitations USING btree (exp
 
 CREATE INDEX invitations_invited_by_index ON public.invitations USING btree (invited_by);
 
+CREATE INDEX membership_groups_group_id_index ON public.membership_groups USING btree (group_id);
+
 CREATE INDEX memberships_org_id_index ON public.memberships USING btree (org_id);
+
+CREATE INDEX org_events_actor_id_index ON public.org_events USING btree (actor_id);
+
+CREATE INDEX org_events_org_id_created_at_id_index ON public.org_events USING btree (org_id, created_at, id);
 
 CREATE INDEX page_documents_diorama_id_collection_path_index ON public.page_documents USING btree (diorama_id, collection, path);
 
@@ -704,6 +771,10 @@ CREATE INDEX sharing_proposals_expires_at_index ON public.sharing_proposals USIN
 CREATE INDEX sharing_proposals_grant_id_index ON public.sharing_proposals USING btree (grant_id);
 
 CREATE INDEX sharing_proposals_proposed_by_created_at_index ON public.sharing_proposals USING btree (proposed_by, created_at);
+
+CREATE INDEX spaces_group_id_index ON public.spaces USING btree (group_id);
+
+CREATE INDEX spaces_org_id_index ON public.spaces USING btree (org_id);
 
 CREATE INDEX stored_files_org_id_index ON public.stored_files USING btree (org_id);
 
@@ -789,7 +860,7 @@ ALTER TABLE ONLY public.diorama_pins
     ADD CONSTRAINT diorama_pins_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.diorama_versions
-    ADD CONSTRAINT diorama_versions_created_by_users_id_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+    ADD CONSTRAINT diorama_versions_created_by_users_id_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.diorama_versions
     ADD CONSTRAINT diorama_versions_diorama_id_dioramas_id_fkey FOREIGN KEY (diorama_id) REFERENCES public.dioramas(id) ON DELETE CASCADE;
@@ -799,6 +870,9 @@ ALTER TABLE ONLY public.dioramas
 
 ALTER TABLE ONLY public.dioramas
     ADD CONSTRAINT dioramas_owner_id_users_id_fkey FOREIGN KEY (owner_id) REFERENCES public.users(id);
+
+ALTER TABLE ONLY public.dioramas
+    ADD CONSTRAINT dioramas_space_id_org_id_spaces_id_org_id_fkey FOREIGN KEY (space_id, org_id) REFERENCES public.spaces(id, org_id);
 
 ALTER TABLE ONLY public.download_tokens
     ADD CONSTRAINT download_tokens_diorama_id_dioramas_id_fkey FOREIGN KEY (diorama_id) REFERENCES public.dioramas(id) ON DELETE CASCADE;
@@ -839,6 +913,9 @@ ALTER TABLE ONLY public.grants
 ALTER TABLE ONLY public.grants
     ADD CONSTRAINT grants_user_id_org_id_memberships_user_id_org_id_fkey FOREIGN KEY (user_id, org_id) REFERENCES public.memberships(user_id, org_id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY public.groups
+    ADD CONSTRAINT groups_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY public.guest_access
     ADD CONSTRAINT guest_access_diorama_id_dioramas_id_fkey FOREIGN KEY (diorama_id) REFERENCES public.dioramas(id) ON DELETE CASCADE;
 
@@ -857,11 +934,20 @@ ALTER TABLE ONLY public.invitations
 ALTER TABLE ONLY public.membership_groups
     ADD CONSTRAINT "membership_groups_F068DaKRJLI9_fkey" FOREIGN KEY (user_id, org_id) REFERENCES public.memberships(user_id, org_id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY public.membership_groups
+    ADD CONSTRAINT membership_groups_group_id_org_id_groups_id_org_id_fkey FOREIGN KEY (group_id, org_id) REFERENCES public.groups(id, org_id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id);
 
 ALTER TABLE ONLY public.memberships
     ADD CONSTRAINT memberships_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_actor_id_users_id_fkey FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.org_events
+    ADD CONSTRAINT org_events_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.org_publishes
     ADD CONSTRAINT org_publishes_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
@@ -898,6 +984,12 @@ ALTER TABLE ONLY public.sharing_proposals
 
 ALTER TABLE ONLY public.sharing_proposals
     ADD CONSTRAINT sharing_proposals_proposed_by_users_id_fkey FOREIGN KEY (proposed_by) REFERENCES public.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_group_id_org_id_groups_id_org_id_fkey FOREIGN KEY (group_id, org_id) REFERENCES public.groups(id, org_id);
+
+ALTER TABLE ONLY public.spaces
+    ADD CONSTRAINT spaces_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.stored_files
     ADD CONSTRAINT stored_files_org_id_orgs_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id);
@@ -953,6 +1045,10 @@ GRANT SELECT ON TABLE public.live_dioramas TO diorama_content;
 
 GRANT SELECT ON TABLE public.live_drafts TO diorama_content;
 
+GRANT SELECT(user_id) ON TABLE public.membership_groups TO diorama_content;
+
+GRANT SELECT(group_id) ON TABLE public.membership_groups TO diorama_content;
+
 GRANT SELECT(user_id) ON TABLE public.memberships TO diorama_content;
 
 GRANT SELECT(org_id) ON TABLE public.memberships TO diorama_content;
@@ -970,5 +1066,11 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.page_data TO diorama_content;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.page_data_writes TO diorama_content;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.page_documents TO diorama_content;
+
+GRANT SELECT(id) ON TABLE public.spaces TO diorama_content;
+
+GRANT SELECT(audience) ON TABLE public.spaces TO diorama_content;
+
+GRANT SELECT(group_id) ON TABLE public.spaces TO diorama_content;
 
 GRANT SELECT ON TABLE public.version_files TO diorama_content;

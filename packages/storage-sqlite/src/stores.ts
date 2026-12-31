@@ -18,6 +18,7 @@ import { createSqliteSharingProposalStore } from "./proposal-store.ts";
 import { createSqliteProviderCheckStore } from "./provider-check-store.ts";
 import { createSqliteSessionStore } from "./session-store.ts";
 import { createSqliteSharingStore } from "./sharing-store.ts";
+import { createSqliteSpaceStore } from "./space-store.ts";
 
 export const createSqliteStores = (
   db: Database,
@@ -39,5 +40,6 @@ export const createSqliteStores = (
   sessions: createSqliteSessionStore(db),
   sharing: createSqliteSharingStore(db),
   sharingProposals: createSqliteSharingProposalStore(db),
+  spaces: createSqliteSpaceStore(db),
   drafts: createSqliteDraftStore(db),
 });

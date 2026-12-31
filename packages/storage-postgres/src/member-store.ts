@@ -6,13 +6,21 @@ import type {
 } from "@diorama-server/core/auth/member-store";
 import type { OrgUser, UserIdentity } from "@diorama-server/core/auth/principal";
 import { newPersonalOrg } from "@diorama-server/core/orgs/new-personal-org";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 
 import { endAccess, latestOf, lockAccount, ofAccount } from "./accounts.ts";
 import { orgMemberColumns, orgMemberFromRow, sameMembership } from "./columns.ts";
 import type { Database, Transaction } from "./database.ts";
-import { clockTimestamp, now } from "./expressions.ts";
-import { accounts, membershipGroups, memberships, orgMembers, orgs, users } from "./schema.ts";
+import { clockTimestamp, now, valueFor } from "./expressions.ts";
+import {
+  accounts,
+  groups,
+  membershipGroups,
+  memberships,
+  orgMembers,
+  orgs,
+  users,
+} from "./schema.ts";
 
 const profileOf = ({ email, emailVerified, name }: UserIdentity) => ({
   email: email ?? null,
@@ -98,18 +106,41 @@ const joinOrg = async (
   };
 };
 
+const isProviderGroupOf = (orgId: string) =>
+  and(eq(groups.orgId, orgId), eq(groups.source, "provider"));
+
+/** Lock the membership first, so that a person's sign-ins replace their groups in turn. */
 export const replaceGroups = async (
   tx: Transaction,
   { userId, orgId }: OrgUser,
   names: readonly string[],
 ) => {
-  await tx.delete(membershipGroups).where(sameMembership(membershipGroups, { userId, orgId }));
-  const groups = new Set(names);
-  if (groups.size > 0) {
-    await tx
-      .insert(membershipGroups)
-      .values(Array.from(groups, (name) => ({ userId, orgId, name })));
-  }
+  const providerGroups = tx.select({ id: groups.id }).from(groups).where(isProviderGroupOf(orgId));
+  await tx
+    .delete(membershipGroups)
+    .where(
+      and(
+        sameMembership(membershipGroups, { userId, orgId }),
+        inArray(membershipGroups.groupId, providerGroups),
+      ),
+    );
+  if (names.length === 0) return;
+  // Sorted, so that sign-ins that add the same new groups can't deadlock.
+  const sorted = names.toSorted();
+  await tx
+    .insert(groups)
+    .values(sorted.map((name) => ({ orgId, source: "provider" as const, name })))
+    .onConflictDoNothing();
+  await tx.insert(membershipGroups).select(
+    tx
+      .select({
+        userId: valueFor(membershipGroups.userId, userId),
+        orgId: groups.orgId,
+        groupId: groups.id,
+      })
+      .from(groups)
+      .where(and(isProviderGroupOf(orgId), inArray(groups.name, sorted))),
+  );
 };
 
 export const createPostgresMemberStore = (db: Database): MemberStore => ({

@@ -31,6 +31,11 @@ const counterRow = (counter: EmailCounter) => ({
 
 const hasToken = (tokenHash: string) => eq(invitations.tokenHash, tokenHash);
 
+const isInvitersDiorama = and(
+  eq(liveDioramas.id, invitations.dioramaId),
+  eq(liveDioramas.ownerId, invitations.invitedBy),
+);
+
 const isUsable = (tokenHash: string) => and(hasToken(tokenHash), isLive(invitations.expiresAt));
 
 export const createPostgresInvitationStore = (db: Database): InvitationStore => ({
@@ -144,7 +149,7 @@ export const createPostgresInvitationStore = (db: Database): InvitationStore => 
         orgId: liveDioramas.orgId,
       })
       .from(invitations)
-      .innerJoin(liveDioramas, eq(liveDioramas.id, invitations.dioramaId))
+      .innerJoin(liveDioramas, isInvitersDiorama)
       .innerJoin(dioramaVersions, eq(dioramaVersions.id, liveDioramas.currentVersionId))
       .innerJoin(users, eq(users.id, invitations.invitedBy))
       .where(isUsable(tokenHash));
@@ -171,7 +176,7 @@ export const createPostgresInvitationStore = (db: Database): InvitationStore => 
         .from(dioramas)
         .where(eq(dioramas.id, dioramaId))
         .for("no key update");
-      if (diorama?.deletedAt !== null) return { outcome: "not-usable" };
+      if (diorama?.deletedAt !== null || diorama.ownerId === null) return { outcome: "not-usable" };
       if (diorama.orgId === principal.orgId) return { outcome: "own-invitation" };
       const [invitation] = await tx
         .delete(invitations)

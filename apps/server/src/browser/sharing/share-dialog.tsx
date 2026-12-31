@@ -529,6 +529,7 @@ export const ShareDialog = ({
             />
             <UserData
               dioramaId={dioramaId}
+              place="sharing-dialog"
               disabled={!isOnline}
               onCleared={() => {
                 setStatus({ text: "User data deleted." });

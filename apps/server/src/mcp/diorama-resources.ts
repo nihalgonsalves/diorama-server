@@ -12,7 +12,7 @@ import {
 import type { Config } from "../config.ts";
 import { dioramaUuidSchema } from "../shared/diorama-tools.ts";
 
-import { dioramaWithFilesFor, ownerLabelFor } from "./summaries.ts";
+import { authorshipFor, dioramaWithFilesFor } from "./summaries.ts";
 import { guardedResource } from "./tool-results.ts";
 
 const maxListed = 50;
@@ -46,15 +46,13 @@ export const registerDioramaResources = (
 
   const listedResource = (diorama: DioramaForMember) => {
     const title = displayTitle(diorama.currentVersion);
+    const { author, mine } = authorshipFor(principal, diorama.currentVersion.contentContributors);
     return {
       uri: dioramaUri(diorama.id, title),
       name: title,
       title,
       // Claude Code's @ menu shows the description, not the title.
-      description:
-        diorama.ownerId === principal.id
-          ? title
-          : `${title} (shared by ${ownerLabelFor(principal, diorama)})`,
+      description: mine ? title : `${title} (by ${author})`,
       mimeType,
       annotations: { lastModified: diorama.updatedAt.toString() },
     };
@@ -65,7 +63,7 @@ export const registerDioramaResources = (
     new ResourceTemplate(uriTemplate, {
       list: guardedResource("Listing diorama resources", async () => {
         const listed = await dioramas.list({ limit: maxListed });
-        if (listed.outcome === "invalid") throw new Error(listed.message);
+        if (listed.outcome !== "listed") throw new Error("The list was refused");
         const byId = new Map(
           [...(listed.pinnedDioramas ?? []), ...listed.dioramas].map((diorama) => [
             diorama.id,

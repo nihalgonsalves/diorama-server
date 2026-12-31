@@ -14,7 +14,6 @@ import {
 import { z } from "zod";
 
 import type { Config } from "../config.ts";
-import type { Mode } from "../modes/mode.ts";
 import type { ClientNames } from "../oauth/client-names.ts";
 import { clientInfoSchema } from "../shared/client-info.ts";
 import { version } from "../shared/version.ts";
@@ -30,6 +29,7 @@ import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
 import { registerSharingProposalTools } from "./sharing-proposal-tools.ts";
+import { registerSpaceTools } from "./space-tools.ts";
 import { memberSummary, summariseWith } from "./summaries.ts";
 import { registerViewerResources, type ViewerResources, viewerMeta } from "./view-resource.ts";
 import { registerViewTools } from "./view-tools.ts";
@@ -61,7 +61,7 @@ const authExtraSchema = z.object({
 
 export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
 
-export const createMcpServer = ({
+export const createMcpServer = async ({
   config,
   era,
   authInfo,
@@ -71,7 +71,8 @@ export const createMcpServer = ({
   commentEventsFor,
   dataFor,
   proposalsFor,
-  sharesWith,
+  sharingFor,
+  spacesFor,
   orgs,
   viewRouter,
   clientNames,
@@ -88,7 +89,8 @@ export const createMcpServer = ({
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
   proposalsFor: Services["proposalsFor"];
-  sharesWith: Mode["sharesWith"];
+  sharingFor: Services["sharingFor"];
+  spacesFor: Services["spacesFor"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -110,13 +112,14 @@ export const createMcpServer = ({
       authInfo?.clientId === undefined ? undefined : await clientNames(authInfo.clientId);
     return registered === undefined || registered.type === "unnamed" ? fallback : registered.name;
   };
+  const { kind: orgKind } = await orgs.getOrg(principal.orgId);
   const dioramas = dioramasFor(principal);
   registerViewerResources(server, viewerResources);
   registerDioramaTools(server, {
     config,
     principal,
     oauthGrantId: grantId,
-    getOrg: async () => orgs.getOrg(principal.orgId),
+    orgKind,
     dioramas,
     contentAccess,
     viewerResources,
@@ -143,14 +146,26 @@ export const createMcpServer = ({
   registerViewTools(server, {
     router: viewRouter,
     principal,
+    sharesFromChat,
     clientName: async () => clientNameOr("Unnamed app"),
   });
 
+  const summarise = summariseWith(config, principal);
   registerSharingProposalTools(server, {
     proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
-    sharesWith,
-    summarise: summariseWith(config, principal),
+    orgKind,
+    summarise,
   });
+  if (orgKind === "team") {
+    registerSpaceTools(server, {
+      config,
+      principal,
+      sharing: sharingFor(principal),
+      spaces: spacesFor({ principal, orgRole: "member" }, principal.orgId),
+      sharesFromChat,
+      summarise,
+    });
+  }
 
   if (config.nodeEnv !== "production") {
     server.registerTool(

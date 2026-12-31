@@ -5,6 +5,7 @@ import { type DataSnapshot, watchData } from "@diorama-server/core/data/data-wat
 import {
   accessTo,
   createTestOrg,
+  personOwner,
   personWith,
   publishTestPage,
   shareDiorama,
@@ -24,7 +25,7 @@ const setup = async () => {
   const signIn = async () => signInTestMember(storage(), orgId, { subject: crypto.randomUUID() });
   const [owner, bob] = await Promise.all([signIn(), signIn()]);
   const { id: dioramaId } = await publishTestPage(storage(), owner);
-  const facts = { id: dioramaId, orgId, ownerId: owner.id, dataRules: [] };
+  const facts = { id: dioramaId, orgId, owner: personOwner(owner), dataRules: [] };
   const access = accessTo(owner, "read", facts);
   const write = async (n: number) =>
     storage().data.write(access, {

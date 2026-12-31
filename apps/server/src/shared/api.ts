@@ -34,12 +34,15 @@ import {
   inviteResultSchema,
 } from "./invitations.ts";
 import {
-  deletedInputSchema,
+  pagedInputSchema,
   deletedListSchema,
   libraryInputSchema,
   librarySchema,
+  spaceLibraryInputSchema,
+  spaceLibrarySchema,
 } from "./library.ts";
 import { memberSummarySchema } from "./member.ts";
+import { moveDestinationsSchema, moveInputSchema } from "./moving.ts";
 import { clearPrivateAreaInputSchema, privateAreaListSchema } from "./private-areas.ts";
 import { proposalIdInputSchema, sharingProposalSchema } from "./sharing-proposals.ts";
 import {
@@ -52,6 +55,12 @@ import {
   saveSharingInputSchema,
 } from "./sharing.ts";
 import { signedInBrowserSchema } from "./signed-in-browsers.ts";
+import {
+  changeSpaceInputSchema,
+  createSpaceInputSchema,
+  spaceListInputSchema,
+  spaceListSchema,
+} from "./spaces.ts";
 import { authorshipSchema } from "./untrusted.ts";
 
 export const apiPrefix = "/api";
@@ -69,6 +78,8 @@ export const versionListSchema = z.object({
   role: roleSchema.describe("Your role on the diorama."),
   versions: z.array(versionEntrySchema).describe("The newest versions, newest first."),
 });
+
+export const destructiveTag = "destructive";
 
 export const viewContract = {
   dioramas: {
@@ -189,6 +200,29 @@ export const viewContract = {
         description: "The user deletes one of their own comments.",
       })
       .input(commentIdInputSchema),
+  },
+  moving: {
+    destinations: procedure
+      .errors({ NEEDS_BROWSER: { status: 409 } })
+      .route({
+        method: "GET",
+        path: "/dioramas/{diorama_id}/destinations",
+        summary: "List spaces to move to",
+        description: "The spaces that the user can use, and the space that owns the diorama now.",
+      })
+      .input(dioramaIdInputSchema)
+      .output(moveDestinationsSchema),
+    move: procedure
+      .errors({ SPACE_NOT_USABLE: { status: 409 }, NEEDS_BROWSER: { status: 409 } })
+      .route({
+        method: "PUT",
+        path: "/dioramas/{diorama_id}/owner",
+        tags: [destructiveTag],
+        successStatus: 204,
+        summary: "Move diorama",
+        description: "The user moves a diorama to a space or to their own library.",
+      })
+      .input(moveInputSchema),
   },
 };
 
@@ -350,10 +384,15 @@ export const apiContract = {
       .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
       .input(libraryInputSchema)
       .output(eventIterator(librarySchema)),
+    watchSpace: procedure
+      .route({ method: "GET", path: "/library/spaces/{space_id}/events" })
+      .errors({ TOO_MANY_REQUESTS: {} })
+      .input(spaceLibraryInputSchema)
+      .output(eventIterator(spaceLibrarySchema)),
     watchDeleted: procedure
       .route({ method: "GET", path: "/library/deleted/events" })
       .errors({ BAD_REQUEST: {}, TOO_MANY_REQUESTS: {} })
-      .input(deletedInputSchema)
+      .input(pagedInputSchema)
       .output(eventIterator(deletedListSchema)),
   },
   /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
@@ -385,6 +424,19 @@ export const apiContract = {
       path: "/signed-in-browsers/sign-out-others",
       successStatus: 204,
     }),
+  },
+  /** Keep out of views. Only a person in their browser can create or change spaces. */
+  spaces: {
+    list: procedure
+      .route({ method: "GET", path: "/orgs/{org_id}/spaces" })
+      .input(spaceListInputSchema)
+      .output(spaceListSchema),
+    create: procedure
+      .route({ method: "POST", path: "/orgs/{org_id}/spaces", successStatus: 204 })
+      .input(createSpaceInputSchema),
+    change: procedure
+      .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
+      .input(changeSpaceInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

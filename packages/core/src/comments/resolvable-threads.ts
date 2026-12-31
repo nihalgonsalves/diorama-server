@@ -23,7 +23,11 @@ export const unresolvableThread = (
       return {
         id,
         reason: "started-by-someone-else",
-        refusal: { outcome: "forbidden", role, minimumRole: minimumRoleForAnyThread },
+        refusal: {
+          outcome: "forbidden",
+          role,
+          minimumRole: minimumRoleForAnyThread,
+        },
       };
     }
   }
