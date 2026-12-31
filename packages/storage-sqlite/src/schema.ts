@@ -197,7 +197,12 @@ export const authorizationCodes = table(
     ...authorizationRequestColumns(),
     sharesFromChat: boolean().notNull().default(false),
   },
-  (row) => [membershipReference(row), accountReference(row)],
+  (row) => [
+    membershipReference(row),
+    accountReference(row),
+    index("authorization_codes_user_id_org_id_index").on(row.userId, row.orgId),
+    index("authorization_codes_issuer_subject_index").on(row.issuer, row.subject),
+  ],
 );
 
 export const grants = table(
@@ -259,6 +264,7 @@ export const pendingConsents = table(
     membershipReference(row),
     accountReference(row),
     index("pending_consents_user_id_index").on(row.userId),
+    index("pending_consents_issuer_subject_index").on(row.issuer, row.subject),
     index("pending_consents_session_id_hash_index").on(row.sessionIdHash),
   ],
 );
@@ -529,7 +535,10 @@ export const dioramaFilesToDelete = table(
       .references(() => orgs.id),
     requestedAt: instantDefaultNow(),
   },
-  (row) => [index("diorama_files_to_delete_requested_at_index").on(row.requestedAt)],
+  (row) => [
+    index("diorama_files_to_delete_org_id_index").on(row.orgId),
+    index("diorama_files_to_delete_requested_at_index").on(row.requestedAt),
+  ],
 );
 
 /** A row is written before its file. */
@@ -589,6 +598,7 @@ export const drafts = table(
   (row) => [
     membershipReference(row),
     versionReference(row.dioramaId, row.baseVersionId),
+    index("drafts_user_id_org_id_index").on(row.userId, row.orgId),
     index("drafts_expires_at_index").on(row.expiresAt),
     index("drafts_grant_id_index").on(row.grantId),
     index("drafts_base_version_id_index").on(row.baseVersionId),
@@ -650,6 +660,7 @@ export const contentBootstraps = table(
   (row) => [
     membershipReference(row),
     versionReference(row.dioramaId, row.versionId),
+    index("content_bootstraps_user_id_org_id_index").on(row.userId, row.orgId),
     index("content_bootstraps_expires_at_index").on(row.expiresAt),
     index("content_bootstraps_session_id_hash_index").on(row.sessionIdHash),
     index("content_bootstraps_version_id_index").on(row.versionId),
@@ -690,6 +701,8 @@ export const downloadTokens = table(
   (row) => [
     membershipReference(row),
     versionReference(row.dioramaId, row.versionId),
+    index("download_tokens_user_id_org_id_index").on(row.userId, row.orgId),
+    index("download_tokens_diorama_id_index").on(row.dioramaId),
     index("download_tokens_version_id_index").on(row.versionId),
     index("download_tokens_grant_id_index").on(row.grantId),
     index("download_tokens_expires_at_index").on(row.expiresAt),

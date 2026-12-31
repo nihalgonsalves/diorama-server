@@ -54,6 +54,10 @@ CREATE TABLE `authorization_codes` (
 	CONSTRAINT `fk_authorization_codes_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
 
+CREATE INDEX `authorization_codes_issuer_subject_index` ON `authorization_codes` (`issuer`,`subject`);
+
+CREATE INDEX `authorization_codes_user_id_org_id_index` ON `authorization_codes` (`user_id`,`org_id`);
+
 CREATE TABLE `browser_sessions` (
 	`id_hash` text PRIMARY KEY,
 	`public_id` text NOT NULL UNIQUE,
@@ -166,6 +170,8 @@ CREATE INDEX `content_bootstraps_grant_id_index` ON `content_bootstraps` (`grant
 
 CREATE INDEX `content_bootstraps_session_id_hash_index` ON `content_bootstraps` (`session_id_hash`);
 
+CREATE INDEX `content_bootstraps_user_id_org_id_index` ON `content_bootstraps` (`user_id`,`org_id`);
+
 CREATE INDEX `content_bootstraps_version_id_index` ON `content_bootstraps` (`version_id`);
 
 CREATE TABLE `diorama_access` (
@@ -213,6 +219,8 @@ CREATE TABLE `diorama_files_to_delete` (
 	`requested_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	CONSTRAINT `fk_diorama_files_to_delete_org_id_orgs_id_fk` FOREIGN KEY (`org_id`) REFERENCES `orgs`(`id`)
 );
+
+CREATE INDEX `diorama_files_to_delete_org_id_index` ON `diorama_files_to_delete` (`org_id`);
 
 CREATE INDEX `diorama_files_to_delete_requested_at_index` ON `diorama_files_to_delete` (`requested_at`);
 
@@ -289,9 +297,13 @@ CREATE TABLE `download_tokens` (
 	CONSTRAINT `fk_download_tokens_diorama_id_version_id_diorama_versions_diorama_id_id_fk` FOREIGN KEY (`diorama_id`,`version_id`) REFERENCES `diorama_versions`(`diorama_id`,`id`) ON DELETE CASCADE
 );
 
+CREATE INDEX `download_tokens_diorama_id_index` ON `download_tokens` (`diorama_id`);
+
 CREATE INDEX `download_tokens_expires_at_index` ON `download_tokens` (`expires_at`);
 
 CREATE INDEX `download_tokens_grant_id_index` ON `download_tokens` (`grant_id`);
+
+CREATE INDEX `download_tokens_user_id_org_id_index` ON `download_tokens` (`user_id`,`org_id`);
 
 CREATE INDEX `download_tokens_version_id_index` ON `download_tokens` (`version_id`);
 
@@ -329,6 +341,8 @@ CREATE INDEX `drafts_diorama_id_index` ON `drafts` (`diorama_id`);
 CREATE INDEX `drafts_expires_at_index` ON `drafts` (`expires_at`);
 
 CREATE INDEX `drafts_grant_id_index` ON `drafts` (`grant_id`);
+
+CREATE INDEX `drafts_user_id_org_id_index` ON `drafts` (`user_id`,`org_id`);
 
 CREATE TABLE `email_counts` (
 	`counts` text NOT NULL,
@@ -542,6 +556,8 @@ CREATE TABLE `pending_consents` (
 	CONSTRAINT `fk_pending_consents_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_pending_consents_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
+
+CREATE INDEX `pending_consents_issuer_subject_index` ON `pending_consents` (`issuer`,`subject`);
 
 CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`session_id_hash`);
 

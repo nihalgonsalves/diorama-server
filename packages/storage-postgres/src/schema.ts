@@ -225,7 +225,12 @@ export const authorizationCodes = pgTable(
     ...authorizationRequestColumns(),
     sharesFromChat: boolean().notNull().default(false),
   },
-  (table) => [membershipReference(table), accountReference(table)],
+  (table) => [
+    membershipReference(table),
+    accountReference(table),
+    index().on(table.userId, table.orgId),
+    index().on(table.issuer, table.subject),
+  ],
 );
 
 export const grants = pgTable(
@@ -285,6 +290,7 @@ export const pendingConsents = pgTable(
     membershipReference(table),
     accountReference(table),
     index().on(table.userId),
+    index().on(table.issuer, table.subject),
     index().on(table.sessionIdHash),
   ],
 );
@@ -548,7 +554,7 @@ export const dioramaFilesToDelete = pgTable(
       .references(() => orgs.id),
     requestedAt: timestamptzDefaultNow(),
   },
-  (table) => [index().on(table.requestedAt)],
+  (table) => [index().on(table.orgId), index().on(table.requestedAt)],
 );
 
 /** Every file in the file store, published or not. A row is written before its file. */
@@ -612,6 +618,7 @@ export const drafts = pgTable(
       table.dioramaId,
       table.baseVersionId,
     ),
+    index().on(table.userId, table.orgId),
     index().on(table.expiresAt),
     index().on(table.grantId),
     index().on(table.baseVersionId),
@@ -677,6 +684,7 @@ export const contentBootstraps = pgTable(
       table.dioramaId,
       table.versionId,
     ),
+    index().on(table.userId, table.orgId),
     index().on(table.expiresAt),
     index().on(table.sessionIdHash),
     index().on(table.versionId),
@@ -721,6 +729,8 @@ export const downloadTokens = pgTable(
       table.dioramaId,
       table.versionId,
     ),
+    index().on(table.userId, table.orgId),
+    index().on(table.dioramaId),
     index().on(table.versionId),
     index().on(table.grantId),
     index().on(table.expiresAt),
