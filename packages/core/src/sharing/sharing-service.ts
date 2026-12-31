@@ -86,10 +86,10 @@ export const createSharingService =
         return sharing.removeOwnAccess(access);
       },
 
-      ownerToMoveFrom: async (dioramaId: string) => {
+      getMovable: async (dioramaId: string) => {
         const access = await getAllowed(dioramaId, "move");
         return access.outcome === "allowed"
-          ? { outcome: "read" as const, owner: access.diorama.owner }
+          ? { outcome: "movable" as const, diorama: access.diorama }
           : access;
       },
 

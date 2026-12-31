@@ -148,7 +148,7 @@ const setUpSpace = async () => {
     admin,
     crypto.randomUUID(),
     { name: "Handbook", audience: await audienceOf("design") },
-    { type: "admin" },
+    "admin",
   );
   const [space] = await getDb().select().from(spaces).where(eq(spaces.orgId, orgId));
   if (!space) throw new Error("There is no space");

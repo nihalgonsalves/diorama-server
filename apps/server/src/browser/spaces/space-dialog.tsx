@@ -21,7 +21,7 @@ import {
   type SpaceList,
 } from "../../shared/spaces.ts";
 import { TextField } from "../../shared/text-field.tsx";
-import { isNotFound, isRefusal, isTooManyRequests, orpc } from "../api-client.ts";
+import { isNotFound, orpc } from "../api-client.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { audienceOf, diorama, isSameAudience, person } from "./audience.ts";
@@ -37,10 +37,6 @@ const styles = {
     fontWeight: "semibold",
   }),
   form: flex({ direction: "column", gap: "4" }),
-  fields: cx(
-    flex({ direction: "column", gap: "4" }),
-    css({ minWidth: "0", margin: "0", padding: "0", borderStyle: "none" }),
-  ),
   label: css({ fontWeight: "medium" }),
   box: css({
     padding: "3",
@@ -109,7 +105,7 @@ const Consequences = ({
                 you are in <bdi>{after.name}</bdi>
               </>
             )}
-            . The activity log will show that.
+            .
           </p>
         </div>
       )}
@@ -152,9 +148,6 @@ const audienceOptions = (
 type Settings = { name: string; audience: SpaceAudience };
 
 const failureMessage = (failure: Error, space: Space | undefined) => {
-  if (isTooManyRequests(failure)) {
-    return "You created too many spaces in the last hour. Try again later.";
-  }
   if (!isNotFound(failure)) {
     return `The space couldn’t be ${space ? "saved" : "created"}. Check your connection and try again.`;
   }
@@ -184,9 +177,6 @@ const SpaceForm = ({
   );
   const options = audienceOptions(list, org.name, space?.audience);
   const audience = options.find(({ value }) => value === chosen)?.audience;
-  // The space may exist although creating it seemed to fail, and only a retry with the same settings
-  // then succeeds.
-  const isLocked = !space && (isSaving || (failure !== null && !isRefusal(failure)));
   const parsedName = spaceNameSchema.safeParse(name);
 
   return (
@@ -198,22 +188,18 @@ const SpaceForm = ({
           onSave({ name: parsedName.data, audience });
       }}
     >
-      <fieldset className={styles.fields} disabled={isLocked}>
-        <TextField
-          label="Name"
-          value={name}
-          error={
-            name.trim() === "" || parsedName.success
-              ? undefined
-              : parsedName.error.issues[0]?.message
-          }
-          maxLength={maxSpaceNameLength}
-          placeholder="Design handbook"
-          autoComplete="off"
-          onValueChange={setName}
-        />
-        <RadioList legend="Who can use it" options={options} value={chosen} onChange={setChosen} />
-      </fieldset>
+      <TextField
+        label="Name"
+        value={name}
+        error={
+          name.trim() === "" || parsedName.success ? undefined : parsedName.error.issues[0]?.message
+        }
+        maxLength={maxSpaceNameLength}
+        placeholder="Design handbook"
+        autoComplete="off"
+        onValueChange={setName}
+      />
+      <RadioList legend="Who can use it" options={options} value={chosen} onChange={setChosen} />
       {space && audience && !isSameAudience(space.audience, audience) && (
         <Consequences space={space} to={audience} list={list} orgName={org.name} />
       )}
@@ -252,21 +238,20 @@ export const SpaceDialog = ({
   const [newSpaceId] = useState(() => typeId("spc", crypto.randomUUID()));
   const save = useMutation({
     networkMode: "always",
-    mutationFn: async ({ to, isRetry }: { to: Settings; isRetry: boolean }) => {
+    mutationFn: async (to: Settings) => {
       if (!space) {
         await orpc.spaces.create.call({ org_id: org.id, space_id: newSpaceId, ...to });
         return;
       }
-      // A save that seemed to fail may still apply, so a retry sends everything.
       const change = {
-        ...((isRetry || to.name !== space.name) && { name: to.name }),
-        ...((isRetry || !isSameAudience(space.audience, to.audience)) && { audience: to.audience }),
+        ...(to.name !== space.name && { name: to.name }),
+        ...(!isSameAudience(space.audience, to.audience) && { audience: to.audience }),
       };
       if (Object.keys(change).length > 0) {
         await orpc.spaces.change.call({ org_id: org.id, space_id: space.id, ...change });
       }
     },
-    onSuccess: (_, { to }) => {
+    onSuccess: (_, to) => {
       onSaved(
         space?.id ?? newSpaceId,
         `${space ? "Saved" : "Created"} ${withVisibleCharacters(to.name)}.`,
@@ -293,7 +278,7 @@ export const SpaceDialog = ({
             isSaving={save.isPending}
             failure={save.error}
             onSave={(to) => {
-              save.mutate({ to, isRetry: save.isError });
+              save.mutate(to);
             }}
           />
         </Dialog.Popup>

@@ -2,7 +2,6 @@ import { Dialog } from "@base-ui/react/dialog";
 import { displayName, inQuotes } from "@diorama-server/core/auth/display-names";
 import { orgPath, spacePath } from "@diorama-server/core/orgs/org-paths";
 import type { TypeId } from "@diorama-server/core/type-ids";
-import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Box, UserRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -17,7 +16,7 @@ import { countOf } from "../../shared/locale.ts";
 import type { MoveDestinations, MoveInput } from "../../shared/moving.ts";
 import { RadioList, type RadioOption } from "../../shared/radio-list.tsx";
 import type { ViewApi } from "../api-client.ts";
-import { refusalReason } from "../refusal-reason.ts";
+import { hasErrorCode, refusalReason } from "../refusal-reason.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
@@ -64,10 +63,7 @@ const destinationsIn = (list: MoveDestinations, orgSlug: string): Destination[] 
         label: (
           <span className={styles.space}>
             <bdi>{name}</bdi>
-            <AudienceChip
-              audience={{ type: space.audience.type, name: audience.name }}
-              orgName={orgName}
-            />
+            <AudienceChip audience={audience} orgName={orgName} />
           </span>
         ),
         Icon: Box,
@@ -105,15 +101,10 @@ const destinationsIn = (list: MoveDestinations, orgSlug: string): Destination[] 
   ];
 };
 
-const hasCode = (error: Error, code: "SPACE_NOT_USABLE" | "NEEDS_BROWSER") =>
-  error instanceof ORPCError && error.defined && error.code === code;
-
 const failureMessage = (error: Error) =>
-  hasCode(error, "SPACE_NOT_USABLE")
+  hasErrorCode(error, "SPACE_NOT_USABLE")
     ? "You can’t use that space any more. Choose another one."
-    : hasCode(error, "NEEDS_BROWSER")
-      ? "It can’t be moved from chat any more. Move it in the browser."
-      : (refusalReason(error) ?? "The diorama couldn’t be moved. Try again.");
+    : (refusalReason(error) ?? "The diorama couldn’t be moved. Try again.");
 
 const MoveForm = ({
   destinations,
@@ -195,7 +186,7 @@ export const MoveDialog = ({
       onClose();
     },
     onError: async (error) => {
-      if (hasCode(error, "SPACE_NOT_USABLE")) await list.refetch();
+      if (hasErrorCode(error, "SPACE_NOT_USABLE")) await list.refetch();
     },
   });
   const destinations = list.data && destinationsIn(list.data, orgSlug);
@@ -226,7 +217,7 @@ export const MoveDialog = ({
             <>
               {destinations ? (
                 <p className={styles.text}>{noSpaces}</p>
-              ) : list.isError && hasCode(list.error, "NEEDS_BROWSER") ? (
+              ) : list.isError && hasErrorCode(list.error, "NEEDS_BROWSER") ? (
                 needsBrowser
               ) : list.isError ? (
                 <ErrorMessage

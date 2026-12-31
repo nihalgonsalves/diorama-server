@@ -1,3 +1,4 @@
+import type { NotFound } from "@diorama-server/core/auth/authorization";
 import type { RecordedSignIn } from "@diorama-server/core/auth/member-store";
 import type { OrgMember, Principal } from "@diorama-server/core/auth/principal";
 import type { OrgSession } from "@diorama-server/core/auth/session-store";
@@ -76,7 +77,7 @@ export type PageContext = {
     deleted: DeletedData;
     connectedApps: ConnectedAppsData;
     signedInBrowsers: SignedInBrowsersData;
-    adminAccess: (session: OrgSession) => Promise<"allowed" | "refused">;
+    adminAccess: (session: OrgSession) => Promise<{ outcome: "allowed" } | NotFound>;
     spaces: SpacesData;
     activity: ActivityData;
     invitation: InvitationData;

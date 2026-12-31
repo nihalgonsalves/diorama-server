@@ -1,17 +1,12 @@
 import type { AudienceAtTheTime, OrgEventDetail } from "./org-events.ts";
 import type { SpaceAudience, SpaceChange, SpaceSettings } from "./space-store.ts";
 
-export type AudienceForActor = { atTheTime: AudienceAtTheTime; includesActor: boolean };
-
-export type SpaceState = { settings: SpaceSettings; audience: AudienceForActor };
+export type SpaceState = { settings: SpaceSettings; audience: AudienceAtTheTime };
 
 const isSameAudience = (one: SpaceAudience, other: SpaceAudience) =>
   one.type === "group"
     ? other.type === "group" && one.groupId === other.groupId
     : other.type === "everyone";
-
-export const isSameSettings = (one: SpaceSettings, other: SpaceSettings) =>
-  one.name === other.name && isSameAudience(one.audience, other.audience);
 
 export const eventOfNewSpace = (
   spaceId: string,
@@ -20,7 +15,7 @@ export const eventOfNewSpace = (
   type: "space-created",
   spaceId,
   name: settings.name,
-  audience: audience.atTheTime,
+  audience,
 });
 
 export const settingsAfter = (change: SpaceChange, stored: SpaceSettings): SpaceSettings => ({
@@ -48,9 +43,8 @@ export const compareSpace = (
               type: "space-audience-changed" as const,
               spaceId,
               name,
-              from: from.audience.atTheTime,
-              to: to.audience.atTheTime,
-              actorGainedAccess: !from.audience.includesActor && to.audience.includesActor,
+              from: from.audience,
+              to: to.audience,
             },
           ]
         : []),

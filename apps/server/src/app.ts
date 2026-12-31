@@ -93,7 +93,6 @@ export const createApp = ({
   commentEventsFor,
   sharingFor,
   proposalsFor,
-  chatMovesFor,
   invitationsFor,
   invitations,
   dataFor,
@@ -135,7 +134,13 @@ export const createApp = ({
   const clientNames = createClientNames(config.serverSecrets);
   const viewer = createViewer(config, { reload: config.nodeEnv === "development" });
   const pageGuide = createPageGuide(config.pageSources);
-  const viewRouter = createViewRouter({ config, dioramasFor, commentsFor, chatMovesFor });
+  const viewRouter = createViewRouter({
+    config,
+    dioramasFor,
+    commentsFor,
+    sharingFor,
+    spacesFor,
+  });
   const mcpHandler = createMcpHandler(async ({ era, authInfo, requestInfo }) =>
     createMcpServer({
       config,
@@ -147,7 +152,8 @@ export const createApp = ({
       commentEventsFor,
       dataFor,
       proposalsFor,
-      chatMovesFor,
+      sharingFor,
+      spacesFor,
       orgs,
       viewRouter,
       clientNames,
@@ -171,7 +177,7 @@ export const createApp = ({
     data: {
       index: libraryData,
       spaceLibrary: spaceLibraryData,
-      shell: createShellData({ config, dioramasFor, orgs }),
+      shell: createShellData({ config, dioramasFor }),
       deleted: deletedData,
       connectedApps: connectedAppsData,
       signedInBrowsers: signedInBrowsersData,
@@ -314,7 +320,6 @@ export const createApp = ({
       signedInBrowsersData,
       spacesData,
       spacesFor,
-      orgs,
       changes,
       oauthStore: store,
       sessionStore: sessions,

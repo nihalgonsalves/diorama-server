@@ -433,8 +433,8 @@ const set = (path: string, data: DocumentData = {}, ifVersion: number | null = n
 const privatePath = ({ principal }: DataAccess, id: string) =>
   `data/users/${typeId("usr", principal.id)}/${id}`;
 
-it("limits what one person last wrote, but not the owner", async () => {
-  const { store, owner, bob } = await setup([{ path: "tasks", write: "commenter" }]);
+it("limits what one person last wrote, but not an owner or manager", async () => {
+  const { store, dioramaId, owner, bob } = await setup([{ path: "tasks", write: "commenter" }]);
   const large = { text: "x".repeat(65_000) };
   const fitting = Math.floor(dataQuotas.perPerson.maxBytes / 65_536);
   const paths = ["tasks/shared", ...Array.from({ length: fitting - 1 }, (_, n) => `tasks/${n}`)];
@@ -458,6 +458,17 @@ it("limits what one person last wrote, but not the owner", async () => {
   await expect(store.write(bob, more)).resolves.toStrictEqual({ outcome: "quota-exceeded" });
   await store.write(owner, set("tasks/shared", large, 1));
   await expect(store.write(bob, more)).resolves.toMatchObject({ outcome: "written" });
+
+  const { orgId } = owner.diorama;
+  const spaceId = crypto.randomUUID();
+  await storage().rows.insert("spaces", { id: spaceId, orgId, name: "Docs", audience: "everyone" });
+  await storage().rows.update("dioramas", { id: dioramaId }, { ownerId: null, spaceId });
+  const manager = accessTo(bob.principal, "read", owner.diorama, ["manager"]);
+  for (const name of ["managers", "too"]) {
+    await expect(store.write(manager, set(`tasks/${name}`, large))).resolves.toMatchObject({
+      outcome: "written",
+    });
+  }
 });
 
 it("clears one person's private area, and tells subscribers", async ({ onTestFinished }) => {

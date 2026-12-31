@@ -23,10 +23,7 @@ export default async function SpacePage({
 }: PageProps<"/org/[slug]/spaces/[spaceId]">) {
   const { appName, data, respondWith, ...session } = signedInPageContext();
   const { principal } = session;
-  const [listed, org] = await Promise.all([
-    data.spaces(session, principal.orgId, "usable"),
-    data.orgOf(principal),
-  ]);
+  const listed = await data.spaces(session, principal.orgId, "usable");
   const found =
     listed.outcome === "listed" ? listed.list.spaces.find(({ id }) => id === spaceId) : undefined;
   if (listed.outcome === "not-found" || !found) {
@@ -35,7 +32,7 @@ export default async function SpacePage({
   }
   const { orgSlug } = principal;
   const space = { id: found.id, name: withVisibleCharacters(found.name) };
-  const orgName = withVisibleCharacters(org.name);
+  const orgName = withVisibleCharacters(listed.org.name);
   const { data: input } = spaceLibraryQuerySchema.safeParse(
     Object.fromEntries(new URLSearchParams(query)),
   );
@@ -52,10 +49,7 @@ export default async function SpacePage({
       title={space.name}
       tags={
         <AudienceChip
-          audience={{
-            type: found.audience.type,
-            name: audienceOf(found.audience, listed.list, orgName).name,
-          }}
+          audience={audienceOf(found.audience, listed.list, orgName)}
           orgName={orgName}
         />
       }

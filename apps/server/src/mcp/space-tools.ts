@@ -36,7 +36,7 @@ const chooseKey = "choose";
 const chosenSchema = z.object({ space_id: spaceUuidSchema });
 
 const moveQuestion = (title: string) =>
-  `Move ${inQuotes(authorLabel(title))} to a space? Everyone who can use the space can open, edit, move and delete it, and read page data that only you can see now. Its sharing ends. People you shared it with lose access, unless they can use the space.`;
+  `Move ${inQuotes(authorLabel(title))} to a space? Everyone who can use the space can open, edit, move and delete it, and read page data limited to owners. Everyone else loses access, and its sharing ends.`;
 
 const spaceForm = (
   { spaces, groups }: SpaceList,
@@ -66,12 +66,16 @@ export const registerSpaceTools = (
   {
     config,
     principal,
-    moves,
+    sharing,
+    spaces,
+    sharesFromChat,
     summarise,
   }: {
     config: Config;
     principal: OrgMember;
-    moves: ReturnType<Services["chatMovesFor"]>;
+    sharing: Pick<ReturnType<Services["sharingFor"]>, "getMovable" | "move">;
+    spaces: Pick<ReturnType<Services["spacesFor"]>, "list">;
+    sharesFromChat: boolean;
     summarise: ReturnType<typeof summariseWith>;
   },
 ) => {
@@ -92,12 +96,12 @@ export const registerSpaceTools = (
       // The view calls it too.
     },
     guarded("list_spaces", async () => {
-      const listed = await moves.listSpaces();
+      const listed = await spaces.list("usable");
       if (listed.outcome !== "listed") return failed("This organisation has no spaces.");
       const list = spaceListFor(listed);
       return succeeded(linkedSpaceListSchema, {
         ...list,
-        org_name: listed.orgName,
+        org_name: listed.org.name,
         spaces: list.spaces.map(withUrl),
         spaces_url: spacesUrl,
       });
@@ -117,7 +121,7 @@ export const registerSpaceTools = (
     {
       title: "Move diorama",
       description:
-        "Ask the user to move a diorama to a space. Call it only when the user asks to move it. Nothing moves until the user chooses the space, in a prompt that this tool shows or in their browser. Everyone who can use the space can then edit, move and delete the diorama, and its sharing ends. A move out of a space is possible only in the browser.",
+        "Ask the user to move a diorama to a space. Call it only when the user asks to move it. Nothing moves until the user chooses the space, in a prompt that this tool shows or in their browser. Everyone who can use the space can then edit, move and delete the diorama, and its sharing ends. To move it to their own library, the user opens its move_url.",
       inputSchema: moveDioramaInputSchema,
       outputSchema: moveDioramaOutputSchema,
       annotations: {
@@ -135,7 +139,7 @@ export const registerSpaceTools = (
         ctx: ServerContext,
       ) => {
         const answer = inputResponse(ctx.mcpReq.inputResponses, chooseKey);
-        if (answer.kind === "elicit") {
+        if (answer.kind === "elicit" && sharesFromChat) {
           if (answer.action !== "accept") {
             return succeeded(moveDioramaOutputSchema, {
               status: "not-moved",
@@ -146,8 +150,7 @@ export const registerSpaceTools = (
           const chosen = chosenSchema.safeParse(answer.content);
           if (!chosen.success) return failed("The user didn't choose a space. Nothing was moved.");
           const { space_id: chosenId } = chosen.data;
-          const moved = await moves.move(diorama_id, chosenId);
-          if (moved.outcome === "needs-browser") return moveInBrowser(moved.diorama);
+          const moved = await sharing.move(diorama_id, { type: "space", spaceId: chosenId });
           if (moved.outcome === "space-not-usable") {
             return failed("The user can no longer use that space. Nothing was moved.");
           }
@@ -160,10 +163,13 @@ export const registerSpaceTools = (
           });
         }
 
-        const prepared = await moves.prepare(diorama_id);
-        if (prepared.outcome === "needs-browser") return moveInBrowser(prepared.diorama);
-        if (prepared.outcome !== "ready") return refused(prepared);
-        const list = spaceListFor(prepared);
+        const movable = await sharing.getMovable(diorama_id);
+        if (movable.outcome !== "movable") return refused(movable);
+        const { diorama } = movable;
+        if (!sharesFromChat) return moveInBrowser(diorama);
+        const listed = await spaces.list("usable");
+        if (listed.outcome !== "listed") return refused(listed);
+        const list = spaceListFor(listed);
         const suggested = space_id === undefined ? undefined : typeId("spc", space_id);
         if (suggested !== undefined && !list.spaces.some(({ id }) => id === suggested)) {
           return spaceNotFound();
@@ -171,12 +177,12 @@ export const registerSpaceTools = (
         if (list.spaces.length === 0) {
           return failed(`The user can't use any spaces yet. They can create one at ${spacesUrl}`);
         }
-        if (!supportedPrompts(server).form) return moveInBrowser(prepared.diorama);
+        if (!supportedPrompts(server).form) return moveInBrowser(diorama);
         return inputRequired({
           inputRequests: {
             [chooseKey]: inputRequired.elicit({
-              message: moveQuestion(summarise(prepared.diorama).title),
-              requestedSchema: spaceForm(list, prepared.orgName, suggested),
+              message: moveQuestion(summarise(diorama).title),
+              requestedSchema: spaceForm(list, listed.org.name, suggested),
             }),
           },
         });

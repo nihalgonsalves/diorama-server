@@ -42,7 +42,6 @@ export const SpaceGrid = ({
     <>
       <AppDioramaGrid
         orgSlug={orgSlug}
-        hasSpaces
         dioramas={dioramas}
         showOwners={false}
         now={now}

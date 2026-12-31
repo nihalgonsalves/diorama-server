@@ -6,7 +6,6 @@ import {
   withFrameAncestors,
 } from "@diorama-server/core/content/content-hosts";
 import { displayTitle } from "@diorama-server/core/dioramas/page-metadata";
-import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 import type { Services } from "@diorama-server/core/services";
 import { typeId } from "@diorama-server/core/type-ids";
 import { returnPathSchema } from "@diorama-server/protocol/shell";
@@ -27,11 +26,9 @@ const querySchema = z.object({ [returnPathParam]: z.optional(returnPathSchema) }
 export const createShellData = ({
   config,
   dioramasFor,
-  orgs,
 }: {
   config: Config;
   dioramasFor: Services["dioramasFor"];
-  orgs: Pick<OrgStore, "getOrg">;
 }) => {
   const hosts = createContentHosts(config);
   const beginPath = withFrameAncestors(contentEndpoints.begin, [config.publicUrl.origin]);
@@ -50,10 +47,7 @@ export const createShellData = ({
 
     const { slug, id: dioramaId, versionId } = parsedParams.data;
     const dioramas = dioramasFor(principal);
-    const [viewed, org] = await Promise.all([
-      dioramas.view(dioramaId, versionId),
-      orgs.getOrg(principal.orgId),
-    ]);
+    const viewed = await dioramas.view(dioramaId, versionId);
     if (!viewed) {
       const deleted = await dioramas.getDeleted(dioramaId);
       if (deleted?.orgSlug !== slug) return { outcome: "not-found" } as const;
@@ -72,7 +66,7 @@ export const createShellData = ({
       role: viewed.role,
       owner: ownerLabelFor(principal, viewed.diorama),
       inSpace: viewed.diorama.owner.type === "space",
-      hasSpaces: org.kind === "team",
+      hasSpaces: viewed.diorama.orgKind === "team",
       sharedWithYou: viewed.diorama.hasOwnEntry,
       visibility: viewed.diorama.visibility,
       dioramaId: typeId("dio", dioramaId),

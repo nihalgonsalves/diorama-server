@@ -76,7 +76,6 @@ export const LibraryGrid = ({
         }
         now={now}
         orgSlug={orgSlug}
-        hasSpaces={scopes.includes("everyone")}
         holdFor={holdFor}
       />
       <PageLinks page={page} hasNext={has_next} pathOf={(to) => listPath(orgSlug, search, to)} />

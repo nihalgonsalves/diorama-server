@@ -51,7 +51,7 @@ describe("viewing a diorama", () => {
     const stores = createPostgresStores(getDb());
     reader = createContentReader({ content: stores.content, files: fileStore });
     ({ dioramasFor } = createTestServices(stores, fileStore));
-    findShell = createShellData({ config, dioramasFor, orgs: stores.orgs });
+    findShell = createShellData({ config, dioramasFor });
   });
 
   const signIn = async (login: string) => {

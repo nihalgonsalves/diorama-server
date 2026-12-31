@@ -33,7 +33,7 @@ export const SpaceRows = ({
     <div className={emptyListStyle}>
       <p className={styles.emptyTitle}>No spaces yet</p>
       <p className={styles.emptyText}>
-        Create one for a team or a project. Its dioramas belong to the space, and stay when someone
+        Create one for a team or a project. A space owns its dioramas, so they stay when someone
         leaves.
       </p>
     </div>
@@ -47,12 +47,7 @@ export const SpaceRows = ({
             key={space.id}
             icon={Box}
             name={name}
-            tags={
-              <AudienceChip
-                audience={{ type: space.audience.type, name: audience.name }}
-                orgName={orgName}
-              />
-            }
+            tags={<AudienceChip audience={audience} orgName={orgName} />}
             detail={`${countOf(audience.people, person)} · ${countOf(space.dioramas, diorama)}`}
             {...controlsFor({ id: space.id, name })}
           />

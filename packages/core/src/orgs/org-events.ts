@@ -25,7 +25,6 @@ const orgEventDetailSchema = z.discriminatedUnion("type", [
     name: z.string(),
     from: audienceAtTheTimeSchema,
     to: audienceAtTheTimeSchema,
-    actorGainedAccess: z.boolean(),
   }),
 ]);
 

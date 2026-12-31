@@ -9,16 +9,17 @@ import {
   createTestServices,
   discardFiles,
   endMembership,
+  groupIdOf,
   nextMillisecond,
   personWith,
   publishTestPage,
+  publishTestPageInSpace,
   sessionGrant,
   shareDiorama,
   signInTestMember,
 } from "@diorama-server/core/testing";
 import { typeId } from "@diorama-server/core/type-ids";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import { useFreshStorage } from "./test-storage.ts";
 
@@ -35,11 +36,6 @@ type TestAudience = { group: string } | "everyone";
 const signIn = async (orgId: string, subject: string, groups: string[] = []) =>
   signInTestMember(storage(), orgId, { subject: `${subject}-${orgId}`, groups });
 
-const groupIdOf = async (orgId: string, name: string) => {
-  const [group] = await storage().rows.find("groups", { orgId, name });
-  return z.string().parse(group?.["id"]);
-};
-
 const addSpace = async (orgId: string, audience: TestAudience) => {
   const id = crypto.randomUUID();
   await storage().rows.insert("spaces", {
@@ -47,21 +43,13 @@ const addSpace = async (orgId: string, audience: TestAudience) => {
     orgId,
     name: "Handbook",
     audience: audience === "everyone" ? "everyone" : "group",
-    groupId: audience === "everyone" ? null : await groupIdOf(orgId, audience.group),
+    groupId: audience === "everyone" ? null : await groupIdOf(storage(), orgId, audience.group),
   });
   return id;
 };
 
-const publishInSpace = async (author: OrgMember, spaceId: string) => {
-  const { id, currentVersion } = await publishTestPage(storage(), author, dataRules);
-  await storage().rows.update("dioramas", { id }, { ownerId: null, spaceId });
-  return {
-    id,
-    orgId: author.orgId,
-    owner: { type: "space", spaceId } as const,
-    currentVersion,
-  };
-};
+const publishInSpace = async (author: OrgMember, spaceId: string) =>
+  publishTestPageInSpace(storage(), author, spaceId, dataRules);
 
 const setUp = async (audience: TestAudience = { group: "design" }) => {
   const orgId = await createTestOrg(storage());
@@ -149,19 +137,12 @@ describe("a space's diorama", () => {
     await expect(storage().rows.find("dioramas", { id: diorama.id })).resolves.toHaveLength(1);
   });
 
-  it("can be archived, deleted and restored by everyone in the space, but not by others it's shared with", async () => {
+  it("can be archived, deleted and restored by everyone in the space, but not by others", async () => {
     const { orgId, designer, engineer, diorama } = await setUp();
     const colleague = await signIn(orgId, "colleague", ["design"]);
-    await storage().rows.insert("dioramaAccess", {
-      dioramaId: diorama.id,
-      orgId,
-      subject: "person",
-      userId: engineer.id,
-      role: "editor",
-    });
     const theirs = actingAs(engineer).dioramas;
-    await expect(theirs.setArchived(diorama.id, true)).resolves.toMatchObject(forbidden);
-    await expect(theirs.delete(diorama.id)).resolves.toMatchObject(forbidden);
+    await expect(theirs.setArchived(diorama.id, true)).resolves.toStrictEqual(notFound);
+    await expect(theirs.delete(diorama.id)).resolves.toStrictEqual(notFound);
 
     const { dioramas } = actingAs(colleague);
     await expect(dioramas.setArchived(diorama.id, true)).resolves.toStrictEqual({
@@ -266,61 +247,6 @@ describe("a space's diorama", () => {
     await expect(deletedFor(colleague)).resolves.toStrictEqual([own.id, diorama.id]);
     await expect(deletedFor(designer)).resolves.toStrictEqual([diorama.id]);
     await expect(deletedFor(engineer)).resolves.toStrictEqual([]);
-  });
-
-  it("can also be shared with other people, who keep the highest of their roles", async () => {
-    const { orgId, designer, engineer, diorama } = await setUp();
-    const guest = await signIn(await createTestOrg(storage(), "personal"), "guest");
-    const entry = { dioramaId: diorama.id, orgId, subject: "person", role: "viewer" };
-    await storage().rows.insert(
-      "dioramaAccess",
-      { ...entry, userId: designer.id },
-      { ...entry, userId: engineer.id },
-    );
-    await storage().rows.insert("guestAccess", {
-      dioramaId: diorama.id,
-      userId: guest.id,
-      role: "commenter",
-    });
-
-    const roles = [
-      [designer, "manager"],
-      [engineer, "viewer"],
-      [guest, "commenter"],
-    ] as const;
-    for (const [person, role] of roles) {
-      const { dioramas } = actingAs(person);
-      await expect(dioramas.view(diorama.id)).resolves.toMatchObject({
-        role,
-        diorama: { visibility: "people", hasOwnEntry: true },
-      });
-      await expect(dioramas.list({ limit: 10 })).resolves.toMatchObject({
-        dioramas: [{ id: diorama.id }],
-      });
-    }
-  });
-
-  it("can also be shared with everyone in its org", async () => {
-    const { orgId, designer, engineer, diorama } = await setUp();
-    await storage().rows.insert("dioramaAccess", {
-      dioramaId: diorama.id,
-      orgId,
-      subject: "everyone",
-      userId: null,
-      role: "viewer",
-    });
-
-    await expect(actingAs(designer).dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "manager",
-    });
-    const { dioramas } = actingAs(engineer);
-    await expect(dioramas.view(diorama.id)).resolves.toMatchObject({
-      role: "viewer",
-      diorama: { visibility: "everyone", hasOwnEntry: false },
-    });
-    await expect(dioramas.list({ limit: 10, scope: "everyone" })).resolves.toMatchObject({
-      dioramas: [{ id: diorama.id }],
-    });
   });
 
   it("isn't listed for its group, except where someone pinned it", async () => {
@@ -499,15 +425,8 @@ describe("moving a diorama", () => {
   });
 
   it("out of a space gives it to whoever moves it, privately", async () => {
-    const { orgId, designer, engineer, diorama } = await setUp();
+    const { orgId, designer, diorama } = await setUp();
     const colleague = await signIn(orgId, "colleague", ["design"]);
-    await storage().rows.insert("dioramaAccess", {
-      dioramaId: diorama.id,
-      orgId,
-      subject: "person",
-      userId: engineer.id,
-      role: "viewer",
-    });
 
     await expect(actingAs(colleague).sharing.move(diorama.id, ownLibrary)).resolves.toStrictEqual(
       moved,
@@ -516,7 +435,6 @@ describe("moving a diorama", () => {
       role: "owner",
     });
     await expectNoAccess(designer, diorama.id);
-    await expectNoAccess(engineer, diorama.id);
   });
 
   it("works between spaces, but not into one the person can't use", async () => {
@@ -586,7 +504,7 @@ describe("the database refuses", () => {
     const { rows } = storage();
     const otherOrgId = await createTestOrg(storage());
     await signIn(otherOrgId, "stranger", ["design"]);
-    const theirGroupId = await groupIdOf(otherOrgId, "design");
+    const theirGroupId = await groupIdOf(storage(), otherOrgId, "design");
 
     await expect(
       refusalOf(rows.insert("membershipGroups", { ...orgUserOf(designer), groupId: theirGroupId })),
@@ -598,19 +516,19 @@ describe("the database refuses", () => {
       refusalOf(rows.update("spaces", { id: spaceId }, { groupId: null })),
     ).resolves.toBe("check");
     await expect(
-      refusalOf(rows.delete("groups", { id: await groupIdOf(orgId, "design") })),
+      refusalOf(rows.delete("groups", { id: await groupIdOf(storage(), orgId, "design") })),
     ).resolves.toBe("foreign-key");
   });
 });
 
 it("a group outlives its last member, and opens its spaces to whoever joins it next", async () => {
   const { orgId, designer, diorama } = await setUp();
-  const groupId = await groupIdOf(orgId, "design");
+  const groupId = await groupIdOf(storage(), orgId, "design");
   await signIn(orgId, "designer");
   await expectNoAccess(designer, diorama.id);
 
   const joiner = await signIn(orgId, "joiner", ["design"]);
-  await expect(groupIdOf(orgId, "design")).resolves.toBe(groupId);
+  await expect(groupIdOf(storage(), orgId, "design")).resolves.toBe(groupId);
   await expect(actingAs(joiner).dioramas.view(diorama.id)).resolves.toMatchObject({
     role: "manager",
   });

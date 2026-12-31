@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { z } from "zod";
+
 import { type AuthorizedDiorama, authorize, type Standing } from "./auth/authorization.ts";
 import type { DioramaAction } from "./auth/diorama-actions.ts";
 import type { DioramaOwner } from "./auth/diorama-owner.ts";
@@ -96,6 +98,11 @@ export const signInTestMember = async (
     signedInAt: Temporal.Now.instant(),
   });
   return principal;
+};
+
+export const groupIdOf = async ({ rows }: TestStorage, orgId: string, name: string) => {
+  const [group] = await rows.find("groups", { orgId, name });
+  return z.string().parse(group?.["id"]);
 };
 
 export const signInNow = (principal: OrgMember) =>
@@ -357,4 +364,15 @@ export const publishTestPage = async (
   });
   if (created.outcome !== "created") throw new Error(`Creating failed: ${created.outcome}`);
   return created.diorama;
+};
+
+export const publishTestPageInSpace = async (
+  storage: TestStorage,
+  author: Principal,
+  spaceId: string,
+  dataRules?: DataRules,
+) => {
+  const { id, orgId, currentVersion } = await publishTestPage(storage, author, dataRules);
+  await storage.rows.update("dioramas", { id }, { ownerId: null, spaceId });
+  return { id, orgId, owner: { type: "space", spaceId } as const, currentVersion };
 };

@@ -5,8 +5,6 @@ import { type OrgEventDetail, orgEventFromRow } from "@diorama-server/core/orgs/
 import {
   compareSpace,
   eventOfNewSpace,
-  isSameSettings,
-  type AudienceForActor,
   settingsAfter,
 } from "@diorama-server/core/orgs/space-changes";
 import {
@@ -15,12 +13,11 @@ import {
   spaceFromRow,
   type SpaceStore,
 } from "@diorama-server/core/orgs/space-store";
-import { and, desc, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { isSpaceOpenTo } from "./access.ts";
 import { recordChangeOfEachDiorama, recordLibraryChange } from "./changes.ts";
-import { ago } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { existsIn, isTrue, oneRow } from "./expressions.ts";
 import {
@@ -84,12 +81,12 @@ const readFacts = async (
   const [row] = await query;
   if (!row) throw new Error("Reading a space returned no row");
   const facts = factsJson.parse(row.facts);
-  const audienceOf = (read: SpaceAudience): AudienceForActor | undefined => {
+  const audienceOf = (read: SpaceAudience) => {
     if (read.type === "everyone") return { atTheTime: read, includesActor: true };
     const group = facts.groups.find(({ id }) => id === read.groupId);
     return (
       group && {
-        atTheTime: { type: "group", name: group.name },
+        atTheTime: { type: read.type, name: group.name },
         includesActor: group.includesActor === 1,
       }
     );
@@ -101,9 +98,6 @@ const recordEvents = (db: Database, actor: Principal, details: OrgEventDetail[])
   details.map((detail) =>
     db.insert(orgEvents).values({ orgId: actor.orgId, actorId: actor.id, detail }),
   );
-
-const isRecentEventOf = ({ id, orgId }: Principal, { per }: { per: Temporal.Duration }) =>
-  and(eq(orgEvents.orgId, orgId), eq(orgEvents.actorId, id), gt(orgEvents.createdAt, ago(per)));
 
 export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
   listSpaces: async (reader, scope) => {
@@ -151,34 +145,22 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
 
   createSpace: async (actor, spaceId, settings, creator) =>
     retryWhileStale(async () => {
-      // Read this before `readFacts`. If a retry sees the ID as taken, `readFacts` then also sees the space.
-      const isTaken = (await db.$count(spaces, eq(spaces.id, spaceId))) > 0;
-      const { space, audienceOf, isUnchanged } = await readFacts(db, actor, {
-        spaceId,
-        ...settings,
-      });
+      const { audienceOf, isUnchanged } = await readFacts(db, actor, { spaceId, ...settings });
       const audience = audienceOf(settings.audience);
-      if (!audience || (creator.type === "member" && !audience.includesActor)) return notFound;
-      if (space && isSameSettings(spaceFromRow(space), settings)) return { outcome: "saved" };
-      if (space || isTaken) return notFound;
-      const isWithinLimit =
-        creator.type === "member"
-          ? lt(db.$count(orgEvents, isRecentEventOf(actor, creator.limit)), creator.limit.count)
-          : undefined;
-      if (isWithinLimit) {
-        const [found] = await db.select({ isWithinLimit: isTrue(isWithinLimit) }).from(oneRow);
-        if (found?.isWithinLimit !== true) return { outcome: "rate-limited" };
-      }
+      if (!audience || (creator === "member" && !audience.includesActor)) return notFound;
+      if ((await db.$count(spaces, eq(spaces.id, spaceId))) > 0) return { outcome: "saved" };
       const created = await commitIf(
         db,
-        and(isUnchanged, isWithinLimit),
+        isUnchanged,
         db.insert(spaces).values({
           id: spaceId,
           orgId: actor.orgId,
           name: settings.name,
           ...audienceColumns(settings.audience),
         }),
-        ...recordEvents(db, actor, [eventOfNewSpace(spaceId, { settings, audience })]),
+        ...recordEvents(db, actor, [
+          eventOfNewSpace(spaceId, { settings, audience: audience.atTheTime }),
+        ]),
       );
       return created.type === "refused" ? "stale" : { outcome: "saved" };
     }),
@@ -194,8 +176,8 @@ export const createSqliteSpaceStore = (db: Database): SpaceStore => ({
       if (!fromAudience || !toAudience) return notFound;
       const { audience, events } = compareSpace(
         spaceId,
-        { settings: from, audience: fromAudience },
-        { settings: to, audience: toAudience },
+        { settings: from, audience: fromAudience.atTheTime },
+        { settings: to, audience: toAudience.atTheTime },
       );
       if (events.length === 0) return { outcome: "saved" };
 

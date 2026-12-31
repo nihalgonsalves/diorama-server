@@ -19,7 +19,7 @@ export const createSpacesData =
   async (session: OrgSession, orgId: string, scope: SpaceListScope) => {
     const listed = await spacesFor(session, orgId).list(scope);
     if (listed.outcome === "not-found") return listed;
-    return { outcome: "listed" as const, list: spaceListFor(listed) };
+    return { outcome: listed.outcome, org: listed.org, list: spaceListFor(listed) };
   };
 
 export type SpacesData = ReturnType<typeof createSpacesData>;
@@ -49,6 +49,7 @@ export const createActivityData =
       ? listed
       : {
           outcome: listed.outcome,
+          org: listed.org,
           events: listed.events.map(eventSummary),
           hasNext: listed.hasNext,
         };

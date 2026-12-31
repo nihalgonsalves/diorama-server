@@ -33,8 +33,7 @@ import {
   viewStore,
 } from "./state.ts";
 
-const movesInBrowser =
-  "This app can’t move this diorama from chat. You can move it in the browser.";
+const movesInBrowser = "This app can’t move dioramas from chat. You can move it in the browser.";
 
 export const ViewDioramaMenu = ({
   id,
@@ -85,16 +84,20 @@ export const ViewDioramaMenu = ({
     if (screen.kind === "diorama" && screen.diorama.id === id) {
       viewStore.set(screenAtom, {
         kind: "diorama",
-        diorama: { ...screen.diorama, ...movedTo, role: "manager" },
+        diorama: {
+          ...screen.diorama,
+          ...movedTo,
+          role: to.type === "space" ? "manager" : "owner",
+        },
       });
     }
     await reloadDioramaLists(queryClient);
-    if (screen.kind === "list" && to.type === "space") {
+    if (screen.kind === "list") {
       tellListedModel([
         "The person moved ",
         ...titled,
         " to ",
-        ...spaceForModel({ id: to.space_id, name }),
+        ...(to.type === "space" ? spaceForModel({ id: to.space_id, name }) : ["their own library"]),
         " in the view.",
       ]);
     }
@@ -221,21 +224,12 @@ export const ViewDioramaMenu = ({
         move={
           moveUrl === undefined
             ? undefined
-            : inSpace
-              ? canOpenLinks
-                ? {
-                    label: "Move in the browser…",
-                    onClick: () => {
-                      openThroughHost(moveUrl);
-                    },
-                  }
-                : undefined
-              : {
-                  label: "Move to…",
-                  onClick: () => {
-                    setIsMoving(true);
-                  },
-                }
+            : {
+                label: "Move to…",
+                onClick: () => {
+                  setIsMoving(true);
+                },
+              }
         }
         isCallerDialogOpen={isMoving}
         openCurrentVersion={

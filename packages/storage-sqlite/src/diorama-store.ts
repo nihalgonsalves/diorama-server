@@ -13,6 +13,7 @@ import type { DataRules } from "@diorama-server/core/data/data-rules";
 import type {
   Diorama,
   DioramaForMember,
+  DioramaPage,
   DioramaStore,
   DeletedDiorama,
   DioramaVersion,
@@ -413,6 +414,17 @@ const commitWhileAllowed = async <Outcome extends string>(
     return saved.type === "refused" ? "stale" : { outcome };
   });
 
+const matchesFilter = ({
+  after,
+  terms,
+  archived,
+}: Pick<DioramaPage, "after" | "terms" | "archived">) =>
+  and(
+    archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
+    after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
+    terms.length > 0 ? containsEach(terms) : undefined,
+  );
+
 export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   getDiorama: async (id, principal) => {
     const [row] = await selectDioramas(db, principal, eq(dioramas.id, id)).limit(1);
@@ -449,7 +461,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
   listContributors: async ({ dioramaId, principal }) =>
     listContributors(db, dioramaId, principal.orgId),
 
-  listVisibleTo: async (principal, { limit, after, offset = 0, terms, archived, scope }) => {
+  listVisibleTo: async (principal, { scope, limit, offset = 0, ...filter }) => {
     const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
     const conditions: Record<LookupScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
       direct: [ownership, ownEntry, guest],
@@ -458,16 +470,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
       everyone: [onlyEveryonesEntry],
       all: [ownership, ownEntry, guest, onlyEveryonesEntry, isInUsableSpace(db, principal)],
     };
-    const page = newestIds(
-      db,
-      conditions[scope],
-      and(
-        archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
-        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
-        terms.length > 0 ? containsEach(terms) : undefined,
-      ),
-      offset + limit,
-    );
+    const page = newestIds(db, conditions[scope], matchesFilter(filter), offset + limit);
     const rows = await selectDioramas(db, principal, sql`${dioramas.id} in (${page})`)
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
       .limit(limit)
@@ -475,7 +478,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     return rows.map(dioramaForMember);
   },
 
-  listInSpace: async (principal, spaceId, { limit, after, offset = 0, terms, archived }) => {
+  listInSpace: async (principal, spaceId, { limit, offset = 0, ...filter }) => {
     const [space] = await db
       .select({ id: spaces.id, name: spaces.name })
       .from(spaces)
@@ -484,13 +487,7 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     const rows = await selectDioramas(
       db,
       principal,
-      and(
-        eq(dioramas.spaceId, spaceId),
-        isInUsableSpace(db, principal),
-        archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
-        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
-        terms.length > 0 ? containsEach(terms) : undefined,
-      ),
+      and(eq(dioramas.spaceId, spaceId), isInUsableSpace(db, principal), matchesFilter(filter)),
     )
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
       .limit(limit)

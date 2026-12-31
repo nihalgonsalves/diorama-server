@@ -29,19 +29,6 @@ const styles = {
     flex({ wrap: "wrap", align: "center", gap: "1" }),
     css(small, { marginTop: "0.5", marginBottom: "0" }),
   ),
-  gainedAccess: css({
-    display: "inline-block",
-    marginTop: "2",
-    paddingInline: "2",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "border-warning",
-    borderRadius: "full",
-    background: "background-warning",
-    color: "text-primary",
-    fontSize: "text-xs",
-    lineHeight: "text-xs",
-  }),
 };
 
 const Name = ({ children }: { children: string }) => <bdi>{withVisibleCharacters(children)}</bdi>;
@@ -152,9 +139,6 @@ export const Activity = ({
                   </time>
                 </div>
                 <p className={styles.detail}>{described.detail}</p>
-                {detail.type === "space-audience-changed" && detail.actorGainedAccess && (
-                  <span className={styles.gainedAccess}>Gave themselves access</span>
-                )}
               </CardRow>
             );
           })}

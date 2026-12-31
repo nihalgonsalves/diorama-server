@@ -75,6 +75,14 @@ export type LookupScope = (typeof lookupScopes)[number];
 
 export type DioramaPageCursor = { updatedAt: Temporal.Instant; id: string };
 
+export type DioramaPage = {
+  limit: number;
+  after?: DioramaPageCursor | undefined;
+  offset?: number;
+  terms: readonly string[];
+  archived: boolean;
+};
+
 export type ExpectedDraft = { id: string; revision: number };
 
 type DraftRefusal = { outcome: "draft-changed" } | { outcome: "draft-gone" };
@@ -112,26 +120,13 @@ export type DioramaStore = {
   /** Most recently updated first. The title or description must contain each of `terms`, ignoring letter case. */
   listVisibleTo: (
     principal: Principal,
-    page: {
-      limit: number;
-      after?: DioramaPageCursor | undefined;
-      offset?: number;
-      terms: readonly string[];
-      archived: boolean;
-      scope: LookupScope;
-    },
+    page: DioramaPage & { scope: LookupScope },
   ) => Promise<DioramaForMember[]>;
   /** Most recently updated first. */
   listInSpace: (
     principal: Principal,
     spaceId: string,
-    page: {
-      limit: number;
-      after?: DioramaPageCursor | undefined;
-      offset?: number;
-      terms: readonly string[];
-      archived: boolean;
-    },
+    page: DioramaPage,
   ) => Promise<
     | { outcome: "listed"; space: { id: string; name: string }; dioramas: DioramaForMember[] }
     | NotFound

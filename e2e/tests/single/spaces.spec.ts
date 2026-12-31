@@ -1,12 +1,12 @@
 import { spacesPath } from "@diorama-server/core/orgs/org-paths";
 import { moveDioramaOutputSchema } from "@diorama-server/server/shared/moving";
-import type { Page } from "@playwright/test";
 
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
 import { showInHost } from "../../src/host.ts";
 import { callTool, connectMcp, publish } from "../../src/mcp.ts";
 import { chooseFromMenu } from "../../src/menus.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
+import { createSpace, startCreatingSpace } from "../../src/spaces.ts";
 import { appUrl, homeUrl, orgSlug } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
@@ -20,9 +20,7 @@ test("anyone creates a space from the library, and others in the org find it", a
   await openSignedIn(page, homeUrl, bob);
   await page.getByRole("link", { name: "Spaces" }).click();
   await expect(page).toHaveURL(spacesUrl);
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
+  const creating = await startCreatingSpace(page, name);
   await expect(creating.getByRole("radio", { name: "design" })).toBeHidden();
   await creating.getByRole("button", { name: "Create space" }).click();
 
@@ -49,12 +47,7 @@ test("anyone creates a space from the library, and others in the org find it", a
 test("a space for a group is missing for everyone outside it", async ({ page, browser }) => {
   const name = `Design ${crypto.randomUUID()}`;
   await openSignedIn(page, spacesUrl, carol);
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
-  await creating.getByRole("radio", { name: "design", exact: true }).check();
-  await creating.getByRole("button", { name: "Create space" }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await createSpace(page, name, "design");
 
   await using bobsContext = await browser.newContext({ ignoreHTTPSErrors: true });
   const bobsPage = await bobsContext.newPage();
@@ -74,11 +67,7 @@ test("a diorama moves into a space, where others use it, and back out", async ({
   const title = `Moving ${crypto.randomUUID()}`;
   const diorama = await publish(await mcp(alice), "<h1>Plan</h1>", title);
   await openSignedIn(page, spacesUrl, alice);
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
-  await creating.getByRole("button", { name: "Create space" }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await createSpace(page, name);
   const spaceUrl = page.url();
 
   await page.goto(diorama.url);
@@ -120,15 +109,6 @@ test("a diorama moves into a space, where others use it, and back out", async ({
   expect(response?.status()).toBe(404);
 });
 
-const createSpace = async (page: Page, name: string) => {
-  await openSignedIn(page, spacesUrl, alice);
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
-  await creating.getByRole("button", { name: "Create space" }).click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-};
-
 test("an agent's link opens the move dialog, which ignores clicks made too fast", async ({
   page,
   mcp,
@@ -137,6 +117,7 @@ test("an agent's link opens the move dialog, which ignores clicks made too fast"
   const title = `Moving ${crypto.randomUUID()}`;
   const client = await mcp(alice);
   const diorama = await publish(client, "<h1>Plan</h1>", title);
+  await openSignedIn(page, spacesUrl, alice);
   await createSpace(page, name);
   const { move_url: moveUrl = "" } = await callTool(
     client,
@@ -154,12 +135,13 @@ test("an agent's link opens the move dialog, which ignores clicks made too fast"
   await expect(page).toHaveURL(diorama.url);
 });
 
-test("the chat view lists spaces, and moves a diorama into one if the app may", async ({
+test("the chat view lists spaces, and moves a diorama into one and back out if the app may", async ({
   page,
   browser,
 }) => {
   const name = `Chat ${crypto.randomUUID()}`;
   const title = `Moving ${crypto.randomUUID()}`;
+  await openSignedIn(page, spacesUrl, alice);
   await createSpace(page, name);
   const [allowed, unallowed] = await Promise.all([
     connectMcp(browser, alice, { allowsSharing: true }),
@@ -198,5 +180,12 @@ test("the chat view lists spaces, and moves a diorama into one if the app may", 
   await expect(view.getByText(`No results for “missing” in ${name}.`)).toBeVisible();
   await view.getByRole("button", { name: "Clear search" }).click();
   await expect(view.getByRole("link", { name: title })).toBeVisible();
+
+  await chooseFromMenu(view, title, "Move to…");
+  await moving.getByRole("radio", { name: "Your library" }).check();
+  await moving.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(moving).toBeHidden();
+  await expect(view.getByRole("link", { name: title })).toBeHidden();
+  await expect.poll(() => JSON.stringify(events)).toContain("their own library");
   await Promise.all([allowed.client.close(), unallowed.client.close()]);
 });

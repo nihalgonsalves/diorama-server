@@ -14,7 +14,7 @@ export default async function SpacesPage() {
     requestNotFound();
     return null;
   }
-  const org = await data.orgOf(principal);
+  const { org, list } = listed;
   return (
     <AdminPage tab="spaces">
       <Spaces
@@ -22,7 +22,7 @@ export default async function SpacesPage() {
           id: typeId("org", org.id),
           name: withVisibleCharacters(org.name),
         }}
-        rendered={{ data: listed.list, at: Temporal.Now.instant().toString() }}
+        rendered={{ data: list, at: Temporal.Now.instant().toString() }}
       />
     </AdminPage>
   );

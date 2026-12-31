@@ -43,23 +43,20 @@ period.
 - **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
   own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
   audience and number of dioramas of the spaces they can use, the number of people in the org, and
-  the names and sizes of their own groups. A person who isn't an admin can create 20 spaces an hour.
-  Creating or changing a space needs a browser session on the app origin; apps can't do it. Any app
-  that you connect can see what you can see about spaces, and can list the dioramas in the ones you
-  can use.
+  the names and sizes of their own groups. Creating or changing a space needs a browser session on
+  the app origin; apps can't do it. Any app that you connect can see what you can see about spaces,
+  and can list the dioramas in the ones you can use.
 - **Moving.** People can move a diorama that they own or manage to a space they can use, or to their
   own library. This needs a browser session on the app origin, with one exception: an app that you
-  allowed to share and move from chat can move your own dioramas into a space. A move ends all other
-  sharing, including invitations and pending proposals. Everyone in the new space can read its
-  comments, old versions and page data limited to owners. Whoever moves a diorama to their own
-  library becomes its owner, so they can share it or delete it permanently. The activity log doesn't
-  record moves.
+  allowed to share and move from chat can make any move that you can. A move ends all other sharing,
+  including invitations and pending proposals. Everyone in the new space can read its comments, old
+  versions and page data limited to owners. Whoever moves a diorama to their own library becomes its
+  owner, so they can share it or delete it permanently. The activity log doesn't record moves.
 - **Admins.** In a team org, admins can also create a space for any group, rename spaces, and choose
   who can use each one. Everyone they choose is a manager of the space's dioramas. Admins can see
   every space's name, audience and number of dioramas, and the names and sizes of groups. Being an
   admin doesn't let them open a space's dioramas, but they can give themselves access by changing
-  the audience to one that they are in. The activity log marks that change. Personal orgs have no
-  admin pages.
+  the audience to one that they are in. Personal orgs have no admin pages.
 - **Activity log.** It records who created or renamed a space or changed its audience, and when.
   Space and group names are the ones used at that time. The person's name and email are their
   current ones from the sign-in provider. Admins can read the log. The app has no way to edit or
@@ -68,19 +65,19 @@ period.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
   the view, those comments appear as your own.
 
-Sharing or moving a diorama requires a session on the app origin, unless its owner lets the app do
-it from chat. At `/mcp`, a bearer token identifies the app's grant. Neither an answer to an MCP
-elicitation nor a host's approval prompt proves to the server that the owner agreed to a particular
-change.
+Sharing or moving a diorama requires a session on the app origin, unless you let the app do it from
+chat. At `/mcp`, a bearer token identifies the app's grant. Neither an answer to an MCP elicitation
+nor a host's approval prompt proves to the server that you agreed to a particular change.
 
 We rely on an app that may share and move from chat to ask you first. Without asking, it or anyone
-with its token could give people access to your dioramas as viewers or commenters, or move your
-dioramas as described below. So could a misled agent, if the app answers prompts for you or lets its
-model use the chat view's tools.
+with its token could give people access to your dioramas as viewers or commenters, or move dioramas
+as described below. So could a misled agent, if the app answers prompts for you or lets its model
+use the chat view's tools.
 
 - **`single`.** They could share with members of your org, or everyone in it, but not with guests.
-  They could also move your own dioramas into any space you can use. That ends all other sharing and
-  makes everyone in the space a manager. Any of them could then move the diorama to their own
+  They could also move any diorama that you own or manage to a space you can use, or to your own
+  library. That ends all other sharing, and everyone in a space it leaves can lose access. Everyone
+  in a space it joins becomes a manager. Any of them could then move the diorama to their own
   library, which ends your access, and delete it permanently. The app can also find out who is a
   member.
 - **`hosted`.** They could email invitations to anyone in your name, within the daily limits. The
@@ -105,10 +102,9 @@ Once a session, app grant or role ends, the next request fails. Open pages stop 
 minute. A page data write already underway can finish, with no fixed deadline.
 
 When an admin changes a space's audience, people who lose access through it can't open its dioramas
-or make new changes once the save finishes. Pages they have open stop within about a minute. Access
-that they have through other sharing stays. Someone removed as an admin or from a group at the
-sign-in provider can keep the admin role or the group's access for as long as access can last in
-`single`, described below.
+or make new changes once the save finishes. Pages they have open stop within about a minute. Someone
+removed as an admin or from a group at the sign-in provider can keep the admin role or the group's
+access for as long as access can last in `single`, described below.
 
 When someone moves a diorama, people who lose access can't open it or make new changes once the move
 finishes. Pages they have open stop within about a minute.
@@ -154,7 +150,7 @@ guarantee this.
 
 - Storage and publishing are unlimited in `single`. In `hosted`, one person can create multiple
   accounts to exceed personal organisation limits.
-- Each non-owner can fill only part of a diorama's page data. Several people together can fill it.
-  The owner, or anyone in the space, can clear an individual's data.
+- Each person who isn't the owner or a manager can fill only part of a diorama's page data. Several
+  people together can fill it. The owner, or anyone in the space, can clear an individual's data.
 - Workers count simultaneous requests and open pages per instance, so users can exceed those limits.
   A heavy search can stall a diorama for about a second and sometimes affect others.

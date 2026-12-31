@@ -208,7 +208,7 @@ export const viewContract = {
         method: "GET",
         path: "/dioramas/{diorama_id}/destinations",
         summary: "List spaces to move to",
-        description: "The spaces that the user can move one of their dioramas to.",
+        description: "The spaces that the user can use, and the space that owns the diorama now.",
       })
       .input(dioramaIdInputSchema)
       .output(moveDestinationsSchema),
@@ -220,7 +220,7 @@ export const viewContract = {
         tags: [destructiveTag],
         successStatus: 204,
         summary: "Move diorama",
-        description: "The user moves one of their dioramas to a space that they chose in the view.",
+        description: "The user moves a diorama to a space or to their own library.",
       })
       .input(moveInputSchema),
   },
@@ -433,7 +433,6 @@ export const apiContract = {
       .output(spaceListSchema),
     create: procedure
       .route({ method: "POST", path: "/orgs/{org_id}/spaces", successStatus: 204 })
-      .errors({ TOO_MANY_REQUESTS: {} })
       .input(createSpaceInputSchema),
     change: procedure
       .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })

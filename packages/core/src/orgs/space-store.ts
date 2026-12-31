@@ -41,20 +41,18 @@ export type SpaceChange = {
 
 export type SpaceListScope = "all" | "usable";
 
-/** Members can use only their own groups. */
-export type SpaceCreator =
-  | { type: "admin" }
-  | { type: "member"; limit: { count: number; per: Temporal.Duration } };
+/** A member can create a space only for everyone or for one of their own groups. */
+export type SpaceCreator = "admin" | "member";
 
 export type SpaceStore = {
   listSpaces: (reader: Principal, scope: SpaceListScope) => Promise<SpaceList>;
-  /** Succeeds without a change if the space already exists with these settings, so that a retry is safe. */
+  /** Succeeds without a change if the ID is taken, so that a retry is safe. */
   createSpace: (
     actor: Principal,
     spaceId: string,
     settings: SpaceSettings,
     creator: SpaceCreator,
-  ) => Promise<{ outcome: "saved" } | { outcome: "rate-limited" } | NotFound>;
+  ) => Promise<{ outcome: "saved" } | NotFound>;
   changeSpace: (actor: Principal, change: SpaceChange) => Promise<{ outcome: "saved" } | NotFound>;
   listEvents: (orgId: string, page: { limit: number; offset: number }) => Promise<OrgEvent[]>;
 };

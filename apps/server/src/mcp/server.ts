@@ -71,7 +71,8 @@ export const createMcpServer = async ({
   commentEventsFor,
   dataFor,
   proposalsFor,
-  chatMovesFor,
+  sharingFor,
+  spacesFor,
   orgs,
   viewRouter,
   clientNames,
@@ -88,7 +89,8 @@ export const createMcpServer = async ({
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
   proposalsFor: Services["proposalsFor"];
-  chatMovesFor: Services["chatMovesFor"];
+  sharingFor: Services["sharingFor"];
+  spacesFor: Services["spacesFor"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -144,7 +146,7 @@ export const createMcpServer = async ({
   registerViewTools(server, {
     router: viewRouter,
     principal,
-    grant: { sharesFromChat },
+    sharesFromChat,
     clientName: async () => clientNameOr("Unnamed app"),
   });
 
@@ -158,7 +160,9 @@ export const createMcpServer = async ({
     registerSpaceTools(server, {
       config,
       principal,
-      moves: chatMovesFor(principal, { sharesFromChat }),
+      sharing: sharingFor(principal),
+      spaces: spacesFor({ principal, orgRole: "member" }, principal.orgId),
+      sharesFromChat,
       summarise,
     });
   }

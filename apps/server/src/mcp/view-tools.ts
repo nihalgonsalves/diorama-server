@@ -1,5 +1,4 @@
 import type { OrgMember } from "@diorama-server/core/auth/principal";
-import type { SharingGrant } from "@diorama-server/core/sharing/proposal-service";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { call, getRouter, isProcedure, ORPCError, traverseContractProcedures } from "@orpc/server";
 import { z } from "zod";
@@ -28,12 +27,12 @@ export const registerViewTools = (
   {
     router,
     principal,
-    grant,
+    sharesFromChat,
     clientName,
   }: {
     router: ViewRouter;
     principal: OrgMember;
-    grant: SharingGrant;
+    sharesFromChat: boolean;
     clientName: () => Promise<string>;
   },
 ) => {
@@ -60,7 +59,7 @@ export const registerViewTools = (
       guarded(name, async (input: unknown) => {
         try {
           const output: unknown = await call(procedure, input, {
-            context: { principal, grant, viaApp: await clientName() },
+            context: { principal, app: { name: await clientName(), sharesFromChat } },
           });
           return succeeded(objectSchema, objectSchema.parse(form?.forModel(output) ?? {}));
         } catch (error) {

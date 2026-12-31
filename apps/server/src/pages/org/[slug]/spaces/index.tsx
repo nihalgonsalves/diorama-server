@@ -13,14 +13,12 @@ import { scopesIn } from "../../../../shared/list-search.ts";
 export default async function SpacesPage() {
   const { appName, data, ...session } = signedInPageContext();
   const { principal } = session;
-  const [listed, org] = await Promise.all([
-    data.spaces(session, principal.orgId, "usable"),
-    data.orgOf(principal),
-  ]);
+  const listed = await data.spaces(session, principal.orgId, "usable");
   if (listed.outcome === "not-found") {
     requestNotFound();
     return null;
   }
+  const { org, list } = listed;
   const { orgSlug } = principal;
   const orgName = withVisibleCharacters(org.name);
   return (
@@ -29,7 +27,7 @@ export default async function SpacesPage() {
       <UsableSpaces
         org={{ id: typeId("org", org.id), name: orgName }}
         orgSlug={orgSlug}
-        list={listed.list}
+        list={list}
       />
     </OrgPage>
   );

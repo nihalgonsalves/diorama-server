@@ -20,7 +20,6 @@ const LibraryThumbnail = ({ diorama, className }: ThumbnailProps) => (
 
 export const AppDioramaGrid = ({
   orgSlug,
-  hasSpaces,
   holdFor,
   ...grid
 }: Pick<
@@ -28,7 +27,6 @@ export const AppDioramaGrid = ({
   "dioramas" | "pinned" | "showOwners" | "empty" | "now"
 > & {
   orgSlug: string;
-  hasSpaces: boolean;
   holdFor: HoldFor;
 }) => {
   const orgSlugOf = ({ url }: { url: string }) => orgSlugIn(new URL(url).pathname) ?? orgSlug;
@@ -47,8 +45,8 @@ export const AppDioramaGrid = ({
           id={diorama.id}
           role={diorama.role}
           owner={diorama.owner}
-          inSpace={diorama.in_space ?? false}
-          hasSpaces={hasSpaces}
+          inSpace={diorama.space_id !== undefined}
+          hasSpaces={diorama.move_url !== undefined}
           visibility={diorama.visibility}
           sharedWithYou={diorama.shared_with_you ?? false}
           versionId={diorama.current_version.id}

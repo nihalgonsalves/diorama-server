@@ -2,7 +2,6 @@ import type { Refusal } from "@diorama-server/core/auth/authorization";
 import type { OrgMember } from "@diorama-server/core/auth/principal";
 import { forbiddenMessage } from "@diorama-server/core/auth/refusal-messages";
 import type { Services } from "@diorama-server/core/services";
-import type { SharingGrant } from "@diorama-server/core/sharing/proposal-service";
 import { typeId } from "@diorama-server/core/type-ids";
 import { implement } from "@orpc/server";
 
@@ -15,14 +14,17 @@ type ViewRouterDependencies = {
   config: Config;
   dioramasFor: Services["dioramasFor"];
   commentsFor: Services["commentsFor"];
-  chatMovesFor: Services["chatMovesFor"];
+  sharingFor: Services["sharingFor"];
+  spacesFor: Services["spacesFor"];
 };
 
 type ViewContext = {
   principal: OrgMember;
-  viaApp?: string | undefined;
-  grant?: SharingGrant | undefined;
+  /** The app that acts for the principal, unless they use their browser session. */
+  app?: { name: string; sharesFromChat: boolean };
 };
+
+const mustMoveInBrowser = ({ app }: ViewContext) => app?.sharesFromChat === false;
 
 type RefusalErrors = {
   NOT_FOUND: () => Error;
@@ -39,7 +41,8 @@ export const createViewRouter = ({
   config,
   dioramasFor,
   commentsFor,
-  chatMovesFor,
+  sharingFor,
+  spacesFor,
 }: ViewRouterDependencies) => {
   const api = implement(viewContract).$context<ViewContext>();
   const dioramas = api.dioramas.use(async ({ context, next }) =>
@@ -53,7 +56,7 @@ export const createViewRouter = ({
   const comments = api.comments.use(async ({ context, next }) =>
     next({
       context: {
-        comments: commentsFor({ principal: context.principal, viaApp: context.viaApp }),
+        comments: commentsFor({ principal: context.principal, viaApp: context.app?.name }),
       },
     }),
   );
@@ -139,18 +142,27 @@ export const createViewRouter = ({
     },
     moving: {
       destinations: api.moving.destinations.handler(async ({ context, input, errors }) => {
-        const { principal, grant } = context;
-        const prepared = await chatMovesFor(principal, grant).prepare(input.diorama_id);
-        if (prepared.outcome === "needs-browser") throw errors.NEEDS_BROWSER();
-        if (prepared.outcome !== "ready") throw refusalError(errors, prepared);
-        return { ...spaceListFor(prepared), org_name: prepared.orgName };
+        if (mustMoveInBrowser(context)) throw errors.NEEDS_BROWSER();
+        const { principal } = context;
+        const movable = await sharingFor(principal).getMovable(input.diorama_id);
+        if (movable.outcome !== "movable") throw refusalError(errors, movable);
+        const session = { principal, orgRole: "member" as const };
+        const listed = await spacesFor(session, principal.orgId).list("usable");
+        if (listed.outcome === "not-found") throw errors.NOT_FOUND();
+        const { owner } = movable.diorama;
+        return {
+          ...spaceListFor(listed),
+          org_name: listed.org.name,
+          current_space_id: owner.type === "space" ? typeId("spc", owner.spaceId) : undefined,
+        };
       }),
       move: api.moving.move.handler(async ({ context, input, errors }) => {
-        const { principal, grant } = context;
+        if (mustMoveInBrowser(context)) throw errors.NEEDS_BROWSER();
         const { diorama_id: dioramaId, to } = input;
-        if (to.type !== "space") throw errors.NEEDS_BROWSER();
-        const moved = await chatMovesFor(principal, grant).move(dioramaId, to.space_id);
-        if (moved.outcome === "needs-browser") throw errors.NEEDS_BROWSER();
+        const moved = await sharingFor(context.principal).move(
+          dioramaId,
+          to.type === "space" ? { type: to.type, spaceId: to.space_id } : to,
+        );
         if (moved.outcome === "space-not-usable") throw errors.SPACE_NOT_USABLE();
         if (moved.outcome !== "moved") throw refusalError(errors, moved);
       }),

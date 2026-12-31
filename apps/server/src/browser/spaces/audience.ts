@@ -10,10 +10,11 @@ export const audienceOf = (
   orgName: string,
 ) => {
   if (audience.type === "everyone") {
-    return { name: `everyone in ${orgName}`, people, includesYou: true };
+    return { type: audience.type, name: `everyone in ${orgName}`, people, includesYou: true };
   }
   const group = groups.find(({ id }) => id === audience.group_id);
   return {
+    type: audience.type,
     name: withVisibleCharacters(group?.name ?? "a removed group"),
     people: group?.people ?? 0,
     includesYou: group?.includes_you ?? false,

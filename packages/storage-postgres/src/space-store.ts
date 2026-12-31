@@ -1,25 +1,25 @@
 import { notFound } from "@diorama-server/core/auth/authorization";
 import type { Principal } from "@diorama-server/core/auth/principal";
-import { type OrgEventDetail, orgEventFromRow } from "@diorama-server/core/orgs/org-events";
+import {
+  type AudienceAtTheTime,
+  type OrgEventDetail,
+  orgEventFromRow,
+} from "@diorama-server/core/orgs/org-events";
 import {
   compareSpace,
   eventOfNewSpace,
-  isSameSettings,
-  type AudienceForActor,
   settingsAfter,
 } from "@diorama-server/core/orgs/space-changes";
 import {
   audienceColumns,
   type SpaceAudience,
-  type SpaceCreator,
   spaceFromRow,
   type SpaceStore,
 } from "@diorama-server/core/orgs/space-store";
-import { and, desc, eq, gt, or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 
 import { isSpaceOpenTo } from "./access.ts";
 import { librariesWith, notifyChanges } from "./change-feed.ts";
-import { ago } from "./columns.ts";
 import { lockPageDataOfEach } from "./data-store.ts";
 import type { Database, Transaction } from "./database.ts";
 import { existsIn, falseIfNull } from "./expressions.ts";
@@ -46,7 +46,7 @@ const readAudience = async (
   tx: Transaction,
   actor: Principal,
   audience: SpaceAudience,
-): Promise<AudienceForActor | undefined> => {
+): Promise<{ atTheTime: AudienceAtTheTime; includesActor: boolean } | undefined> => {
   if (audience.type === "everyone") return { atTheTime: audience, includesActor: true };
   const [group] = await tx
     .select({ name: groups.name, includesActor: includes(actor) })
@@ -64,26 +64,6 @@ const recordEvents = async (tx: Transaction, actor: Principal, details: OrgEvent
   await tx
     .insert(orgEvents)
     .values(details.map((detail) => ({ orgId: actor.orgId, actorId: actor.id, detail })));
-};
-
-const checkLimit = async (
-  tx: Transaction,
-  { id, orgId }: Principal,
-  creator: SpaceCreator,
-): Promise<"within" | "over"> => {
-  if (creator.type === "admin") return "within";
-  const { count, per } = creator.limit;
-  // Makes one person's creations wait for each other, so that they can't pass the limit together.
-  await tx
-    .select({ userId: memberships.userId })
-    .from(memberships)
-    .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, id)))
-    .for("no key update");
-  const recent = await tx.$count(
-    orgEvents,
-    and(eq(orgEvents.orgId, orgId), eq(orgEvents.actorId, id), gt(orgEvents.createdAt, ago(per))),
-  );
-  return recent < count ? "within" : "over";
 };
 
 const lockDioramasIn = async (tx: Transaction, spaceId: string) => {
@@ -146,32 +126,22 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
   createSpace: async (actor, spaceId, settings, creator) =>
     db.transaction(async (tx) => {
       const audience = await readAudience(tx, actor, settings.audience);
-      if (!audience || (creator.type === "member" && !audience.includesActor)) return notFound;
-      const limit = await checkLimit(tx, actor, creator);
-      const [space] =
-        limit === "over"
-          ? []
-          : await tx
-              .insert(spaces)
-              .values({
-                id: spaceId,
-                orgId: actor.orgId,
-                name: settings.name,
-                ...audienceColumns(settings.audience),
-              })
-              .onConflictDoNothing()
-              .returning({ id: spaces.id });
-      if (!space) {
-        const [existing] = await tx
-          .select({ name: spaces.name, groupId: spaces.groupId })
-          .from(spaces)
-          .where(and(eq(spaces.id, spaceId), eq(spaces.orgId, actor.orgId)));
-        if (existing && isSameSettings(spaceFromRow(existing), settings)) {
-          return { outcome: "saved" };
-        }
-        return limit === "over" ? { outcome: "rate-limited" } : notFound;
+      if (!audience || (creator === "member" && !audience.includesActor)) return notFound;
+      const [space] = await tx
+        .insert(spaces)
+        .values({
+          id: spaceId,
+          orgId: actor.orgId,
+          name: settings.name,
+          ...audienceColumns(settings.audience),
+        })
+        .onConflictDoNothing()
+        .returning({ id: spaces.id });
+      if (space) {
+        await recordEvents(tx, actor, [
+          eventOfNewSpace(spaceId, { settings, audience: audience.atTheTime }),
+        ]);
       }
-      await recordEvents(tx, actor, [eventOfNewSpace(spaceId, { settings, audience })]);
       return { outcome: "saved" };
     }),
 
@@ -191,8 +161,8 @@ export const createPostgresSpaceStore = (db: Database): SpaceStore => ({
       if (!fromAudience || !toAudience) return notFound;
       const { audience, events } = compareSpace(
         spaceId,
-        { settings: from, audience: fromAudience },
-        { settings: to, audience: toAudience },
+        { settings: from, audience: fromAudience.atTheTime },
+        { settings: to, audience: toAudience.atTheTime },
       );
       if (events.length === 0) return { outcome: "saved" };
 

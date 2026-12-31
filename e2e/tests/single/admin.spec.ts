@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
+import { startCreatingSpace } from "../../src/spaces.ts";
 import { appUrl, homeUrl, orgSlug } from "../../src/stack.ts";
 
 const adminUrl = new URL(adminPath(orgSlug), appUrl).href;
@@ -25,9 +26,7 @@ test("an admin creates a space and opens it to themselves, and the log shows it"
   await page.getByRole("link", { name: "Admin" }).click();
   await expect(page).toHaveURL(adminUrl);
 
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
+  const creating = await startCreatingSpace(page, name);
   await expect(creating.getByRole("radio", { name: "Everyone in Diorama E2E" })).toBeChecked();
   const design = creating.getByRole("radio", { name: "design", exact: true });
   await expect(design).toHaveAccessibleDescription("1 person");
@@ -51,7 +50,6 @@ test("an admin creates a space and opens it to themselves, and the log shows it"
   await expect(entries).toHaveCount(2);
   await expect(entries.first()).toContainText(`changed who can use the space ${name}`);
   await expect(entries.first()).toContainText(alice);
-  await expect(entries.first()).toContainText("Gave themselves access");
   await expect(entries.last()).toContainText(`created the space ${name}`);
 
   await page.getByRole("link", { name: "Spaces" }).click();
@@ -77,52 +75,12 @@ test("creating a space again after its answer is lost doesn't make a second one"
   );
   await creating.getByRole("button", { name: "Create space" }).click();
   await expect(creating.getByRole("alert")).toContainText("The space couldn’t be created.");
-  await expect(creating.getByRole("textbox", { name: "Name" })).toBeDisabled();
 
   await creating.getByRole("button", { name: "Create space" }).click();
   await expect(creating).toBeHidden();
   await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: name })).toHaveCount(
     1,
   );
-});
-
-test("a save whose answer is lost says so, and saving again sends the whole form", async ({
-  page,
-}) => {
-  const name = `Handbook ${crypto.randomUUID()}`;
-  const renamed = `Renamed ${crypto.randomUUID()}`;
-  await openSignedIn(page, adminUrl, alice);
-  await page.getByRole("button", { name: "New space" }).click();
-  const creating = page.getByRole("dialog", { name: "New space" });
-  await creating.getByRole("textbox", { name: "Name" }).fill(name);
-  await creating.getByRole("button", { name: "Create space" }).click();
-  await page.getByRole("button", { name: `Edit ${name}` }).click();
-
-  const answer = Promise.withResolvers<undefined>();
-  await page.route(
-    "**/api/orgs/*/spaces/*",
-    async (route) => {
-      await route.fetch();
-      await answer.promise;
-      await route.abort();
-    },
-    { times: 1 },
-  );
-  const editing = page.getByRole("dialog", { name: "Edit space" });
-  const nameField = editing.getByRole("textbox", { name: "Name" });
-  await nameField.fill(renamed);
-  await editing.getByRole("button", { name: "Save" }).click();
-  await expect(editing.getByRole("button", { name: "Cancel" })).toBeDisabled();
-  await page.keyboard.press("Escape");
-  answer.resolve(undefined);
-  await expect(editing.getByRole("alert")).toContainText("The space couldn’t be saved.");
-
-  await nameField.fill(name);
-  await editing.getByRole("button", { name: "Save" }).click();
-  await expect(editing).toBeHidden();
-  await page.reload();
-  await expect(page.getByRole("button", { name: `Edit ${name}` })).toBeVisible();
-  await expect(page.getByRole("button", { name: `Edit ${renamed}` })).toBeHidden();
 });
 
 test("somebody who isn't an admin finds no admin page", async ({ page }) => {

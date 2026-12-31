@@ -2,9 +2,11 @@ import type { DataAccess, DataRules } from "@diorama-server/core/data/data-rules
 import {
   accessTo,
   createTestOrg,
+  groupIdOf,
   personOwner,
   personWith,
   publishTestPage,
+  publishTestPageInSpace,
   shareDiorama,
   signInTestMember,
   type TestStorage,
@@ -82,7 +84,7 @@ const untilHeld = async (dioramaId: string) =>
   });
 
 const heldWriteDuring = async (
-  context: Pick<Setup, "dioramaId" | "bobAccess">,
+  context: { dioramaId: string; bobAccess: DataAccess },
   change: () => Promise<void>,
 ) => {
   const { dioramaId, bobAccess } = context;
@@ -121,26 +123,23 @@ const setUpInSpace = async () => {
     await signInTestMember(storage(), orgId, { subject: "admin", orgRole: "admin" }),
     await signInTestMember(storage(), orgId, { subject: "bob", groups: ["design"] }),
   ];
-  const [group] = await storage().rows.find("groups", { orgId });
   const spaceId = crypto.randomUUID();
   await storage().rows.insert("spaces", {
     id: spaceId,
     orgId,
     name: "Handbook",
     audience: "group",
-    groupId: String(group?.["id"]),
+    groupId: await groupIdOf(storage(), orgId, "design"),
   });
   await signInTestMember(storage(), orgId, { subject: "carol", groups: ["engineering"] });
-  const [other] = await storage().rows.find("groups", { orgId, name: "engineering" });
-  const audience = { type: "group", groupId: String(other?.["id"]) } as const;
-  const { id: dioramaId } = await publishTestPage(storage(), bob, openRules);
-  await storage().rows.update("dioramas", { id: dioramaId }, { ownerId: null, spaceId });
-  const owner = { type: "space", spaceId } as const;
+  const audience = {
+    type: "group",
+    groupId: await groupIdOf(storage(), orgId, "engineering"),
+  } as const;
+  const diorama = await publishTestPageInSpace(storage(), bob, spaceId, openRules);
   return {
-    dioramaId,
-    bobAccess: accessTo(bob, "read", { id: dioramaId, orgId, owner, dataRules: openRules }, [
-      "manager",
-    ]),
+    dioramaId: diorama.id,
+    bobAccess: accessTo(bob, "read", { ...diorama, dataRules: openRules }, ["manager"]),
     changeAudience: async ({ spaces }: Pick<TestStorage, "spaces">) =>
       expect(spaces.changeSpace(admin, { spaceId, audience })).resolves.toStrictEqual({
         outcome: "saved",

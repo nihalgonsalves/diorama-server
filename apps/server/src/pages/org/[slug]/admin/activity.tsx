@@ -27,12 +27,11 @@ export default async function ActivityPage({ query }: PageProps<"/org/[slug]/adm
       </AdminPage>
     );
   }
-  const org = await data.orgOf(session.principal);
   return (
     <AdminPage tab="activity">
       <Activity
         orgSlug={session.principal.orgSlug}
-        orgName={withVisibleCharacters(org.name)}
+        orgName={withVisibleCharacters(listed.org.name)}
         page={input.page ?? 1}
         events={listed.events}
         hasNext={listed.hasNext}

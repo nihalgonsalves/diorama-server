@@ -72,7 +72,7 @@ const styles = {
 
 const AdminLink = async () => {
   const { data, ...session } = signedInPageContext();
-  return (await data.adminAccess(session)) === "refused" ? null : (
+  return (await data.adminAccess(session)).outcome === "not-found" ? null : (
     <a href={adminPath(session.principal.orgSlug)} className={styles.account}>
       <ShieldCheck className={iconStyle} />
       Admin

@@ -16,11 +16,7 @@ import {
 
 import { viewToolName } from "./shared/api.ts";
 import { dioramaWithFilesSchema, linkedDioramaListSchema } from "./shared/diorama-tools.ts";
-import {
-  linkedSpaceListSchema,
-  moveDestinationsSchema,
-  moveDioramaOutputSchema,
-} from "./shared/moving.ts";
+import { linkedSpaceListSchema, moveDioramaOutputSchema } from "./shared/moving.ts";
 import { moveHash } from "./shared/share-hash.ts";
 
 const getDb = useTestDatabase();
@@ -201,46 +197,52 @@ describe("moving from chat", () => {
     }
   });
 
-  it("a diorama in a space moves only in the browser, even for whoever put it there", async () => {
+  it("an allowed app moves a diorama from one space to another", async () => {
     const [handbook, projects] = [
       await createSpace(alice, "Handbook"),
       await createSpace(alice, "Projects"),
     ];
     let chosen = handbook;
     const client = await connectAs(alice, { allowed: true, answer: () => choosing(chosen)() });
-    const { id, url } = await publishAs(client);
+    const { id } = await publishAs(client);
     await move(client, { diorama_id: id });
     chosen = projects;
-    await expect(move(client, { diorama_id: id })).resolves.toMatchObject({
-      move_url: `${url}${moveHash}`,
-    });
-    await expect(spaceIdOf(client, id)).resolves.toBe(handbook);
+    await expect(move(client, { diorama_id: id })).resolves.toMatchObject({ status: "moved" });
+    await expect(spaceIdOf(client, id)).resolves.toBe(projects);
   });
 
-  it("the view moves only for an allowed app, and only into a space", async () => {
+  it("the view moves only for an allowed app, into a space and back out", async () => {
     const spaceId = await createSpace(alice, "Handbook");
     const needsBrowser = { isError: true, structuredContent: { code: "NEEDS_BROWSER" } };
     const toSpace = { type: "space", space_id: spaceId };
+    const toOwnLibrary = { type: "own-library" };
 
     const unallowed = await connectAs(alice);
-    const { id } = await publishAs(unallowed);
+    const client = await connectAs(alice, { allowed: true });
+    const { id } = await publishAs(client);
+    const destinationsOf = async (viewer: Client) =>
+      viewer.callTool({
+        name: viewToolName(["moving", "destinations"]),
+        arguments: { diorama_id: id },
+      });
+    await expect(destinationsOf(unallowed)).resolves.toMatchObject(needsBrowser);
     await expect(viewMove(unallowed, id, toSpace)).resolves.toMatchObject(needsBrowser);
 
-    const client = await connectAs(alice, { allowed: true });
-    const destinations = await structured(
-      moveDestinationsSchema,
-      client,
-      viewToolName(["moving", "destinations"]),
-      { diorama_id: id },
-    );
-    expect(destinations.spaces).toMatchObject([{ id: spaceId }]);
+    await expect(destinationsOf(client)).resolves.toMatchObject({
+      structuredContent: { spaces: [{ id: spaceId }] },
+    });
     expect((await viewMove(client, id, toSpace)).isError).toBeFalsy();
     // As when the first answer was lost.
     expect((await viewMove(client, id, toSpace)).isError).toBeFalsy();
     await expect(spaceIdOf(client, id)).resolves.toBe(spaceId);
-    await expect(viewMove(client, id, { type: "own-library" })).resolves.toMatchObject(
-      needsBrowser,
-    );
+    await expect(destinationsOf(client)).resolves.toMatchObject({
+      structuredContent: { current_space_id: spaceId },
+    });
+
+    await expect(viewMove(unallowed, id, toOwnLibrary)).resolves.toMatchObject(needsBrowser);
+    await expect(spaceIdOf(client, id)).resolves.toBe(spaceId);
+    expect((await viewMove(client, id, toOwnLibrary)).isError).toBeFalsy();
+    await expect(spaceIdOf(client, id)).resolves.toBeUndefined();
   });
 
   it("nobody moves a diorama that they only edit or can't open", async () => {

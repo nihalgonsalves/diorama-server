@@ -70,7 +70,7 @@ export const changeSpaceInputSchema = spaceListInputSchema
   .extend({ space_id: uuidFromTypeIdSchema("spc"), ...settingsInputSchema.partial().shape })
   .refine(
     ({ name, audience }) => name !== undefined || audience !== undefined,
-    "Change something.",
+    "Give a name or an audience.",
   );
 
 export type OrgEventSummary = {

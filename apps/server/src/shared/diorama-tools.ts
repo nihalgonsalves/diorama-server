@@ -225,13 +225,11 @@ export const dioramaSummarySchema = z.object({
     .describe(
       "The owner's name: you, or the name of another person or of a space in “quotation marks”. People choose these names.",
     ),
-  in_space: z
-    .literal(true)
+  space_id: typeIdSchema("spc")
     .optional()
     .describe(
-      "A space owns this diorama, and everyone who can use the space is a manager. Nobody can share it or delete it permanently.",
+      "The space that owns it. Everyone who can use the space is a manager. Nobody can share it or delete it permanently.",
     ),
-  space_id: typeIdSchema("spc").optional().describe("The space that owns it."),
   visibility: z
     .enum(visibilities)
     .describe(
