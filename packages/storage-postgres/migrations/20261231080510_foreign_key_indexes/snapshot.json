@@ -1,0 +1,393 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7d403e9d-d3f7-421e-b21b-a3b955f0a41c",
+  "prevIds": ["d3fa216b-c1c4-4807-aa72-b0fa103f4a07"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "authorization_codes",
+        "authorization_codes_user_id_org_id_index"
+      ],
+      "writes": [
+        "s|idx|public.authorization_codes_user_id_org_id_index",
+        "n|idx|public.authorization_codes_user_id_org_id_index",
+        "e|idx|public.authorization_codes_user_id_org_id_index",
+        "n|rel|public.authorization_codes_user_id_org_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.authorization_codes",
+        "n|sch|public",
+        "n|col|public.authorization_codes.user_id",
+        "n|col|public.authorization_codes.org_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "authorization_codes",
+        "authorization_codes_issuer_subject_index"
+      ],
+      "writes": [
+        "s|idx|public.authorization_codes_issuer_subject_index",
+        "n|idx|public.authorization_codes_issuer_subject_index",
+        "e|idx|public.authorization_codes_issuer_subject_index",
+        "n|rel|public.authorization_codes_issuer_subject_index"
+      ],
+      "reads": [
+        "n|tbl|public.authorization_codes",
+        "n|sch|public",
+        "n|col|public.authorization_codes.issuer",
+        "n|col|public.authorization_codes.subject"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_bootstraps",
+        "content_bootstraps_user_id_org_id_index"
+      ],
+      "writes": [
+        "s|idx|public.content_bootstraps_user_id_org_id_index",
+        "n|idx|public.content_bootstraps_user_id_org_id_index",
+        "e|idx|public.content_bootstraps_user_id_org_id_index",
+        "n|rel|public.content_bootstraps_user_id_org_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.content_bootstraps",
+        "n|sch|public",
+        "n|col|public.content_bootstraps.user_id",
+        "n|col|public.content_bootstraps.org_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "diorama_files_to_delete",
+        "diorama_files_to_delete_org_id_index"
+      ],
+      "writes": [
+        "s|idx|public.diorama_files_to_delete_org_id_index",
+        "n|idx|public.diorama_files_to_delete_org_id_index",
+        "e|idx|public.diorama_files_to_delete_org_id_index",
+        "n|rel|public.diorama_files_to_delete_org_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.diorama_files_to_delete",
+        "n|sch|public",
+        "n|col|public.diorama_files_to_delete.org_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "download_tokens",
+        "download_tokens_user_id_org_id_index"
+      ],
+      "writes": [
+        "s|idx|public.download_tokens_user_id_org_id_index",
+        "n|idx|public.download_tokens_user_id_org_id_index",
+        "e|idx|public.download_tokens_user_id_org_id_index",
+        "n|rel|public.download_tokens_user_id_org_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.download_tokens",
+        "n|sch|public",
+        "n|col|public.download_tokens.user_id",
+        "n|col|public.download_tokens.org_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "download_tokens", "download_tokens_diorama_id_index"],
+      "writes": [
+        "s|idx|public.download_tokens_diorama_id_index",
+        "n|idx|public.download_tokens_diorama_id_index",
+        "e|idx|public.download_tokens_diorama_id_index",
+        "n|rel|public.download_tokens_diorama_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.download_tokens",
+        "n|sch|public",
+        "n|col|public.download_tokens.diorama_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "drafts", "drafts_user_id_org_id_index"],
+      "writes": [
+        "s|idx|public.drafts_user_id_org_id_index",
+        "n|idx|public.drafts_user_id_org_id_index",
+        "e|idx|public.drafts_user_id_org_id_index",
+        "n|rel|public.drafts_user_id_org_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.drafts",
+        "n|sch|public",
+        "n|col|public.drafts.user_id",
+        "n|col|public.drafts.org_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "pending_consents",
+        "pending_consents_issuer_subject_index"
+      ],
+      "writes": [
+        "s|idx|public.pending_consents_issuer_subject_index",
+        "n|idx|public.pending_consents_issuer_subject_index",
+        "e|idx|public.pending_consents_issuer_subject_index",
+        "n|rel|public.pending_consents_issuer_subject_index"
+      ],
+      "reads": [
+        "n|tbl|public.pending_consents",
+        "n|sch|public",
+        "n|col|public.pending_consents.issuer",
+        "n|col|public.pending_consents.subject"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "authorization_codes_user_id_org_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "authorization_codes_issuer_subject_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "issuer",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "subject",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "content_bootstraps",
+        "name": "content_bootstraps_user_id_org_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "diorama_files_to_delete",
+        "name": "diorama_files_to_delete_org_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "download_tokens",
+        "name": "download_tokens_user_id_org_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "download_tokens",
+        "name": "download_tokens_diorama_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "diorama_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drafts",
+        "name": "drafts_user_id_org_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "pending_consents",
+        "name": "pending_consents_issuer_subject_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "issuer",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "subject",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

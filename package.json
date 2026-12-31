@@ -22,7 +22,8 @@
     "format:check": "oxfmt --check",
     "lint:oxlint": "oxlint",
     "lint:knip": "knip",
-    "lint:migrations": "pnpm --recursive db:check"
+    "lint:migrations": "pnpm --recursive db:check",
+    "lint:foreign-keys": "node dev/foreign-key-indexes.ts"
   },
   "devDependencies": {
     "@cloudflare/security-audit-skill": "github:cloudflare/security-audit-skill#ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
@@ -34,6 +35,7 @@
     "@oxlint/plugins": "1.100.0",
     "@testcontainers/postgresql": "12.2.3",
     "@types/node": "^26.6.12",
+    "drizzle-orm": "1.0.0-rc.6",
     "eslint-plugin-jest-dom": "^5.12.5",
     "eslint-plugin-storybook": "^11.1.0",
     "eslint-plugin-testing-library": "^7.16.3",

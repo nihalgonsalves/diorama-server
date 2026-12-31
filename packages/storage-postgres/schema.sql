@@ -581,6 +581,10 @@ CREATE INDEX access_tokens_grant_id_index ON public.access_tokens USING btree (g
 
 CREATE INDEX accounts_user_id_index ON public.accounts USING btree (user_id);
 
+CREATE INDEX authorization_codes_issuer_subject_index ON public.authorization_codes USING btree (issuer, subject);
+
+CREATE INDEX authorization_codes_user_id_org_id_index ON public.authorization_codes USING btree (user_id, org_id);
+
 CREATE INDEX browser_sessions_expires_at_index ON public.browser_sessions USING btree (expires_at);
 
 CREATE INDEX browser_sessions_issuer_subject_index ON public.browser_sessions USING btree (issuer, subject);
@@ -603,6 +607,8 @@ CREATE INDEX content_bootstraps_grant_id_index ON public.content_bootstraps USIN
 
 CREATE INDEX content_bootstraps_session_id_hash_index ON public.content_bootstraps USING btree (session_id_hash);
 
+CREATE INDEX content_bootstraps_user_id_org_id_index ON public.content_bootstraps USING btree (user_id, org_id);
+
 CREATE INDEX content_bootstraps_version_id_index ON public.content_bootstraps USING btree (version_id);
 
 CREATE INDEX diorama_access_everyone_index ON public.diorama_access USING btree (org_id, diorama_id) WHERE (subject = 'everyone'::text);
@@ -612,6 +618,8 @@ CREATE INDEX diorama_access_granted_by_index ON public.diorama_access USING btre
 CREATE INDEX diorama_access_user_id_org_id_diorama_id_index ON public.diorama_access USING btree (user_id, org_id, diorama_id);
 
 CREATE INDEX diorama_contributors_user_id_index ON public.diorama_contributors USING btree (user_id);
+
+CREATE INDEX diorama_files_to_delete_org_id_index ON public.diorama_files_to_delete USING btree (org_id);
 
 CREATE INDEX diorama_files_to_delete_requested_at_index ON public.diorama_files_to_delete USING btree (requested_at);
 
@@ -633,9 +641,13 @@ CREATE INDEX dioramas_org_listed_index ON public.dioramas USING btree (org_id, u
 
 CREATE INDEX dioramas_owner_id_index ON public.dioramas USING btree (owner_id);
 
+CREATE INDEX download_tokens_diorama_id_index ON public.download_tokens USING btree (diorama_id);
+
 CREATE INDEX download_tokens_expires_at_index ON public.download_tokens USING btree (expires_at);
 
 CREATE INDEX download_tokens_grant_id_index ON public.download_tokens USING btree (grant_id);
+
+CREATE INDEX download_tokens_user_id_org_id_index ON public.download_tokens USING btree (user_id, org_id);
 
 CREATE INDEX download_tokens_version_id_index ON public.download_tokens USING btree (version_id);
 
@@ -646,6 +658,8 @@ CREATE INDEX drafts_diorama_id_index ON public.drafts USING btree (diorama_id);
 CREATE INDEX drafts_expires_at_index ON public.drafts USING btree (expires_at);
 
 CREATE INDEX drafts_grant_id_index ON public.drafts USING btree (grant_id);
+
+CREATE INDEX drafts_user_id_org_id_index ON public.drafts USING btree (user_id, org_id);
 
 CREATE INDEX event_subscriptions_diorama_id_index ON public.event_subscriptions USING btree (diorama_id);
 
@@ -676,6 +690,8 @@ CREATE INDEX memberships_org_id_index ON public.memberships USING btree (org_id)
 CREATE INDEX page_documents_diorama_id_collection_path_index ON public.page_documents USING btree (diorama_id, collection, path);
 
 CREATE INDEX page_documents_diorama_id_updated_by_bytes_index ON public.page_documents USING btree (diorama_id, updated_by, bytes);
+
+CREATE INDEX pending_consents_issuer_subject_index ON public.pending_consents USING btree (issuer, subject);
 
 CREATE INDEX pending_consents_session_id_hash_index ON public.pending_consents USING btree (session_id_hash);
 
