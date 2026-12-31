@@ -13,12 +13,23 @@ the access you grant. Even your own agent can be misled.
 
 - **Roles.** Only people with a role can read or change a diorama. External guests can only view or
   comment on the diorama shared with them.
-- **Sharing.** Only the owner can share: in their browser, or through an app that they allowed to
-  share after asking them in chat. The first signed-in account to accept an invitation gets access,
-  even if someone forwarded it. For that reason, the app sends the link only by email and never
-  shows it to the owner. The owner can see who accepted and revoke access.
+- **Sharing.** People can share only their own dioramas: in their browser, or through an app that
+  they allowed to share after asking them in chat. The first signed-in account to accept an
+  invitation gets access, even if someone forwarded it. For that reason, the app sends the link only
+  by email and never shows it to the owner. The owner can see who accepted and revoke access.
 - **Consent.** An MCP app gets access only after you click Allow. Sharing from chat needs a separate
   checkbox, which starts unticked.
+- **Admins.** In a team org, admins can create spaces, rename them, and choose who can use each one:
+  everyone in the org or one group. Everyone they choose can edit the space's dioramas. Admins can
+  see every space's name, audience and number of dioramas, and the names and sizes of groups. Being
+  an admin doesn't let them open a space's dioramas, but they can give themselves access by changing
+  the audience to one that they are in. The activity log marks that change. Admin changes need a
+  browser session on the app origin; apps can't make them. Personal orgs have no admin pages.
+- **Activity log.** It records who created or renamed a space or changed its audience, and when.
+  Space and group names are the ones used at that time. The person's name and email are their
+  current ones from the sign-in provider. Admins can read the log. The app has no way to edit or
+  delete entries, but whoever operates the database can. Changes to who is in a group happen at the
+  provider and aren't recorded.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
   the view, those comments appear as your own.
 
@@ -52,6 +63,11 @@ one click. Other people's dioramas keep your shared page data without your name.
 
 Once a session, app grant or role ends, the next request fails. Open pages stop within about a
 minute. A page data write already underway can finish, with no fixed deadline.
+
+When an admin changes a space's audience, people who lose access through it can't open its dioramas
+or make new changes once the save finishes. Pages they have open stop within about a minute. Access
+that they have through other sharing stays. Someone removed as an admin at the sign-in provider can
+keep the role for as long as access can last in `single`, described below.
 
 What's already on screen can stay there until someone reloads or closes the page, so people don't
 lose unsaved work.
