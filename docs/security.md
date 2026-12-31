@@ -11,8 +11,28 @@ the access you grant. Even your own agent can be misled.
 
 ## Who can do what?
 
-- **Roles.** Only people with a role can read or change a diorama. External guests can only view or
-  comment on the diorama shared with them.
+Only people with a role can read or change a diorama.
+
+| On a diorama                                | Viewer | Commenter | Editor | Manager | Owner |
+| ------------------------------------------- | :----: | :-------: | :----: | :-----: | :---: |
+| Open it and read comments                   |   ✓    |     ✓     |   ✓    |    ✓    |   ✓   |
+| Comment, and resolve threads they started   |        |     ✓     |   ✓    |    ✓    |   ✓   |
+| Publish versions, and resolve any thread    |        |           |   ✓    |    ✓    |   ✓   |
+| Archive, delete and restore it              |        |           |        |    ✓    |   ✓   |
+| Read and change page data limited to owners |        |           |        |    ✓    |   ✓   |
+| Clear a person's private page data          |        |           |        |    ✓    |   ✓   |
+| Share it, or delete it permanently          |        |           |        |         |   ✓   |
+
+One person or one space owns a diorama. If a space owns it, everyone who can use the space is a
+manager and nobody has the owner role. External guests can only be viewers or commenters.
+
+A page's own rules decide who else can read and change its data. The server gives a person's private
+page data to nobody else, not even the owner. But the page's code can read it when that person opens
+the page, so its editors can too.
+
+If nobody restores a deleted diorama, the server deletes it permanently at the end of the retention
+period.
+
 - **Sharing.** People can share only their own dioramas: in their browser, or through an app that
   they allowed to share after asking them in chat. The first signed-in account to accept an
   invitation gets access, even if someone forwarded it. For that reason, the app sends the link only
@@ -21,14 +41,11 @@ the access you grant. Even your own agent can be misled.
   checkbox, which starts unticked.
 - **Admins.** In a team org, admins can create spaces, rename them, and choose who can use each one:
   everyone in the org or one group. Everyone they choose is a manager of the space's dioramas.
-  Managers can edit, archive, delete and restore them, read page data that only owners see, and
-  clear a person's private page data. Nobody can share these dioramas or delete them permanently. If
-  nobody restores a deleted one, the server deletes it permanently at the end of the retention
-  period. Admins can see every space's name, audience and number of dioramas, and the names and
-  sizes of groups. Being an admin doesn't let them open a space's dioramas, but they can give
-  themselves access by changing the audience to one that they are in. The activity log marks that
-  change. Admin changes need a browser session on the app origin; apps can't make them. Personal
-  orgs have no admin pages.
+  Admins can see every space's name, audience and number of dioramas, and the names and sizes of
+  groups. Being an admin doesn't let them open a space's dioramas, but they can give themselves
+  access by changing the audience to one that they are in. The activity log marks that change. Admin
+  changes need a browser session on the app origin; apps can't make them. Personal orgs have no
+  admin pages.
 - **Activity log.** It records who created or renamed a space or changed its audience, and when.
   Space and group names are the ones used at that time. The person's name and email are their
   current ones from the sign-in provider. Admins can read the log. The app has no way to edit or
