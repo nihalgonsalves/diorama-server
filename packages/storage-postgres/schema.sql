@@ -196,7 +196,6 @@ CREATE TABLE public.drafts (
     diorama_id uuid NOT NULL,
     base_version_id uuid,
     revision integer DEFAULT 0 NOT NULL,
-    bytes_written integer DEFAULT 0 NOT NULL,
     expires_at timestamp with time zone NOT NULL
 );
 
@@ -415,12 +414,6 @@ CREATE TABLE public.pending_consents (
     expires_at timestamp with time zone NOT NULL
 );
 
-CREATE TABLE public.person_searches (
-    user_id uuid NOT NULL,
-    window_start timestamp with time zone DEFAULT now() NOT NULL,
-    count integer NOT NULL
-);
-
 CREATE TABLE public.sharing_proposals (
     id uuid NOT NULL,
     diorama_id uuid NOT NULL,
@@ -428,9 +421,8 @@ CREATE TABLE public.sharing_proposals (
     grant_id uuid NOT NULL,
     additions jsonb NOT NULL,
     status text DEFAULT 'pending'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    CONSTRAINT sharing_proposals_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'replaced'::text])))
+    CONSTRAINT sharing_proposals_status CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text])))
 );
 
 CREATE TABLE public.spaces (
@@ -607,9 +599,6 @@ ALTER TABLE ONLY public.page_documents
 ALTER TABLE ONLY public.pending_consents
     ADD CONSTRAINT pending_consents_pkey PRIMARY KEY (id_hash);
 
-ALTER TABLE ONLY public.person_searches
-    ADD CONSTRAINT person_searches_pkey PRIMARY KEY (user_id);
-
 ALTER TABLE ONLY public.sharing_proposals
     ADD CONSTRAINT sharing_proposals_pkey PRIMARY KEY (id);
 
@@ -770,7 +759,7 @@ CREATE INDEX sharing_proposals_expires_at_index ON public.sharing_proposals USIN
 
 CREATE INDEX sharing_proposals_grant_id_index ON public.sharing_proposals USING btree (grant_id);
 
-CREATE INDEX sharing_proposals_proposed_by_created_at_index ON public.sharing_proposals USING btree (proposed_by, created_at);
+CREATE INDEX sharing_proposals_proposed_by_index ON public.sharing_proposals USING btree (proposed_by);
 
 CREATE INDEX spaces_group_id_index ON public.spaces USING btree (group_id);
 
@@ -972,9 +961,6 @@ ALTER TABLE ONLY public.pending_consents
 
 ALTER TABLE ONLY public.pending_consents
     ADD CONSTRAINT pending_consents_user_id_org_id_memberships_user_id_org_id_fkey FOREIGN KEY (user_id, org_id) REFERENCES public.memberships(user_id, org_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.person_searches
-    ADD CONSTRAINT person_searches_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.sharing_proposals
     ADD CONSTRAINT sharing_proposals_diorama_id_dioramas_id_fkey FOREIGN KEY (diorama_id) REFERENCES public.dioramas(id) ON DELETE CASCADE;

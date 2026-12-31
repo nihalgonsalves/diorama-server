@@ -1,0 +1,163 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b580ae76-a037-486b-845f-495b581a1788",
+  "prevIds": ["d1db85fa-4b08-49b7-96e6-976747f6c9a3"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "person_searches"],
+      "writes": [
+        "s|tbl|public.person_searches",
+        "n|tbl|public.person_searches",
+        "e|tbl|public.person_searches",
+        "n|rel|public.person_searches",
+        "n|type|public.person_searches"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sharing_proposals",
+        "sharing_proposals_proposed_by_created_at_index"
+      ],
+      "writes": [
+        "s|idx|public.sharing_proposals_proposed_by_created_at_index",
+        "n|idx|public.sharing_proposals_proposed_by_created_at_index",
+        "e|idx|public.sharing_proposals_proposed_by_created_at_index",
+        "n|rel|public.sharing_proposals_proposed_by_created_at_index"
+      ],
+      "reads": [
+        "e|tbl|public.sharing_proposals",
+        "n|sch|public",
+        "e|col|public.sharing_proposals.proposed_by",
+        "e|col|public.sharing_proposals.created_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "drafts", "bytes_written"],
+      "writes": [
+        "s|col|public.drafts.bytes_written",
+        "n|col|public.drafts.bytes_written",
+        "e|col|public.drafts.bytes_written"
+      ],
+      "reads": ["n|tbl|public.drafts", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "sharing_proposals", "created_at"],
+      "writes": [
+        "s|col|public.sharing_proposals.created_at",
+        "n|col|public.sharing_proposals.created_at",
+        "e|col|public.sharing_proposals.created_at"
+      ],
+      "reads": ["n|tbl|public.sharing_proposals", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "sharing_proposals",
+        "sharing_proposals_proposed_by_index"
+      ],
+      "writes": [
+        "s|idx|public.sharing_proposals_proposed_by_index",
+        "n|idx|public.sharing_proposals_proposed_by_index",
+        "e|idx|public.sharing_proposals_proposed_by_index",
+        "n|rel|public.sharing_proposals_proposed_by_index"
+      ],
+      "reads": [
+        "n|tbl|public.sharing_proposals",
+        "n|sch|public",
+        "n|col|public.sharing_proposals.proposed_by"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "sharing_proposals"],
+      "writes": ["s|ck|public.sharing_proposals.sharing_proposals_status"],
+      "reads": [
+        "n|tbl|public.sharing_proposals",
+        "n|sch|public",
+        "n|col|public.sharing_proposals.status",
+        "e|col|public.sharing_proposals.status"
+      ],
+      "sqlHash": "201fee0fbed475c8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sharing_proposals",
+        "name": "sharing_proposals_proposed_by_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "proposed_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"person_searches\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"drafts\",\"bytes_written\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"person_searches\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"person_searches\",\"window_start\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"person_searches\",\"count\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"sharing_proposals\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"sharing_proposals_proposed_by_created_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"person_searches\",\"person_searches_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"person_searches\",\"person_searches_pkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"sharing_proposals\",\"sharing_proposals_status\"]",
+      "set": {
+        "value": "\"status\" in ('pending', 'approved', 'denied')"
+      }
+    }
+  ]
+}

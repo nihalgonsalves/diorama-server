@@ -24,7 +24,7 @@ it("applies each migration once when several processes start together, and keeps
   using database = new DatabaseSync(file);
   database.exec(`
     insert into users (id, name) values ('ada', 'Ada');
-    insert into person_searches (user_id, count) values ('ada', 1);
+    insert into account_deletions (user_id, last_run_at) values ('ada', 1);
   `);
 
   const folder = path.join(root, "migrations");
@@ -39,7 +39,7 @@ DROP TABLE users;--> statement-breakpoint
 CREATE TABLE users (id text primary key, email text, folded_email text, email_verified integer, name text, created_at integer, updated_at integer);--> statement-breakpoint
 INSERT INTO users SELECT id, email, folded_email, email_verified, name, created_at, updated_at FROM new_users;--> statement-breakpoint
 DROP TABLE new_users;--> statement-breakpoint
-UPDATE person_searches SET count = count + 1;`,
+UPDATE account_deletions SET last_run_at = last_run_at + 1;`,
   );
   await Promise.all(
     Array.from({ length: 4 }, async () =>
@@ -53,5 +53,7 @@ UPDATE person_searches SET count = count + 1;`,
     ),
   );
 
-  expect(database.prepare("select count from person_searches").all()).toMatchObject([{ count: 2 }]);
+  expect(database.prepare("select last_run_at from account_deletions").all()).toMatchObject([
+    { last_run_at: 2 },
+  ]);
 }, 30_000);

@@ -661,10 +661,6 @@ export const startDraftOutputSchema = draftSummarySchema.extend({
     max_files: z.number().int(),
     max_file_bytes: z.number().int(),
     max_version_bytes: z.number().int(),
-    max_draft_bytes: z
-      .number()
-      .int()
-      .describe("All the bytes that one draft can receive, replaced files included."),
   }),
   examples: z.object({
     upload: z.string(),

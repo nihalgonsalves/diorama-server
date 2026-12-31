@@ -97,9 +97,6 @@ const sharingSummary = (sharing: DioramaSharing) => ({
   })),
 });
 
-const unsentIn = ({ deliveries }: { deliveries: { email: string; outcome: string }[] }) =>
-  deliveries.flatMap(({ email, outcome }) => (outcome === "sent" ? [] : email));
-
 const changedGuests = (
   errors: Parameters<typeof refusalError>[0] & {
     CONFLICT: (options: { data: ReturnType<typeof sharingSummary> }) => Error;
@@ -396,7 +393,6 @@ const createApiRouter = ({
           input.diorama_id,
           input.emails,
         );
-        if (found.outcome === "rate-limited") throw errors.TOO_MANY_REQUESTS();
         if (found.outcome !== "found") throw refusalError(errors, found);
         return {
           matches: found.matches.map(({ email, people }) => ({
@@ -417,7 +413,7 @@ const createApiRouter = ({
         const { diorama_id, ...invitation } = input;
         const invited = await invitationsFor(context.principal).invite(diorama_id, invitation);
         if (invited.outcome !== "invited") throw refusalError(errors, invited);
-        return { unsent: unsentIn(invited) };
+        return { unsent: invited.unsent };
       }),
       approveProposal: api.invitations.approveProposal.handler(
         async ({ context, input, errors }) => {
@@ -430,7 +426,7 @@ const createApiRouter = ({
           );
           if (invited.outcome === "proposal-ended") throw errors.PROPOSAL_ENDED();
           if (invited.outcome !== "invited") throw refusalError(errors, invited);
-          return { unsent: unsentIn(invited) };
+          return { unsent: invited.unsent };
         },
       ),
       remove: api.invitations.remove.handler(async ({ context, input, errors }) => {

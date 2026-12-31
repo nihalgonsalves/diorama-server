@@ -95,14 +95,6 @@ export const users = table(
   (row) => [index("users_folded_email_index").on(row.foldedEmail)],
 );
 
-export const personSearches = table("person_searches", {
-  userId: uuid()
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  windowStart: instantDefaultNow(),
-  count: integer().notNull(),
-});
-
 export const accounts = table(
   "accounts",
   {
@@ -490,12 +482,11 @@ export const sharingProposals = table(
       .references(() => grants.id, { onDelete: "cascade" }),
     additions: json().notNull(),
     status: text({ enum: proposalStatuses }).notNull().default("pending"),
-    createdAt: instantDefaultNow(),
     expiresAt: instant().notNull(),
   },
   (row) => [
     index("sharing_proposals_diorama_id_index").on(row.dioramaId),
-    index("sharing_proposals_proposed_by_created_at_index").on(row.proposedBy, row.createdAt),
+    index("sharing_proposals_proposed_by_index").on(row.proposedBy),
     index("sharing_proposals_grant_id_index").on(row.grantId),
     index("sharing_proposals_expires_at_index").on(row.expiresAt),
     check("sharing_proposals_status", sql`${row.status} in (${inList(proposalStatuses)})`),
@@ -676,7 +667,6 @@ export const drafts = table(
     dioramaId: uuid().notNull(),
     baseVersionId: uuid(),
     revision: integer().notNull().default(0),
-    bytesWritten: integer().notNull().default(0),
     expiresAt: instant().notNull(),
   },
   (row) => [

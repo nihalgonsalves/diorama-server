@@ -21,7 +21,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 
 import { isEntryOf, isEveryoneEntry, isUsableBy, recheckAccess } from "./access.ts";
 import { recordChange, recordLibraryChange } from "./changes.ts";
-import { countInWindow, expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
+import { expiresIn, isGuestRow, isLive, sameMembership } from "./columns.ts";
 import { commitIf, type Database, retryWhileStale } from "./database.ts";
 import { eachOf, existsIn, foldCase, isAmong, now, selectRows } from "./expressions.ts";
 import { isPendingProposal } from "./proposal-store.ts";
@@ -32,7 +32,6 @@ import {
   invitations,
   memberships,
   orgs,
-  personSearches,
   sharingProposals,
   spaces,
   users,
@@ -298,17 +297,7 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
         : { outcome: "saved", ...(await readSharing(db, dioramaId)) };
     }),
 
-  findOrgMembersByEmail: async ({ principal }, emails, limit) => {
-    if (emails.length > limit.count) return { outcome: "rate-limited" };
-    const counted = await db
-      .insert(personSearches)
-      .values({ userId: principal.id, count: emails.length })
-      .onConflictDoUpdate({
-        target: personSearches.userId,
-        ...countInWindow(personSearches, limit, emails.length),
-      })
-      .returning({ userId: personSearches.userId });
-    if (counted.length === 0) return { outcome: "rate-limited" };
+  findOrgMembersByEmail: async ({ principal }, emails) => {
     const searched = emails.map((email) => ({ email, folded: foldCase(email) }));
     const found = await db
       .select({
@@ -327,15 +316,12 @@ export const createSqliteSharingStore = (db: Database): SharingStore => ({
       )
       .orderBy(memberships.createdAt, users.id);
     const peopleByEmail = Map.groupBy(found, ({ searchedEmail }) => searchedEmail);
-    return {
-      outcome: "found",
-      matches: emails.map((email) => ({
-        email,
-        people: (peopleByEmail.get(email) ?? []).map(({ memberSince, emailVerified, ...person }) =>
-          Object.assign(personFromRow(person), { memberSince, emailVerified }),
-        ),
-      })),
-    };
+    return emails.map((email) => ({
+      email,
+      people: (peopleByEmail.get(email) ?? []).map(({ memberSince, emailVerified, ...person }) =>
+        Object.assign(personFromRow(person), { memberSince, emailVerified }),
+      ),
+    }));
   },
 
   setGuestRole: async (access, userId, role) =>

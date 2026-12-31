@@ -338,7 +338,6 @@ CREATE TABLE `drafts` (
 	`diorama_id` text NOT NULL,
 	`base_version_id` text,
 	`revision` integer DEFAULT 0 NOT NULL,
-	`bytes_written` integer DEFAULT 0 NOT NULL,
 	`expires_at` integer NOT NULL,
 	CONSTRAINT `fk_drafts_grant_id_grants_id_fk` FOREIGN KEY (`grant_id`) REFERENCES `grants`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_drafts_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
@@ -602,26 +601,18 @@ CREATE INDEX `pending_consents_session_id_hash_index` ON `pending_consents` (`se
 
 CREATE INDEX `pending_consents_user_id_index` ON `pending_consents` (`user_id`);
 
-CREATE TABLE `person_searches` (
-	`user_id` text PRIMARY KEY,
-	`window_start` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
-	`count` integer NOT NULL,
-	CONSTRAINT `fk_person_searches_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
-);
-
-CREATE TABLE `sharing_proposals` (
+CREATE TABLE "sharing_proposals" (
 	`id` text PRIMARY KEY,
 	`diorama_id` text NOT NULL,
 	`proposed_by` text NOT NULL,
 	`grant_id` text NOT NULL,
 	`additions` text NOT NULL,
 	`status` text DEFAULT 'pending' NOT NULL,
-	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
 	`expires_at` integer NOT NULL,
 	CONSTRAINT `fk_sharing_proposals_diorama_id_dioramas_id_fk` FOREIGN KEY (`diorama_id`) REFERENCES `dioramas`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_sharing_proposals_proposed_by_users_id_fk` FOREIGN KEY (`proposed_by`) REFERENCES `users`(`id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_sharing_proposals_grant_id_grants_id_fk` FOREIGN KEY (`grant_id`) REFERENCES `grants`(`id`) ON DELETE CASCADE,
-	CONSTRAINT "sharing_proposals_status" CHECK("status" in ('pending', 'approved', 'denied', 'replaced'))
+	CONSTRAINT "sharing_proposals_status" CHECK("status" in ('pending', 'approved', 'denied'))
 );
 
 CREATE INDEX `sharing_proposals_diorama_id_index` ON `sharing_proposals` (`diorama_id`);
@@ -630,7 +621,7 @@ CREATE INDEX `sharing_proposals_expires_at_index` ON `sharing_proposals` (`expir
 
 CREATE INDEX `sharing_proposals_grant_id_index` ON `sharing_proposals` (`grant_id`);
 
-CREATE INDEX `sharing_proposals_proposed_by_created_at_index` ON `sharing_proposals` (`proposed_by`,`created_at`);
+CREATE INDEX `sharing_proposals_proposed_by_index` ON `sharing_proposals` (`proposed_by`);
 
 CREATE TABLE `spaces` (
 	`id` text PRIMARY KEY,

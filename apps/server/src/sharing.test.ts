@@ -9,7 +9,7 @@ import { commentLimits } from "@diorama-server/protocol/comment-limits";
 import { createPostgresStores } from "@diorama-server/storage-postgres/stores";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
 import { isORPCErrorJson } from "@orpc/client";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
@@ -805,12 +805,6 @@ describe("a shared diorama", () => {
       await signInToMcp(appFetch, allowed, "alice@example.com", undefined, {
         shares_from_chat: "on",
       });
-    });
-
-    beforeEach(async () => {
-      await getDb().$client.query(
-        "update sharing_proposals set created_at = created_at - interval '2 minutes'",
-      );
     });
 
     const proposeFrom = async (

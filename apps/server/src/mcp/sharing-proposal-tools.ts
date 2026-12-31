@@ -196,9 +196,6 @@ export const registerSharingProposalTools = (
         ...(everyone ? [{ to: { kind: "everyone" as const }, role }] : []),
       ];
       const proposed = await proposals.propose(diorama_id, additions);
-      if (proposed.outcome === "rate-limited") {
-        return failed("Too many sharing proposals in the last minute. Wait before you try again.");
-      }
       if (proposed.outcome !== "proposed") return refused(proposed);
       const { id, diorama } = proposed;
 

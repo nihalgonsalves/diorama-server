@@ -12,12 +12,9 @@ import { sharesWithGuests } from "../orgs/org-store.ts";
 import type { createInvitationService } from "./invitation-service.ts";
 import { emailsIn, type ProposedAccess, type SharingProposalStore } from "./proposal-store.ts";
 import { maxSharingEntries, subjectKey } from "./sharing-changes.ts";
-import { personSearchLimit } from "./sharing-service.ts";
 import type { AccessEntry, SharingStore } from "./sharing-store.ts";
 
 export const proposalLifetime = Temporal.Duration.from({ minutes: 15 });
-
-export const proposalRateLimit = { count: 10, per: Temporal.Duration.from({ minutes: 1 }) };
 
 export type SharingGrant = { sharesFromChat: boolean };
 
@@ -29,12 +26,8 @@ const entriesFor = async (
   additions: readonly ProposedAccess[],
 ): Promise<{ type: "certain"; entries: AccessEntry[] } | { type: "uncertain" }> => {
   const emails = emailsIn(additions);
-  const found =
-    emails.length === 0
-      ? { outcome: "found" as const, matches: [] }
-      : await sharing.findOrgMembersByEmail(access, emails, personSearchLimit);
-  if (found.outcome !== "found") return { type: "uncertain" };
-  const peopleByEmail = new Map(found.matches.map(({ email, people }) => [email, people]));
+  const matches = emails.length === 0 ? [] : await sharing.findOrgMembersByEmail(access, emails);
+  const peopleByEmail = new Map(matches.map(({ email, people }) => [email, people]));
 
   const entries: AccessEntry[] = [];
   for (const { to, role } of additions) {
@@ -68,7 +61,7 @@ export const createAgentProposalService =
 
     const find = async (access: DioramaAccess<"propose_sharing" | "share">, proposalId: string) => {
       const proposal = await proposals.findOwnLive(access, proposalId);
-      return proposal?.grantId !== grant.id || proposal.status === "replaced"
+      return proposal?.grantId !== grant.id
         ? { status: "ended" as const, additions: [] }
         : { status: proposal.status, additions: proposal.additions };
     };
@@ -88,11 +81,12 @@ export const createAgentProposalService =
         const access = await getAllowed(dioramaId, "propose_sharing");
         if (access.outcome !== "allowed") return access;
         const id = crypto.randomUUID();
-        const saved = await proposals.replacePending(
-          access,
-          { id, grantId: grant.id, additions, lifetime: proposalLifetime },
-          proposalRateLimit,
-        );
+        const saved = await proposals.replaceAll(access, {
+          id,
+          grantId: grant.id,
+          additions,
+          lifetime: proposalLifetime,
+        });
         return saved.outcome === "saved"
           ? { outcome: "proposed" as const, id, diorama: access.diorama }
           : saved;
