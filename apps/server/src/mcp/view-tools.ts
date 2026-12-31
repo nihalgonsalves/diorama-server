@@ -1,9 +1,10 @@
 import type { OrgMember } from "@diorama-server/core/auth/principal";
+import type { SharingGrant } from "@diorama-server/core/sharing/proposal-service";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { call, getRouter, isProcedure, ORPCError, traverseContractProcedures } from "@orpc/server";
 import { z } from "zod";
 
-import { viewToolName } from "../shared/api.ts";
+import { destructiveTag, viewToolName } from "../shared/api.ts";
 import { viewOutputFormOf } from "../shared/model-forms.ts";
 import type { ViewRouter } from "../view-router.ts";
 
@@ -11,9 +12,9 @@ import { appOnly, asSent, failed, guarded, succeeded } from "./tool-results.ts";
 
 const objectSchema = z.record(z.string(), z.unknown());
 
-const annotationsFor = (method: string | undefined) => ({
+const annotationsFor = ({ method, tags }: { method?: string; tags?: readonly string[] }) => ({
   readOnlyHint: method === "GET",
-  destructiveHint: method === "DELETE",
+  destructiveHint: method === "DELETE" || tags?.includes(destructiveTag) === true,
   idempotentHint: method === "GET" || method === "PUT" || method === "DELETE",
   openWorldHint: false,
 });
@@ -27,8 +28,14 @@ export const registerViewTools = (
   {
     router,
     principal,
+    grant,
     clientName,
-  }: { router: ViewRouter; principal: OrgMember; clientName: () => Promise<string> },
+  }: {
+    router: ViewRouter;
+    principal: OrgMember;
+    grant: SharingGrant;
+    clientName: () => Promise<string>;
+  },
 ) => {
   traverseContractProcedures({ router, path: [] }, ({ path }) => {
     const name = viewToolName(path);
@@ -47,13 +54,13 @@ export const registerViewTools = (
         inputSchema: asSent(inputSchema),
         // Clients that read only structured content need one even when there's nothing to say.
         outputSchema: form?.modelSchema ?? z.object({}),
-        annotations: annotationsFor(route.method),
+        annotations: annotationsFor(route),
         _meta: { ui: appOnly },
       },
       guarded(name, async (input: unknown) => {
         try {
           const output: unknown = await call(procedure, input, {
-            context: { principal, viaApp: await clientName() },
+            context: { principal, grant, viaApp: await clientName() },
           });
           return succeeded(objectSchema, objectSchema.parse(form?.forModel(output) ?? {}));
         } catch (error) {

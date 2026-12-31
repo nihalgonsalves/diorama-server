@@ -338,7 +338,7 @@ export const DioramaMenu = ({
   owner: string;
   inSpace: boolean;
   share: { label: string; onClick: () => void } | undefined;
-  move?: (() => void) | undefined;
+  move: { label: string; onClick: () => void } | undefined;
   showUserData?: (() => void) | undefined;
   leave?: { mutation: UseMutationResult<unknown, Error, void>; note: string } | undefined;
   title: string;
@@ -440,9 +440,9 @@ export const DioramaMenu = ({
                 </Menu.Item>
               )}
               {move && mayMove && (
-                <Menu.Item className={styles.item} onClick={move}>
+                <Menu.Item className={styles.item} onClick={move.onClick}>
                   <FolderInput className={iconStyle} />
-                  Move to…
+                  {move.label}
                 </Menu.Item>
               )}
               {showUserData && needsOwnUserDataDialog && (

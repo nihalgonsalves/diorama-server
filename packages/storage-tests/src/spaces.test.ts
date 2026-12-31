@@ -199,21 +199,55 @@ describe("a space's diorama", () => {
     const page = { limit: 1, offset: 0, query: undefined };
 
     const { dioramas } = actingAs(colleague);
+    await expect(dioramas.list({ ...page, spaceId, archived: false })).resolves.toMatchObject({
+      dioramas: [{ id: diorama.id }],
+    });
+    await expect(dioramas.list({ ...page, spaceId, archived: true })).resolves.toMatchObject({
+      dioramas: [{ id: archived.id }],
+    });
     await expect(
-      dioramas.listInSpace(spaceId, { ...page, archived: false }),
-    ).resolves.toMatchObject({ dioramas: [{ id: diorama.id }], hasNext: false });
-    await expect(dioramas.listInSpace(spaceId, { ...page, archived: true })).resolves.toMatchObject(
-      {
-        dioramas: [{ id: archived.id }],
-        hasNext: false,
-      },
-    );
-    await expect(
-      dioramas.listInSpace(spaceId, { ...page, archived: false, query: "missing" }),
+      dioramas.list({ ...page, spaceId, archived: false, query: "missing" }),
     ).resolves.toMatchObject({ dioramas: [] });
     await expect(
-      actingAs(engineer).dioramas.listInSpace(spaceId, { ...page, archived: false }),
+      actingAs(engineer).dioramas.list({ ...page, spaceId, archived: false }),
     ).resolves.toStrictEqual(notFound);
+  });
+
+  it("is found once among everything, and page by page in its space", async () => {
+    const { designer, engineer, spaceId, diorama } = await setUp();
+    const second = await publishInSpace(designer, spaceId);
+    const own = await publishTestPage(storage(), designer);
+    const { dioramas } = actingAs(designer);
+    const list = async (
+      args: Omit<Parameters<typeof dioramas.list>[0], "limit">,
+      person = designer,
+    ) => {
+      const listed = await actingAs(person).dioramas.list({ limit: 1, ...args });
+      if (listed.outcome !== "listed") return listed;
+      return { ids: listed.dioramas.map(({ id }) => id), cursor: listed.nextCursor };
+    };
+    const pagesOf = async (args: Parameters<typeof list>[0]) => {
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await list(cursor === undefined ? args : { cursor });
+        if (!("ids" in page)) throw new Error(page.outcome);
+        ids.push(...page.ids);
+        ({ cursor } = page);
+      } while (cursor !== undefined);
+      return ids.toSorted();
+    };
+
+    await expect(pagesOf({ scope: "all" })).resolves.toStrictEqual(
+      [diorama.id, second.id, own.id].toSorted(),
+    );
+    await expect(pagesOf({ spaceId })).resolves.toStrictEqual([diorama.id, second.id].toSorted());
+    await expect(list({ scope: "all" }, engineer)).resolves.toMatchObject({ ids: [] });
+    await expect(list({ scope: "owned", spaceId })).resolves.toMatchObject({ outcome: "invalid" });
+    const first = await list({ spaceId });
+    const cursor = "cursor" in first ? first.cursor : undefined;
+    await expect(list({ cursor, scope: "all" })).resolves.toMatchObject({ outcome: "invalid" });
+    await expect(list({ cursor }, engineer)).resolves.toStrictEqual(notFound);
   });
 
   it("is listed once deleted for everyone in the space, beside what they own", async () => {

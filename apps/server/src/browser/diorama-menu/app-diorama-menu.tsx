@@ -4,11 +4,11 @@ import { roleAllows } from "@diorama-server/core/auth/diorama-actions";
 import type { Role } from "@diorama-server/core/auth/roles";
 import { openPath } from "@diorama-server/core/content/content-hosts";
 import type { Visibility } from "@diorama-server/core/dioramas/diorama-store";
-import { orgPath, viewerPath } from "@diorama-server/core/orgs/org-paths";
+import { orgPath, spacesPath, viewerPath } from "@diorama-server/core/orgs/org-paths";
 import { type TypeId, uuidFromTypeId } from "@diorama-server/core/type-ids";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "waku/router/client";
+import { Link, useRouter } from "waku/router/client";
 
 import { downloadPath } from "../../shared/downloads.ts";
 import { thumbnailPath } from "../../shared/thumbnails.ts";
@@ -20,12 +20,13 @@ import { refusalReason } from "../refusal-reason.ts";
 import { ProposalDialog } from "../sharing/proposal-dialog.tsx";
 import { ShareDialog } from "../sharing/share-dialog.tsx";
 import { UserDataDialog } from "../sharing/user-data-dialog.tsx";
-import { setShareLink, useLinkedProposal, useShareLink } from "../shell/shell-url.ts";
+import { setLinkedDialog, useLinkedDialog, useLinkedProposal } from "../shell/shell-url.ts";
 import { MoveDialog, type MovedTo } from "../spaces/move-dialog.tsx";
 import { StepsDialog } from "../steps-dialog.tsx";
 import { notify } from "../toasts.tsx";
 import { useRefreshUnlessLive } from "../use-refresh-unless-live.ts";
 import { linkedVersionId, type VersionChoice } from "../versions.ts";
+import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { type DioramaDetails, DioramaMenu, type EditedDetails } from "./diorama-menu.tsx";
 import { installSteps } from "./install-steps.ts";
@@ -74,14 +75,19 @@ export const AppDioramaMenu = ({
   versionChoice?: VersionChoice | undefined;
 }) => {
   const router = useRouter();
-  const shareLinked = useShareLink();
+  const linkedDialog = useLinkedDialog();
   const linkedProposal = useLinkedProposal();
-  const [sharingHere, setSharingHere] = useState(false);
-  const [dialog, setDialog] = useState<"move" | "user-data">();
+  const [dialogHere, setDialogHere] = useState<"share" | "move">();
+  const [showsUserData, setShowsUserData] = useState(false);
   const inShell = place === "shell";
-  const sharing = (inShell ? shareLinked : sharingHere) && roleAllows(role, "share");
+  const dialog = inShell ? linkedDialog : dialogHere;
+  const sharing = dialog === "share" && roleAllows(role, "share");
+  const moving = dialog === "move" && hasSpaces && roleAllows(role, "move");
   const proposalId = inShell ? linkedProposal : undefined;
-  const setSharing = inShell ? setShareLink : setSharingHere;
+  const setDialog = inShell ? setLinkedDialog : setDialogHere;
+  const closeDialog = () => {
+    setDialog(undefined);
+  };
   const refreshUnlessLive = useRefreshUnlessLive();
   const unmounted = useRef(false);
   useEffect(() => {
@@ -208,18 +214,21 @@ export const AppDioramaMenu = ({
         share={{
           label: "Share…",
           onClick: () => {
-            setSharing(true);
+            setDialog("share");
           },
         }}
         move={
           hasSpaces
-            ? () => {
-                setDialog("move");
+            ? {
+                label: "Move to…",
+                onClick: () => {
+                  setDialog("move");
+                },
               }
             : undefined
         }
         showUserData={() => {
-          setDialog("user-data");
+          setShowsUserData(true);
         }}
         leave={
           sharedWithYou && role !== "manager"
@@ -247,7 +256,7 @@ export const AppDioramaMenu = ({
         duplication={duplication}
         pinning={pinning}
         versionChoice={versionChoice}
-        isCallerDialogOpen={sharing || dialog !== undefined || stepsShown !== undefined}
+        isCallerDialogOpen={sharing || moving || showsUserData || stepsShown !== undefined}
         onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
         copyLink={() => {
           copyAppLink(viewerPath(orgSlug, id, linkedVersionId(versionChoice)));
@@ -267,23 +276,38 @@ export const AppDioramaMenu = ({
           }}
         />
       )}
-      {dialog === "move" && (
+      {moving && (
         <MoveDialog
+          moving={orpc.moving}
           dioramaId={id}
           title={title}
           orgSlug={homeOrgSlug}
-          onMoved={showToggled}
-          onClose={() => {
-            setDialog(undefined);
+          noSpaces={
+            <>
+              You can’t use any spaces yet. Create one in{" "}
+              <Link to={spacesPath(homeOrgSlug)}>Spaces</Link>.
+            </>
+          }
+          onMoved={({ name, path, movedTo }) => {
+            notify(`Moved “${withVisibleCharacters(title)}” to ${name}.`, {
+              action: {
+                label: "Open",
+                onClick: () => {
+                  open(path);
+                },
+              },
+            });
+            showToggled(movedTo);
           }}
+          onClose={closeDialog}
         />
       )}
-      {dialog === "user-data" && (
+      {showsUserData && (
         <UserDataDialog
           dioramaId={id}
           title={title}
           onClose={() => {
-            setDialog(undefined);
+            setShowsUserData(false);
           }}
         />
       )}
@@ -293,11 +317,9 @@ export const AppDioramaMenu = ({
           dioramaId={id}
           proposalId={proposalId}
           title={title}
-          onClose={() => {
-            setSharing(false);
-          }}
+          onClose={closeDialog}
           onOpenSettings={() => {
-            setSharing(true);
+            setDialog("share");
           }}
         />
       )}
@@ -306,9 +328,7 @@ export const AppDioramaMenu = ({
           dioramaId={id}
           title={title}
           linkPath={viewerPath(orgSlug, id)}
-          onClose={() => {
-            setSharing(false);
-          }}
+          onClose={closeDialog}
         />
       )}
     </>

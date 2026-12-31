@@ -20,6 +20,7 @@ import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-del
 import type { OrgStore } from "./orgs/org-store.ts";
 import { createSpaceService } from "./orgs/space-service.ts";
 import type { SpaceStore } from "./orgs/space-store.ts";
+import { createChatMoveService } from "./sharing/chat-move-service.ts";
 import { createInvitationService, type SendInvitation } from "./sharing/invitation-service.ts";
 import type { InvitationStore } from "./sharing/invitation-store.ts";
 import { createAgentProposalService } from "./sharing/proposal-service.ts";
@@ -77,6 +78,7 @@ export const createServices = ({
     sendInvitation &&
     createInvitationService({ dioramas, invitations, proposals, sharing, sendInvitation });
   const dioramasFor = createDioramaService({ dioramas, files, drafts, comments, changes });
+  const spacesFor = createSpaceService({ orgs, spaces });
   return {
     dioramasFor,
     draftAccess: createDraftAccess({ drafts, dioramasFor }),
@@ -100,7 +102,8 @@ export const createServices = ({
       invitationsFor,
     }),
     invitationsFor,
-    spacesFor: createSpaceService({ orgs, spaces }),
+    chatMovesFor: createChatMoveService({ dioramas, sharing, orgs, spacesFor }),
+    spacesFor,
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

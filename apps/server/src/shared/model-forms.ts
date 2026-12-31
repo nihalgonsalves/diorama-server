@@ -12,6 +12,7 @@ import {
   modelCommentListSchema,
   type Reply,
 } from "./comments.ts";
+import { moveDestinationsSchema } from "./moving.ts";
 import {
   authored,
   type Authorship,
@@ -89,6 +90,7 @@ const viewOutputForms = [
   modelForm(commentListSchema, modelCommentListSchema, commentListForModel, commentListForPeople),
   sameForm(commentIdSchema),
   sameForm(authorshipSchema),
+  sameForm(moveDestinationsSchema),
 ];
 
 /** Some clients show the view's tools to the model, so comments are fenced in them and the view undoes it. */

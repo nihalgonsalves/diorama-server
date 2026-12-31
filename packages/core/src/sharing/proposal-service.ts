@@ -19,7 +19,9 @@ export const proposalLifetime = Temporal.Duration.from({ minutes: 15 });
 
 export const proposalRateLimit = { count: 10, per: Temporal.Duration.from({ minutes: 1 }) };
 
-export type ProposingGrant = { id: string; sharesFromChat: boolean };
+export type SharingGrant = { sharesFromChat: boolean };
+
+export type ProposingGrant = SharingGrant & { id: string };
 
 const entriesFor = async (
   sharing: SharingStore,

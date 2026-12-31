@@ -9,6 +9,7 @@ import type { DioramaOwner } from "../auth/diorama-owner.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { DioramaLocation } from "../content/file-store.ts";
 import type { DataRules } from "../data/data-rules.ts";
+import type { Org } from "../orgs/org-store.ts";
 
 import type { PageMetadata } from "./page-metadata.ts";
 
@@ -30,6 +31,7 @@ export type Diorama = {
   id: string;
   orgId: string;
   orgSlug: string;
+  orgKind: Org["kind"];
   owner: DioramaOwner;
   currentVersion: DioramaVersion;
   updatedAt: Temporal.Instant;
@@ -64,9 +66,12 @@ export type StoredFile = DioramaLocation & { sha256: string };
 
 export type DeletionLease = { id: string; files: StoredFile[] };
 
-/** A space's audience alone doesn't put a diorama in these lists. `listInSpace` lists those. */
+/** A space's audience alone doesn't put a diorama in these lists. */
 export const listScopes = ["direct", "owned", "shared", "everyone"] as const;
 export type ListScope = (typeof listScopes)[number];
+
+export const lookupScopes = [...listScopes, "all"] as const;
+export type LookupScope = (typeof lookupScopes)[number];
 
 export type DioramaPageCursor = { updatedAt: Temporal.Instant; id: string };
 
@@ -113,15 +118,24 @@ export type DioramaStore = {
       offset?: number;
       terms: readonly string[];
       archived: boolean;
-      scope: ListScope;
+      scope: LookupScope;
     },
   ) => Promise<DioramaForMember[]>;
   /** Most recently updated first. */
   listInSpace: (
     principal: Principal,
     spaceId: string,
-    page: { limit: number; offset: number; terms: readonly string[]; archived: boolean },
-  ) => Promise<{ outcome: "listed"; dioramas: DioramaForMember[] } | NotFound>;
+    page: {
+      limit: number;
+      after?: DioramaPageCursor | undefined;
+      offset?: number;
+      terms: readonly string[];
+      archived: boolean;
+    },
+  ) => Promise<
+    | { outcome: "listed"; space: { id: string; name: string }; dioramas: DioramaForMember[] }
+    | NotFound
+  >;
   /** Most recently pinned first. Omits archived dioramas. */
   listPinnedBy: (principal: Principal, limit: number) => Promise<DioramaForMember[]>;
   setPinned: (access: DioramaAccess<"read">, pinned: boolean) => Promise<void>;

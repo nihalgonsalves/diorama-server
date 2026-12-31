@@ -74,6 +74,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
     owner,
     inSpace,
     url,
+    moveUrl,
     versionId,
     title,
     authorship,
@@ -282,6 +283,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
             owner={owner}
             inSpace={inSpace}
             url={url}
+            moveUrl={moveUrl}
             versionId={versionId}
             title={title}
             authorship={authorship}

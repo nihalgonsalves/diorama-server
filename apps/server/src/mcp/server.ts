@@ -29,6 +29,7 @@ import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
 import { registerSharingProposalTools } from "./sharing-proposal-tools.ts";
+import { registerSpaceTools } from "./space-tools.ts";
 import { memberSummary, summariseWith } from "./summaries.ts";
 import { registerViewerResources, type ViewerResources, viewerMeta } from "./view-resource.ts";
 import { registerViewTools } from "./view-tools.ts";
@@ -70,6 +71,7 @@ export const createMcpServer = async ({
   commentEventsFor,
   dataFor,
   proposalsFor,
+  chatMovesFor,
   orgs,
   viewRouter,
   clientNames,
@@ -86,6 +88,7 @@ export const createMcpServer = async ({
   commentEventsFor: Services["commentEventsFor"];
   dataFor: Services["dataFor"];
   proposalsFor: Services["proposalsFor"];
+  chatMovesFor: Services["chatMovesFor"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -141,14 +144,24 @@ export const createMcpServer = async ({
   registerViewTools(server, {
     router: viewRouter,
     principal,
+    grant: { sharesFromChat },
     clientName: async () => clientNameOr("Unnamed app"),
   });
 
+  const summarise = summariseWith(config, principal);
   registerSharingProposalTools(server, {
     proposals: proposalsFor(principal, { id: grantId, sharesFromChat }),
     orgKind,
-    summarise: summariseWith(config, principal),
+    summarise,
   });
+  if (orgKind === "team") {
+    registerSpaceTools(server, {
+      config,
+      principal,
+      moves: chatMovesFor(principal, { sharesFromChat }),
+      summarise,
+    });
+  }
 
   if (config.nodeEnv !== "production") {
     server.registerTool(

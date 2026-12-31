@@ -5,6 +5,6 @@ export const forbiddenMessage = ({ role, minimumRole }: Forbidden) => {
     return `This needs the ${minimumRole} role on the diorama, and your role on it is ${role}.`;
   }
   return role === "manager"
-    ? "Only a person who owns a diorama can do this. A space owns this diorama."
+    ? "A space owns this diorama, so nobody can share it or delete it permanently. The space decides who can open it."
     : `Only the diorama's owner can do this, and your role on it is ${role}.`;
 };

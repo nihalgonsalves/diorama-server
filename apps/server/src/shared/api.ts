@@ -79,6 +79,8 @@ export const versionListSchema = z.object({
   versions: z.array(versionEntrySchema).describe("The newest versions, newest first."),
 });
 
+export const destructiveTag = "destructive";
+
 export const viewContract = {
   dioramas: {
     versions: procedure
@@ -198,6 +200,29 @@ export const viewContract = {
         description: "The user deletes one of their own comments.",
       })
       .input(commentIdInputSchema),
+  },
+  moving: {
+    destinations: procedure
+      .errors({ NEEDS_BROWSER: { status: 409 } })
+      .route({
+        method: "GET",
+        path: "/dioramas/{diorama_id}/destinations",
+        summary: "List spaces to move to",
+        description: "The spaces that the user can move one of their dioramas to.",
+      })
+      .input(dioramaIdInputSchema)
+      .output(moveDestinationsSchema),
+    move: procedure
+      .errors({ SPACE_NOT_USABLE: { status: 409 }, NEEDS_BROWSER: { status: 409 } })
+      .route({
+        method: "PUT",
+        path: "/dioramas/{diorama_id}/owner",
+        tags: [destructiveTag],
+        successStatus: 204,
+        summary: "Move diorama",
+        description: "The user moves one of their dioramas to a space that they chose in the view.",
+      })
+      .input(moveInputSchema),
   },
 };
 
@@ -413,17 +438,6 @@ export const apiContract = {
     change: procedure
       .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
       .input(changeSpaceInputSchema),
-  },
-  /** Keep out of views. Only a person in their browser can move a diorama. */
-  moving: {
-    destinations: procedure
-      .route({ method: "GET", path: "/dioramas/{diorama_id}/destinations" })
-      .input(dioramaIdInputSchema)
-      .output(moveDestinationsSchema),
-    move: procedure
-      .route({ method: "PUT", path: "/dioramas/{diorama_id}/owner", successStatus: 204 })
-      .errors({ SPACE_NOT_USABLE: { status: 409 } })
-      .input(moveInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

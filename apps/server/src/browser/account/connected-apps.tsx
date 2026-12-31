@@ -1,5 +1,6 @@
 "use client";
 
+import type { Org } from "@diorama-server/core/orgs/org-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plug } from "lucide-react";
 import { useState } from "react";
@@ -35,10 +36,12 @@ const activityOf = (app: ConnectedApp, now: Temporal.Instant, timeZone: string) 
 
 export const ConnectedApps = ({
   appName,
+  orgKind,
   rendered,
   mcpUrl,
 }: {
   appName: string;
+  orgKind: Org["kind"];
   rendered: Rendered<ConnectedApp[]>;
   mcpUrl: string;
 }) => {
@@ -104,7 +107,11 @@ export const ConnectedApps = ({
                   {app.connections > 1 && (
                     <span className={pillStyle}>{app.connections} connections</span>
                   )}
-                  {app.shares_from_chat && <span className={pillStyle}>Can share from chat</span>}
+                  {app.shares_from_chat && (
+                    <span className={pillStyle}>
+                      {orgKind === "team" ? "Can share and move from chat" : "Can share from chat"}
+                    </span>
+                  )}
                 </>
               }
               detail={activityOf(app, now, timeZone)}

@@ -6,7 +6,7 @@ import { atom, createStore } from "jotai";
 import type { z } from "zod";
 
 import type { ClientInfo } from "../../shared/client-info.ts";
-import type { dioramaSummarySchema } from "../../shared/diorama-tools.ts";
+import type { dioramaSummarySchema, listDioramasOutputSchema } from "../../shared/diorama-tools.ts";
 import type { ListLayout } from "../../shared/list-layout.ts";
 import type { ListSearch } from "../../shared/list-search.ts";
 import type { Authorship } from "../../shared/untrusted.ts";
@@ -24,6 +24,7 @@ export type ShownDiorama = {
   owner: string;
   inSpace: boolean;
   url: string;
+  moveUrl: string | undefined;
   versionId: TypeId<"ver">;
   title: string;
   description: string | undefined;
@@ -36,6 +37,7 @@ export type ShownDiorama = {
 };
 
 export type DioramaSummary = z.infer<typeof dioramaSummarySchema>;
+export type DioramaList = z.infer<typeof listDioramasOutputSchema>;
 
 export const shownDiorama = (
   {
@@ -44,6 +46,7 @@ export const shownDiorama = (
     owner,
     in_space: inSpace,
     url,
+    move_url: moveUrl,
     title,
     description,
     pinned,
@@ -59,6 +62,7 @@ export const shownDiorama = (
   owner,
   inSpace: inSpace ?? false,
   url,
+  moveUrl,
   versionId: version.id,
   authorship: version,
   title,
@@ -66,10 +70,13 @@ export const shownDiorama = (
   shownBy,
 });
 
+export type ViewSearch = ListSearch & { space?: DioramaList["space"] };
+
 export type Screen =
   | { kind: "loading" }
   | { kind: "status"; message: string }
   | { kind: "list"; tellModel: boolean }
+  | { kind: "spaces" }
   | { kind: "diorama"; diorama: ShownDiorama }
   | { kind: "card"; diorama: DioramaSummary }
   | { kind: "debug"; clientInfo: ClientInfo }
@@ -80,11 +87,11 @@ export const viewQueryClient = createQueryClient();
 
 export const screenAtom = atom<Screen>({ kind: "loading" });
 
-export const listSearchAtom = atom<ListSearch>();
+export const listSearchAtom = atom<ViewSearch>();
 
 export const pickedListLayoutAtom = atom<ListLayout>();
 
-export const listStartAtom = atom<{ search: ListSearch; start: number }>();
+export const listStartAtom = atom<{ search: ViewSearch; start: number }>();
 
 export const hostCapabilitiesAtom = atom<ReturnType<App["getHostCapabilities"]>>();
 export const hostVersionAtom = atom<ReturnType<App["getHostVersion"]>>();

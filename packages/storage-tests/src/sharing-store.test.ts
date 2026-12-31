@@ -5,8 +5,8 @@ import { isOwnedBy } from "@diorama-server/core/auth/diorama-owner";
 import { type OrgMember, orgUserOf, type Principal } from "@diorama-server/core/auth/principal";
 import {
   type DioramaForMember,
-  type ListScope,
-  listScopes,
+  lookupScopes,
+  type LookupScope,
 } from "@diorama-server/core/dioramas/diorama-store";
 import { proposalRateLimit } from "@diorama-server/core/sharing/proposal-service";
 import { personSearchLimit } from "@diorama-server/core/sharing/sharing-service";
@@ -342,7 +342,7 @@ describe("listing agrees with authorize", () => {
     if (!person) throw new Error(`Nobody is the ${name}`);
     const store = storage().dioramas;
     const limit = dioramaIds.length;
-    const listed = async (scope: ListScope, archived: boolean) =>
+    const listed = async (scope: LookupScope, archived: boolean) =>
       store.listVisibleTo(person, { limit, after: undefined, terms: [], archived, scope });
     const live = await Promise.all(dioramaIds.map(async (id) => store.getDiorama(id, person)));
     const readable = live.filter(
@@ -353,13 +353,14 @@ describe("listing agrees with authorize", () => {
         ? await storage().rows.find("guestAccess", { userId: person.id })
         : await storage().rows.find("dioramaAccess", { subject: "person", userId: person.id });
     const ownEntries = new Set(entries.map((entry) => entry["dioramaId"]));
-    const isIn: Record<ListScope, (diorama: DioramaForMember) => boolean> = {
+    const isIn: Record<LookupScope, (diorama: DioramaForMember) => boolean> = {
       direct: (diorama) => isOwnedBy(diorama, person.id) || ownEntries.has(diorama.id),
       owned: (diorama) => isOwnedBy(diorama, person.id),
       shared: (diorama) => !isOwnedBy(diorama, person.id) && ownEntries.has(diorama.id),
       everyone: (diorama) => !isIn.direct(diorama),
+      all: () => true,
     };
-    const expected = (scope: ListScope, archived: boolean) =>
+    const expected = (scope: LookupScope, archived: boolean) =>
       ids(
         readable
           .filter((diorama) => diorama !== undefined)
@@ -368,7 +369,7 @@ describe("listing agrees with authorize", () => {
 
     expect(readable.length > 0).toBe(name === "member" || name === "guest");
     for (const archived of [false, true]) {
-      for (const scope of listScopes) {
+      for (const scope of lookupScopes) {
         expect(ids(await listed(scope, archived)), scope).toStrictEqual(expected(scope, archived));
       }
     }

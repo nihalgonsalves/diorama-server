@@ -84,6 +84,9 @@ export const nameOfUser = (userId: PgColumn, viewerOrgId: string) =>
 export const slugOfOrg = (orgId: PgColumn) =>
   sql`(select ${orgs.slug} from ${orgs} where ${orgs.id} = ${orgId})`.mapWith(orgs.slug);
 
+export const kindOfOrg = (orgId: PgColumn) =>
+  sql`(select ${orgs.kind} from ${orgs} where ${orgs.id} = ${orgId})`.mapWith(orgs.kind);
+
 export const liveGrantOf = (token: MembershipColumns & { grantId: PgColumn | string }) =>
   and(eq(grants.id, token.grantId), sameMembership(grants, token), isLive(grants.expiresAt));
 

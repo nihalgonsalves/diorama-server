@@ -17,11 +17,12 @@ import type {
   DeletedDiorama,
   DioramaVersion,
   Contributor,
-  ListScope,
+  LookupScope,
   StoredFile,
   VersionFile,
 } from "@diorama-server/core/dioramas/diorama-store";
 import type { PageMetadata } from "@diorama-server/core/dioramas/page-metadata";
+import type { Org } from "@diorama-server/core/orgs/org-store";
 import { personalOrgLimits } from "@diorama-server/core/orgs/personal-org-limits";
 import {
   and,
@@ -64,6 +65,7 @@ import {
   nameOfUser,
   sameMembership,
   slugOfOrg,
+  kindOfOrg,
   versionOf,
 } from "./columns.ts";
 import { resolveThreads } from "./comment-store.ts";
@@ -109,6 +111,7 @@ const dioramaRowColumns = {
   id: dioramas.id,
   orgId: dioramas.orgId,
   orgSlug: slugOfOrg(dioramas.orgId),
+  orgKind: kindOfOrg(dioramas.orgId),
   owner: ownerOf(dioramas),
   updatedAt: dioramas.updatedAt,
   archivedAt: dioramas.archivedAt,
@@ -140,8 +143,8 @@ const containsEach = (terms: readonly string[]) =>
 
 type DioramaRow = Pick<
   typeof dioramas.$inferSelect,
-  Exclude<keyof typeof dioramaRowColumns, "orgSlug" | "owner">
-> & { orgSlug: string; owner: DioramaOwner };
+  Exclude<keyof typeof dioramaRowColumns, "orgSlug" | "orgKind" | "owner">
+> & { orgSlug: string; orgKind: Org["kind"]; owner: DioramaOwner };
 type VersionRow = Pick<
   typeof dioramaVersions.$inferSelect,
   Exclude<keyof ReturnType<typeof versionColumnsFor>, "contentContributors">
@@ -448,11 +451,12 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
 
   listVisibleTo: async (principal, { limit, after, offset = 0, terms, archived, scope }) => {
     const { ownership, ownEntry, guest, onlyEveryonesEntry } = readableThrough(db, principal);
-    const conditions: Record<ListScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
+    const conditions: Record<LookupScope, [SQL | undefined, ...(SQL | undefined)[]]> = {
       direct: [ownership, ownEntry, guest],
       owned: [ownership],
       shared: [ownEntry, guest],
       everyone: [onlyEveryonesEntry],
+      all: [ownership, ownEntry, guest, onlyEveryonesEntry, isInUsableSpace(db, principal)],
     };
     const page = newestIds(
       db,
@@ -471,7 +475,12 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
     return rows.map(dioramaForMember);
   },
 
-  listInSpace: async (principal, spaceId, { limit, offset, terms, archived }) => {
+  listInSpace: async (principal, spaceId, { limit, after, offset = 0, terms, archived }) => {
+    const [space] = await db
+      .select({ id: spaces.id, name: spaces.name })
+      .from(spaces)
+      .where(and(eq(spaces.id, spaceId), isUsableBy(principal)));
+    if (!space) return notFound;
     const rows = await selectDioramas(
       db,
       principal,
@@ -479,16 +488,14 @@ export const createSqliteDioramaStore = (db: Database): DioramaStore => ({
         eq(dioramas.spaceId, spaceId),
         isInUsableSpace(db, principal),
         archived ? isNotNull(dioramas.archivedAt) : isNull(dioramas.archivedAt),
+        after && isPairBefore([dioramas.updatedAt, dioramas.id], [after.updatedAt, after.id]),
         terms.length > 0 ? containsEach(terms) : undefined,
       ),
     )
       .orderBy(desc(dioramas.updatedAt), desc(dioramas.id))
       .limit(limit)
       .offset(offset);
-    const isUsable =
-      rows.length > 0 ||
-      (await db.$count(spaces, and(eq(spaces.id, spaceId), isUsableBy(principal)))) > 0;
-    return isUsable ? { outcome: "listed", dioramas: rows.map(dioramaForMember) } : notFound;
+    return { outcome: "listed", space, dioramas: rows.map(dioramaForMember) };
   },
 
   listPinnedBy: async (principal, limit) => {

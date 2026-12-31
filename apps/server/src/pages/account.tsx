@@ -37,9 +37,10 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
   const { appName, principal, orgRole, sessionIdHash, data, mcpUrl, accountDeletion } =
     signedInPageContext();
   const { id, name, email, subject, groups } = principal;
-  const [apps, browsers] = await Promise.all([
+  const [apps, browsers, org] = await Promise.all([
     data.connectedApps(principal),
     data.signedInBrowsers(principal, sessionIdHash),
+    data.orgOf(principal),
   ]);
   const at = Temporal.Now.instant().toString();
   return (
@@ -79,7 +80,12 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
           )}
         </CardRows>
       </Section>
-      <ConnectedApps appName={appName} rendered={{ data: apps, at }} mcpUrl={mcpUrl.href} />
+      <ConnectedApps
+        appName={appName}
+        orgKind={org.kind}
+        rendered={{ data: apps, at }}
+        mcpUrl={mcpUrl.href}
+      />
       <SignedInBrowsers appName={appName} rendered={{ data: browsers, at }} />
       {accountDeletion === "offered" && (
         <DeleteAccount

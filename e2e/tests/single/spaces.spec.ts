@@ -1,10 +1,14 @@
 import { spacesPath } from "@diorama-server/core/orgs/org-paths";
+import { moveDioramaOutputSchema } from "@diorama-server/server/shared/moving";
+import type { Page } from "@playwright/test";
 
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
-import { publish } from "../../src/mcp.ts";
+import { showInHost } from "../../src/host.ts";
+import { callTool, connectMcp, publish } from "../../src/mcp.ts";
 import { chooseFromMenu } from "../../src/menus.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl, orgSlug } from "../../src/stack.ts";
+import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
 const spacesUrl = new URL(spacesPath(orgSlug), appUrl).href;
 
@@ -114,4 +118,85 @@ test("a diorama moves into a space, where others use it, and back out", async ({
 
   const response = await page.goto(diorama.url);
   expect(response?.status()).toBe(404);
+});
+
+const createSpace = async (page: Page, name: string) => {
+  await openSignedIn(page, spacesUrl, alice);
+  await page.getByRole("button", { name: "New space" }).click();
+  const creating = page.getByRole("dialog", { name: "New space" });
+  await creating.getByRole("textbox", { name: "Name" }).fill(name);
+  await creating.getByRole("button", { name: "Create space" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+};
+
+test("an agent's link opens the move dialog, which ignores clicks made too fast", async ({
+  page,
+  mcp,
+}) => {
+  const name = `Linked ${crypto.randomUUID()}`;
+  const title = `Moving ${crypto.randomUUID()}`;
+  const client = await mcp(alice);
+  const diorama = await publish(client, "<h1>Plan</h1>", title);
+  await createSpace(page, name);
+  const { move_url: moveUrl = "" } = await callTool(
+    client,
+    moveDioramaOutputSchema,
+    "move_diorama",
+    { diorama_id: diorama.id },
+  );
+  await page.goto(moveUrl);
+  const moving = page.getByRole("dialog", { name: `Move “${title}”` });
+  await moving.getByRole("radio", { name }).check();
+  const confirm = moving.getByRole("button", { name: "Move", exact: true });
+  await expectToIgnoreFastClicks(confirm);
+  await confirm.click();
+  await expect(moving).toBeHidden();
+  await expect(page).toHaveURL(diorama.url);
+});
+
+test("the chat view lists spaces, and moves a diorama into one if the app may", async ({
+  page,
+  browser,
+}) => {
+  const name = `Chat ${crypto.randomUUID()}`;
+  const title = `Moving ${crypto.randomUUID()}`;
+  await createSpace(page, name);
+  const [allowed, unallowed] = await Promise.all([
+    connectMcp(browser, alice, { allowsSharing: true }),
+    connectMcp(browser, alice),
+  ]);
+  await publish(allowed.client, "<h1>Plan</h1>", title);
+
+  await using refusedContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  const refused = await showInHost(await refusedContext.newPage(), unallowed.client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    capabilities: { openLinks: {} },
+  });
+  await chooseFromMenu(refused.view, title, "Move to…");
+  await expect(
+    refused.view.getByRole("dialog").getByRole("button", { name: "Open in the browser" }),
+  ).toBeVisible();
+
+  const { view, events } = await showInHost(page, allowed.client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    capabilities: { updateModelContext: { text: {} } },
+  });
+  await chooseFromMenu(view, title, "Move to…");
+  const moving = view.getByRole("dialog", { name: `Move “${title}”` });
+  await moving.getByRole("radio", { name }).check();
+  await moving.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(moving).toBeHidden();
+  await view.getByRole("button", { name: "Spaces" }).click();
+  await view.getByRole("button", { name }).click();
+  await expect(view.getByRole("heading", { name })).toBeVisible();
+  await expect(view.getByRole("link", { name: title })).toBeVisible();
+  await expect.poll(() => JSON.stringify(events)).toContain("dioramas in the space");
+
+  await view.getByRole("searchbox", { name: `Search ${name}` }).fill("missing");
+  await expect(view.getByText(`No results for “missing” in ${name}.`)).toBeVisible();
+  await view.getByRole("button", { name: "Clear search" }).click();
+  await expect(view.getByRole("link", { name: title })).toBeVisible();
+  await Promise.all([allowed.client.close(), unallowed.client.close()]);
 });

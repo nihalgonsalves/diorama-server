@@ -4,11 +4,13 @@ import { orgSlugIn } from "@diorama-server/core/orgs/org-paths";
 import { type TypeId, uuidFromTypeId } from "@diorama-server/core/type-ids";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
+import { useState } from "react";
 
 import { downloadPath } from "../../shared/downloads.ts";
 import { shareHash } from "../../shared/share-hash.ts";
 import type { Authorship, ModelText } from "../../shared/untrusted.ts";
 import { type DioramaDetails, DioramaMenu } from "../diorama-menu/diorama-menu.tsx";
+import { type Destination, MoveDialog } from "../spaces/move-dialog.tsx";
 import type { VersionChoice } from "../versions.ts";
 
 import { viewApi } from "./app.ts";
@@ -16,10 +18,12 @@ import { cachedDioramaList, reloadDioramaLists } from "./diorama-list-query.ts";
 import { openThroughHost } from "./host-refusal.tsx";
 import {
   listSummary,
+  spaceForModel,
   titleForModel,
   updateListContext,
   updatePageContext,
 } from "./model-context.ts";
+import { OpenInBrowser } from "./open-in-browser.tsx";
 import {
   hostCapabilitiesAtom,
   listSearchAtom,
@@ -29,12 +33,16 @@ import {
   viewStore,
 } from "./state.ts";
 
+const movesInBrowser =
+  "This app can’t move this diorama from chat. You can move it in the browser.";
+
 export const ViewDioramaMenu = ({
   id,
   role,
   owner,
   inSpace,
   url,
+  moveUrl,
   versionId,
   title,
   authorship,
@@ -49,6 +57,7 @@ export const ViewDioramaMenu = ({
   owner: string;
   inSpace: boolean;
   url: string;
+  moveUrl: string | undefined;
   versionId: TypeId<"ver">;
   title: string;
   authorship: Authorship;
@@ -68,6 +77,27 @@ export const ViewDioramaMenu = ({
     updateListContext(
       listed === undefined ? change : [...change, "\n", ...listSummary(listed)],
     ).catch(console.error);
+  };
+
+  const [isMoving, setIsMoving] = useState(false);
+  const showMoved = async ({ to, name, movedTo }: Destination) => {
+    const screen = viewStore.get(screenAtom);
+    if (screen.kind === "diorama" && screen.diorama.id === id) {
+      viewStore.set(screenAtom, {
+        kind: "diorama",
+        diorama: { ...screen.diorama, ...movedTo, role: "manager" },
+      });
+    }
+    await reloadDioramaLists(queryClient);
+    if (screen.kind === "list" && to.type === "space") {
+      tellListedModel([
+        "The person moved ",
+        ...titled,
+        " to ",
+        ...spaceForModel({ id: to.space_id, name }),
+        " in the view.",
+      ]);
+    }
   };
 
   const deletion = useMutation({
@@ -162,52 +192,95 @@ export const ViewDioramaMenu = ({
   });
 
   return (
-    <DioramaMenu
-      role={role}
-      owner={owner}
-      inSpace={inSpace}
-      title={title}
-      description={description}
-      pinned={pinned}
-      archived={archived}
-      archiving={archiving}
-      deletion={deletion}
-      update={update}
-      duplication={duplication}
-      pinning={pinning}
-      versionChoice={versionChoice}
-      onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
-      share={
-        canOpenLinks
-          ? {
-              label: "Share in the browser…",
-              onClick: () => {
-                openThroughHost(`${url}${shareHash}`);
-              },
-            }
-          : undefined
-      }
-      openCurrentVersion={
-        canOpenLinks
-          ? {
-              open: () => {
-                const link = new URL(openPath(uuidFromTypeId(id)), url).href;
-                openThroughHost(link);
-              },
-            }
-          : undefined
-      }
-      // The view's frame can't download: the person's browser does, signed in there.
-      download={
-        canOpenLinks && orgSlug !== undefined
-          ? {
-              open: () => {
-                const link = new URL(downloadPath(orgSlug, id, versionId), url).href;
-                openThroughHost(link, "download");
-              },
-            }
-          : undefined
-      }
-    />
+    <>
+      <DioramaMenu
+        role={role}
+        owner={owner}
+        inSpace={inSpace}
+        title={title}
+        description={description}
+        pinned={pinned}
+        archived={archived}
+        archiving={archiving}
+        deletion={deletion}
+        update={update}
+        duplication={duplication}
+        pinning={pinning}
+        versionChoice={versionChoice}
+        onMenuOrDialogOpenChange={onMenuOrDialogOpenChange}
+        share={
+          canOpenLinks
+            ? {
+                label: "Share in the browser…",
+                onClick: () => {
+                  openThroughHost(`${url}${shareHash}`);
+                },
+              }
+            : undefined
+        }
+        move={
+          moveUrl === undefined
+            ? undefined
+            : inSpace
+              ? canOpenLinks
+                ? {
+                    label: "Move in the browser…",
+                    onClick: () => {
+                      openThroughHost(moveUrl);
+                    },
+                  }
+                : undefined
+              : {
+                  label: "Move to…",
+                  onClick: () => {
+                    setIsMoving(true);
+                  },
+                }
+        }
+        isCallerDialogOpen={isMoving}
+        openCurrentVersion={
+          canOpenLinks
+            ? {
+                open: () => {
+                  const link = new URL(openPath(uuidFromTypeId(id)), url).href;
+                  openThroughHost(link);
+                },
+              }
+            : undefined
+        }
+        // The view's frame can't download: the person's browser does, signed in there.
+        download={
+          canOpenLinks && orgSlug !== undefined
+            ? {
+                open: () => {
+                  const link = new URL(downloadPath(orgSlug, id, versionId), url).href;
+                  openThroughHost(link, "download");
+                },
+              }
+            : undefined
+        }
+      />
+      {isMoving && moveUrl !== undefined && (
+        <MoveDialog
+          moving={viewApi.moving}
+          dioramaId={id}
+          title={title}
+          orgSlug={orgSlug ?? ""}
+          noSpaces="You can’t use any spaces yet. Create one in the browser."
+          needsBrowser={
+            <>
+              <p>{movesInBrowser}</p>
+              <OpenInBrowser url={moveUrl} />
+            </>
+          }
+          onMoved={(destination) => {
+            showMoved(destination).catch(console.error);
+          }}
+          onClose={() => {
+            setIsMoving(false);
+          }}
+        />
+      )}
+    </>
   );
 };

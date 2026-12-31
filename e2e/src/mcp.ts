@@ -113,7 +113,13 @@ export const connectMcp = async (
     mcpApps = true,
     era = "modern",
     target = e2eTarget,
-  }: { mcpApps?: boolean; era?: "legacy" | "modern"; target?: McpTarget } = {},
+    allowsSharing = false,
+  }: {
+    mcpApps?: boolean;
+    era?: "legacy" | "modern";
+    target?: McpTarget;
+    allowsSharing?: boolean;
+  } = {},
 ) => {
   const { startAt, transport, provider } = await beginMcpSignIn(defaultRedirectUrl, target);
 
@@ -122,6 +128,7 @@ export const connectMcp = async (
     const page = await context.newPage();
     await page.goto(startAt.href);
     await target.signIn(page, login);
+    if (allowsSharing) await page.getByRole("checkbox").check();
     // Nothing listens on the redirect URL: the request only has to be seen, not answered.
     const callback = page.waitForRequest((request) => request.url().startsWith(defaultRedirectUrl));
     await page.getByRole("button", { name: "Allow" }).click();

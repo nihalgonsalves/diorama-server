@@ -3,6 +3,7 @@ import { type TypeId, typeIdSchema } from "@diorama-server/core/type-ids";
 const reservedHashPrefix = "#_diorama/";
 
 export const shareHash = `${reservedHashPrefix}share`;
+export const moveHash = `${reservedHashPrefix}move`;
 
 const proposalPrefix = `${shareHash}/`;
 

@@ -5,15 +5,11 @@ import type { SpaceAudience, SpaceListScope } from "@diorama-server/core/orgs/sp
 import type { Services } from "@diorama-server/core/services";
 import { typeId } from "@diorama-server/core/type-ids";
 
+import { spaceListFor } from "../mcp/space-list.ts";
 import type { PagedInput } from "../shared/library.ts";
-import type { OrgEventSummary, SpaceList, SpaceAudienceInput } from "../shared/spaces.ts";
+import type { OrgEventSummary, SpaceAudienceInput } from "../shared/spaces.ts";
 
 const eventsPerPage = 50;
-
-const audienceSummary = (audience: SpaceAudience) =>
-  audience.type === "group"
-    ? { type: audience.type, group_id: typeId("grp", audience.groupId) }
-    : audience;
 
 export const audienceFrom = (audience: SpaceAudienceInput): SpaceAudience =>
   audience.type === "group" ? { type: audience.type, groupId: audience.group_id } : audience;
@@ -23,23 +19,7 @@ export const createSpacesData =
   async (session: OrgSession, orgId: string, scope: SpaceListScope) => {
     const listed = await spacesFor(session, orgId).list(scope);
     if (listed.outcome === "not-found") return listed;
-    const { people, groups, spaces } = listed;
-    const list: SpaceList = {
-      people,
-      groups: groups.map((group) => ({
-        id: typeId("grp", group.id),
-        name: group.name,
-        people: group.people,
-        includes_you: group.includesReader,
-      })),
-      spaces: spaces.map(({ id, name, audience, dioramas }) => ({
-        id: typeId("spc", id),
-        name,
-        audience: audienceSummary(audience),
-        dioramas,
-      })),
-    };
-    return { outcome: "listed" as const, list };
+    return { outcome: "listed" as const, list: spaceListFor(listed) };
   };
 
 export type SpacesData = ReturnType<typeof createSpacesData>;

@@ -2,10 +2,12 @@ import type { Refusal } from "@diorama-server/core/auth/authorization";
 import type { OrgMember } from "@diorama-server/core/auth/principal";
 import { forbiddenMessage } from "@diorama-server/core/auth/refusal-messages";
 import type { Services } from "@diorama-server/core/services";
+import type { SharingGrant } from "@diorama-server/core/sharing/proposal-service";
 import { typeId } from "@diorama-server/core/type-ids";
 import { implement } from "@orpc/server";
 
 import type { Config } from "./config.ts";
+import { spaceListFor } from "./mcp/space-list.ts";
 import { authorshipFor, commentListFor, summariseWith, versionListFor } from "./mcp/summaries.ts";
 import { viewContract } from "./shared/api.ts";
 
@@ -13,9 +15,14 @@ type ViewRouterDependencies = {
   config: Config;
   dioramasFor: Services["dioramasFor"];
   commentsFor: Services["commentsFor"];
+  chatMovesFor: Services["chatMovesFor"];
 };
 
-type ViewContext = { principal: OrgMember; viaApp?: string | undefined };
+type ViewContext = {
+  principal: OrgMember;
+  viaApp?: string | undefined;
+  grant?: SharingGrant | undefined;
+};
 
 type RefusalErrors = {
   NOT_FOUND: () => Error;
@@ -28,7 +35,12 @@ export const refusalError = (errors: RefusalErrors, refusal: Refusal) =>
     : errors.NOT_FOUND();
 
 /** The procedures the shell and the MCP Apps view share, acting as `principal`. */
-export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRouterDependencies) => {
+export const createViewRouter = ({
+  config,
+  dioramasFor,
+  commentsFor,
+  chatMovesFor,
+}: ViewRouterDependencies) => {
   const api = implement(viewContract).$context<ViewContext>();
   const dioramas = api.dioramas.use(async ({ context, next }) =>
     next({
@@ -123,6 +135,24 @@ export const createViewRouter = ({ config, dioramasFor, commentsFor }: ViewRoute
       remove: comments.remove.handler(async ({ context, input, errors }) => {
         const deleted = await context.comments.delete(input.comment_id);
         if (deleted.outcome !== "deleted") throw refusalError(errors, deleted);
+      }),
+    },
+    moving: {
+      destinations: api.moving.destinations.handler(async ({ context, input, errors }) => {
+        const { principal, grant } = context;
+        const prepared = await chatMovesFor(principal, grant).prepare(input.diorama_id);
+        if (prepared.outcome === "needs-browser") throw errors.NEEDS_BROWSER();
+        if (prepared.outcome !== "ready") throw refusalError(errors, prepared);
+        return { ...spaceListFor(prepared), org_name: prepared.orgName };
+      }),
+      move: api.moving.move.handler(async ({ context, input, errors }) => {
+        const { principal, grant } = context;
+        const { diorama_id: dioramaId, to } = input;
+        if (to.type !== "space") throw errors.NEEDS_BROWSER();
+        const moved = await chatMovesFor(principal, grant).move(dioramaId, to.space_id);
+        if (moved.outcome === "needs-browser") throw errors.NEEDS_BROWSER();
+        if (moved.outcome === "space-not-usable") throw errors.SPACE_NOT_USABLE();
+        if (moved.outcome !== "moved") throw refusalError(errors, moved);
       }),
     },
   });

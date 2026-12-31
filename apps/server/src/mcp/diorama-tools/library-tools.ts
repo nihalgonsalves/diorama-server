@@ -11,14 +11,15 @@ import {
   pinDioramaInputSchema,
   pinnedStateSchema,
   restoreDioramaOutputSchema,
+  showDioramasInputSchema,
 } from "../../shared/diorama-tools.ts";
-import { listPath } from "../../shared/list-search.ts";
+import { listPath, spaceListPath } from "../../shared/list-search.ts";
 import { daysOf } from "../../shared/locale.ts";
 import { libraryIcon } from "../app-icon.ts";
 import { appUrl } from "../app-url.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
 import { summariseWith } from "../summaries.ts";
-import { failed, guarded, modelOnly, refused, succeeded } from "../tool-results.ts";
+import { failed, guarded, modelOnly, refused, spaceNotFound, succeeded } from "../tool-results.ts";
 import { viewerMeta } from "../view-resource.ts";
 
 import type { DioramaToolsContext } from "./context.ts";
@@ -33,15 +34,27 @@ export const registerLibraryTools = (
     query,
     cursor,
     scope,
+    space_id: spaceId,
     archived,
     limit,
   }: z.infer<typeof listDioramasInputSchema>) => {
-    const listed = await dioramas.list({ limit, cursor, query, scope, archived });
+    const listed = await dioramas.list({ limit, cursor, query, scope, spaceId, archived });
     if (listed.outcome === "invalid") return failed(listed.message);
+    if (listed.outcome === "not-found") return spaceNotFound();
+    const space = listed.space && {
+      id: typeId("spc", listed.space.id),
+      name: listed.space.name,
+    };
+    const path = space
+      ? spaceListPath(principal.orgSlug, space.id, listed)
+      : listed.scope === undefined || listed.scope === "all"
+        ? undefined
+        : listPath(principal.orgSlug, { ...listed, scope: listed.scope });
     return succeeded(linkedDioramaListSchema, {
-      list_url: appUrl(config, listPath(principal.orgSlug, listed)),
+      ...(path === undefined ? {} : { list_url: appUrl(config, path) }),
       ...(listed.query === undefined ? {} : { query: listed.query }),
-      scope: listed.scope,
+      ...(listed.scope === undefined ? {} : { scope: listed.scope }),
+      ...(space === undefined ? {} : { space }),
       org_kind: orgKind,
       ...(listed.archived ? { archived: true } : {}),
       dioramas: listed.dioramas.map(summarise),
@@ -57,7 +70,7 @@ export const registerLibraryTools = (
     {
       title: "List dioramas",
       description: (support) =>
-        `${support === "none" ? "List or search dioramas. To show the user their dioramas, tell them what is listed and give them list_url." : "Look up dioramas for yourself: only you get the result, and the user sees nothing. To show the user their dioramas, call show_dioramas instead."} Lists those that are yours or shared with you directly, most recently updated first, or those whose title or description matches query. Give scope for other lists, such as what is shared with everyone in the organisation. Archived ones are left out unless archived is true.`,
+        `${support === "none" ? "List or search dioramas. To show the user their dioramas, tell them what is listed and give them list_url." : "Look up dioramas for yourself: only you get the result, and the user sees nothing. To show the user their dioramas, call show_dioramas instead."} Lists those that are yours or shared with you directly, most recently updated first, or those whose title or description matches query. Give scope for other lists: all lists everything that the user can open. Give space_id for the dioramas in one space. Archived ones are left out unless archived is true.`,
       inputSchema: listDioramasInputSchema,
       outputSchema: linkedDioramaListSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -72,10 +85,10 @@ export const registerLibraryTools = (
       // Hosts that list this tool as an entrypoint show its title as the app's name.
       title: config.appName,
       description:
-        "Open an interactive view for the user, where they can search, open and manage their dioramas. Call it when they ask to see them, not to look one up: for that, call list_dioramas. The view starts with those that are theirs or shared with them directly, or those matching query. Where this client doesn't show MCP Apps, no view opens: tell them what is listed, and give them list_url.",
+        "Open an interactive view for the user, where they can search, open and manage their dioramas. Call it when they ask to see them, not to look one up: for that, call list_dioramas. The view starts with those that are theirs or shared with them directly, those in the space that space_id names, or those matching query. Where this client doesn't show MCP Apps, no view opens: tell them what is listed, and give them list_url.",
       onlyWithMcpApps: true,
       icons: [libraryIcon],
-      inputSchema: listDioramasInputSchema.omit({ cursor: true }),
+      inputSchema: showDioramasInputSchema,
       outputSchema: linkedDioramaListSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: viewerMeta(viewerResources.fullscreen, ["global", "thread"]),

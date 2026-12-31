@@ -38,16 +38,19 @@ period.
   they allowed to share after asking them in chat. The first signed-in account to accept an
   invitation gets access, even if someone forwarded it. For that reason, the app sends the link only
   by email and never shows it to the owner. The owner can see who accepted and revoke access.
-- **Consent.** An MCP app gets access only after you click Allow. Sharing from chat needs a separate
-  checkbox, which starts unticked.
+- **Consent.** An MCP app gets access only after you click Allow. Sharing and moving from chat need
+  a separate checkbox, which starts unticked.
 - **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
   own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
   audience and number of dioramas of the spaces they can use, the number of people in the org, and
   the names and sizes of their own groups. A person who isn't an admin can create 20 spaces an hour.
-  Creating or changing a space needs a browser session on the app origin; apps can't do it.
+  Creating or changing a space needs a browser session on the app origin; apps can't do it. Any app
+  that you connect can see what you can see about spaces, and can list the dioramas in the ones you
+  can use.
 - **Moving.** People can move a diorama that they own or manage to a space they can use, or to their
-  own library. This needs a browser session on the app origin; apps can't do it. A move ends all
-  other sharing, including invitations and pending proposals. Everyone in the new space can read its
+  own library. This needs a browser session on the app origin, with one exception: an app that you
+  allowed to share and move from chat can move your own dioramas into a space. A move ends all other
+  sharing, including invitations and pending proposals. Everyone in the new space can read its
   comments, old versions and page data limited to owners. Whoever moves a diorama to their own
   library becomes its owner, so they can share it or delete it permanently. The activity log doesn't
   record moves.
@@ -65,27 +68,32 @@ period.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
   the view, those comments appear as your own.
 
-Sharing requires the owner's session on the app origin, unless the owner lets the app share from
-chat. At `/mcp`, a bearer token identifies the app's grant. Neither an answer to an MCP elicitation
-nor a host's approval prompt proves to the server that the owner agreed to a particular change.
+Sharing or moving a diorama requires a session on the app origin, unless its owner lets the app do
+it from chat. At `/mcp`, a bearer token identifies the app's grant. Neither an answer to an MCP
+elicitation nor a host's approval prompt proves to the server that the owner agreed to a particular
+change.
 
-We rely on an app that may share from chat to ask you first. Without asking, it or anyone with its
-token could give people access to your dioramas as viewers or commenters. So could a misled agent,
-if the app answers prompts for you.
+We rely on an app that may share and move from chat to ask you first. Without asking, it or anyone
+with its token could give people access to your dioramas as viewers or commenters, or move your
+dioramas as described below. So could a misled agent, if the app answers prompts for you or lets its
+model use the chat view's tools.
 
 - **`single`.** They could share with members of your org, or everyone in it, but not with guests.
-  The app can also find out who is a member.
+  They could also move your own dioramas into any space you can use. That ends all other sharing and
+  makes everyone in the space a manager. Any of them could then move the diorama to their own
+  library, which ends your access, and delete it permanently. The app can also find out who is a
+  member.
 - **`hosted`.** They could email invitations to anyone in your name, within the daily limits. The
   app isn't told whether an email was sent or who accepted.
 
-None of them can make anyone an editor, or lower or remove access. To end the permission, disconnect
-the app. People who already have access keep it, and invitations already sent still work, until you
-remove them.
+Except by moving a diorama, none of them can make anyone an editor, or lower or remove access. To
+end the permission, disconnect the app. People who already have access keep it, and invitations
+already sent still work, until you remove them. Disconnecting doesn't undo a move.
 
 A misled agent can publish, comment, change page data, and delete or restore dioramas within your
-role. Unless its app may share from chat, it can only ask you to share. It can permanently delete
-your comments but other people's replies survive. Unless you restore a deleted diorama, the server
-permanently deletes it and everyone's comments and page data after
+role. Unless its app may share and move from chat, it can only ask you to do either. It can
+permanently delete your comments but other people's replies survive. Unless you restore a deleted
+diorama, the server permanently deletes it and everyone's comments and page data after
 [`DELETED_RETENTION_DAYS`](environment.md) (default 30).
 
 In `hosted`, deleting your account is irreversible. Confirmation at Google or GitHub may take only

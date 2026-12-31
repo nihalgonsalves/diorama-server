@@ -93,6 +93,9 @@ export type SharingStore = {
   ) => Promise<ChangeGuestOutcome>;
   removeGuest: (access: DioramaAccess<"share">, userId: string) => Promise<ChangeGuestOutcome>;
   removeOwnAccess: (access: DioramaAccess<"read">) => Promise<RemoveOwnAccessOutcome>;
-  /** Ends all sharing, unless the diorama is already there. */
-  moveDiorama: (access: DioramaAccess<"move">, to: MoveDestination) => Promise<MoveOutcome>;
+  /** Ends all sharing, unless the diorama is already there. With `share` access, only its owner can move it. */
+  moveDiorama: (
+    access: DioramaAccess<"move" | "share">,
+    to: MoveDestination,
+  ) => Promise<MoveOutcome>;
 };

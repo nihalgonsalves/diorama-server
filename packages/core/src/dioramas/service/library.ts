@@ -4,7 +4,7 @@ import type { Principal } from "../../auth/principal.ts";
 import type { ChangeFeed } from "../../changes/change-feed.ts";
 import { accessRecheckInterval, watchChanges } from "../../changes/watch.ts";
 import { type FileStore, locationOf } from "../../content/file-store.ts";
-import type { DioramaStore, ListScope } from "../diorama-store.ts";
+import type { DioramaStore, LookupScope } from "../diorama-store.ts";
 import { deletePurgedFiles } from "../file-deletions.ts";
 
 import type { AccessLookup } from "./access-lookup.ts";
@@ -35,7 +35,9 @@ export const createLibrary = ({
     authorize(principal, action, await dioramas.getDeletedDiorama(id, principal));
 
   return {
-    /** A cursor fixes the other arguments. If the caller also gives them, they must match the cursor. */
+    /**
+     * A cursor fixes the other arguments. If the caller also gives them, they must match the cursor.
+     */
     list: async ({
       limit,
       cursor,
@@ -43,14 +45,19 @@ export const createLibrary = ({
       query,
       archived: archivedAsked,
       scope: scopeAsked,
+      spaceId: spaceAsked,
     }: {
       limit: number;
       cursor?: string | undefined;
       offset?: number | undefined;
       query?: string | undefined;
       archived?: boolean | undefined;
-      scope?: ListScope | undefined;
+      scope?: LookupScope | undefined;
+      spaceId?: string | undefined;
     }) => {
+      if (scopeAsked !== undefined && spaceAsked !== undefined) {
+        return invalid("Give either scope or space_id, not both");
+      }
       const queried = searchTerms(query ?? "");
       const after = cursor === undefined ? undefined : listCursor.decode(cursor);
       if (cursor !== undefined && after === undefined) return invalid("Invalid cursor");
@@ -60,65 +67,53 @@ export const createLibrary = ({
       if (
         after &&
         ((archivedAsked ?? after.archived) !== after.archived ||
-          (scopeAsked ?? after.scope) !== after.scope)
+          (scopeAsked ?? after.scope) !== after.scope ||
+          (spaceAsked ?? after.spaceId) !== after.spaceId)
       ) {
         return invalid("The cursor is from a list of other dioramas");
       }
       const terms = after?.terms ?? queried;
       const archived = after?.archived ?? archivedAsked ?? false;
-      const scope = after?.scope ?? scopeAsked ?? "direct";
+      const spaceId = after ? after.spaceId : spaceAsked;
+      const source:
+        | { scope: LookupScope; spaceId?: undefined }
+        | { scope?: undefined; spaceId: string } =
+        spaceId === undefined ? { scope: after?.scope ?? scopeAsked ?? "direct" } : { spaceId };
+      const asked = { limit: limit + 1, after, offset, terms, archived };
+      const listPage = async () =>
+        source.spaceId === undefined
+          ? {
+              outcome: "listed" as const,
+              space: undefined,
+              dioramas: await dioramas.listVisibleTo(principal, { ...asked, scope: source.scope }),
+            }
+          : dioramas.listInSpace(principal, source.spaceId, asked);
       const [page, pinned] = await Promise.all([
-        dioramas.listVisibleTo(principal, {
-          limit: limit + 1,
-          after,
-          offset,
-          terms,
-          archived,
-          scope,
-        }),
-        after === undefined && offset === 0 && terms.length === 0 && !archived && scope === "direct"
+        listPage(),
+        after === undefined &&
+        offset === 0 &&
+        terms.length === 0 &&
+        !archived &&
+        source.scope === "direct"
           ? dioramas.listPinnedBy(principal, pinnedShown)
           : undefined,
       ]);
-      const visible = page.slice(0, limit);
+      if (page.outcome !== "listed") return page;
+      const visible = page.dioramas.slice(0, limit);
       const last = visible.at(-1);
       return {
         outcome: "listed" as const,
         query: terms.length > 0 ? terms.join(" ") : undefined,
         archived,
-        scope,
+        scope: source.scope,
+        space: page.space,
         dioramas: visible,
         /** Set only on the first page of the unsearched, unarchived `direct` list. */
         pinnedDioramas: pinned,
         nextCursor:
-          page.length > limit && last
-            ? listCursor.encode({ ...last, terms, archived, scope })
+          page.dioramas.length > limit && last
+            ? listCursor.encode({ ...last, terms, archived, ...source })
             : undefined,
-      };
-    },
-
-    listInSpace: async (
-      spaceId: string,
-      {
-        limit,
-        offset,
-        query,
-        archived,
-      }: { limit: number; offset: number; query: string | undefined; archived: boolean },
-    ) => {
-      const terms = searchTerms(query ?? "");
-      const listed = await dioramas.listInSpace(principal, spaceId, {
-        limit: limit + 1,
-        offset,
-        terms,
-        archived,
-      });
-      if (listed.outcome !== "listed") return listed;
-      return {
-        outcome: "listed" as const,
-        query: terms.length > 0 ? terms.join(" ") : undefined,
-        dioramas: listed.dioramas.slice(0, limit),
-        hasNext: listed.dioramas.length > limit,
       };
     },
 

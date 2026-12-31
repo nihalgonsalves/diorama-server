@@ -1,19 +1,21 @@
 import { keepPreviousData, noop, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
+import { ChevronLeft } from "lucide-react";
 import { type MouseEvent, useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { css } from "#styled-system/css";
-import { flex } from "#styled-system/patterns";
+import { flex, hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { type DioramaCard, DioramaGrid } from "../../shared/diorama-grid.tsx";
 import { DioramaListControls } from "../../shared/diorama-list-controls.tsx";
 import { EmptyList } from "../../shared/empty-list.tsx";
+import { iconStyle } from "../../shared/icon.ts";
 import { opensElsewhere } from "../../shared/links.ts";
-import { type ListSearch, scopesIn } from "../../shared/list-search.ts";
+import { scopesIn } from "../../shared/list-search.ts";
 import { MenuCollisionContext } from "../../shared/menu-collision.ts";
-import { stableScrollbar } from "../../shared/scrollbar.ts";
 import { statusStyle } from "../../shared/status.ts";
+import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { PublishedCard } from "./card.tsx";
 import { DebugScreen } from "./debug.tsx";
@@ -27,8 +29,10 @@ import { DioramaScreen } from "./diorama.tsx";
 import { fixedHeight, isFixedHeight } from "./host-document.ts";
 import { HostRefusalNotice, openThroughHost } from "./host-refusal.tsx";
 import { listPageAt, pageSizes } from "./list-page.ts";
-import { listSummary, showListContext, updateListContext } from "./model-context.ts";
+import { listScreenStyle, useListContext } from "./list-screen.ts";
+import { listSummary, updateListContext } from "./model-context.ts";
 import { Pager } from "./pager.tsx";
+import { SpacesScreen, SpacesTab } from "./spaces-screen.tsx";
 import {
   displayModeAtom,
   hostCapabilitiesAtom,
@@ -38,6 +42,7 @@ import {
   pickedListLayoutAtom,
   screenAtom,
   shownDiorama,
+  type ViewSearch,
   viewStore,
 } from "./state.ts";
 import { Thumbnail } from "./thumbnail.tsx";
@@ -52,10 +57,8 @@ const styles = {
     paddingLeft: "safe-inset-left",
     [fixedHeight]: { display: "flex", flexDirection: "column", height: "full" },
   }),
-  list: css({
-    padding: "3",
-    [fixedHeight]: { flex: "1", minHeight: "0", overflow: "auto", ...stableScrollbar },
-  }),
+  space: hstack({ gap: "2", marginBottom: "4" }),
+  spaceName: css({ margin: "0", minWidth: "0", fontSize: "text-md", overflowWrap: "anywhere" }),
   more: flex({ justify: "center", marginTop: "4" }),
 };
 
@@ -68,6 +71,11 @@ const growsToFitAtom = atom(
     get(displayModeAtom) !== "fullscreen" &&
     !isFixedHeight(get(hostContextAtom)?.containerDimensions),
 );
+
+const isSameList = (
+  one: Pick<ViewSearch, "scope" | "space">,
+  other: Pick<ViewSearch, "scope" | "space">,
+) => one.scope === other.scope && one.space?.id === other.space?.id;
 
 const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const [search, setSearch] = useAtom(listSearchAtom);
@@ -97,8 +105,9 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const query = search?.query;
   const scope = search?.scope ?? "direct";
   const archived = search?.archived ?? false;
+  const space = search?.space;
   const listing = useInfiniteQuery({
-    ...dioramaListOptions({ query, scope, archived }),
+    ...dioramaListOptions({ query, scope, archived, space }),
     // Until a search's results arrive, the list searched before stays.
     placeholderData: keepPreviousData,
     ...(onScreen ? refreshWhileShown : {}),
@@ -111,25 +120,20 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
     setListed(listing.data);
   }
 
-  // Also what a page shown before said no longer holds.
-  useEffect(() => {
-    showListContext(true).catch(console.error);
-    return () => {
-      showListContext(false).catch(console.error);
-    };
-  }, []);
+  useListContext();
 
   const listedHere = useRef(tellModel);
   useEffect(() => {
     if (listedHere.current && listed) updateListContext(listSummary(listed)).catch(console.error);
   }, [listed]);
 
-  const searchFor = (next: ListSearch) => {
+  const searchFor = (next: ViewSearch) => {
     listedHere.current = true;
     setSearch(next);
   };
 
-  const otherTabFailed = listing.isError && listed !== undefined && listed.scope !== scope;
+  const otherTabFailed =
+    listing.isError && listed !== undefined && !isSameList(searchOf(listed), { scope, space });
   const notice = listing.isFetchNextPageError
     ? "More items couldn't be loaded."
     : listing.isRefetchError
@@ -142,8 +146,9 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
   const layout = pickedLayout ?? (paged ? "list" : "grid");
   const isSameSearch =
     listed !== undefined &&
-    listStart?.search.query === listed.query &&
-    listStart?.search.scope === listed.scope &&
+    listStart !== undefined &&
+    listStart.search.query === listed.query &&
+    isSameList(listStart.search, searchOf(listed)) &&
     listStart.search.archived === (listed.archived ?? false);
   const page =
     paged && listed
@@ -178,11 +183,32 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
           {notice}
         </p>
       )}
-      <section ref={observeOnScreen} aria-label="Library" className={styles.list}>
+      <section ref={observeOnScreen} aria-label="Library" className={listScreenStyle}>
+        {space && (
+          <div className={styles.space}>
+            <button
+              type="button"
+              className={button({ variant: "ghost" })}
+              onClick={() => {
+                setScreen({ kind: "spaces" });
+              }}
+            >
+              <ChevronLeft className={iconStyle} aria-hidden="true" />
+              Spaces
+            </button>
+            <h1 className={styles.spaceName}>
+              <bdi>{withVisibleCharacters(space.name)}</bdi>
+            </h1>
+          </div>
+        )}
         <DioramaListControls
           search={{ query, scope, archived }}
           scopes={scopes}
-          onSearch={searchFor}
+          onSearch={(next) => {
+            searchFor({ ...next, space });
+          }}
+          spaceName={space && withVisibleCharacters(space.name)}
+          moreTabs={listed?.org_kind === "team" && <SpacesTab />}
           layout={layout}
           onLayoutChange={pickLayout}
           onPreview={(previewed) => {
@@ -202,18 +228,20 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
           <div data-layout={layout} data-paged={paged ? "" : undefined}>
             <DioramaGrid
               dioramas={(page ?? listed).dioramas}
+              showOwners={listed.space === undefined}
               pinned={page ? undefined : listed.pinned_dioramas}
               markPinned={paged}
               empty={
                 <EmptyList
                   search={searchOf(listed)}
-                  scopes={scopes}
+                  scopes={listed.space ? [] : scopes}
+                  spaceName={listed.space && withVisibleCharacters(listed.space.name)}
                   renderSearch={({ search: to, className, children }) => (
                     <button
                       type="button"
                       className={className}
                       onClick={() => {
-                        searchFor(to);
+                        searchFor({ ...to, space: listed.space });
                       }}
                     >
                       {children}
@@ -246,6 +274,7 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                   owner={diorama.owner}
                   inSpace={diorama.in_space ?? false}
                   url={diorama.url}
+                  moveUrl={diorama.move_url}
                   versionId={diorama.current_version.id}
                   title={diorama.title}
                   authorship={diorama.current_version}
@@ -301,6 +330,8 @@ const Screen = () => {
       return <p className={statusStyle}>{screen.message}</p>;
     case "list":
       return <DioramaList tellModel={screen.tellModel} />;
+    case "spaces":
+      return <SpacesScreen />;
     case "card":
       return <PublishedCard diorama={screen.diorama} />;
     case "diorama":

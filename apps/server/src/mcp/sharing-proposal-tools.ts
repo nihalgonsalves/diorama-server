@@ -18,7 +18,14 @@ import {
 
 import type { McpAppsServer } from "./mcp-apps-server.ts";
 import type { summariseWith } from "./summaries.ts";
-import { failed, guarded, modelOnly, refused, succeeded } from "./tool-results.ts";
+import {
+  failed,
+  guarded,
+  modelOnly,
+  refused,
+  succeeded,
+  supportedPrompts,
+} from "./tool-results.ts";
 
 const linkOpenedKey = "review";
 const approveKey = "approve";
@@ -92,16 +99,6 @@ export const registerSharingProposalTools = (
     return read.outcome === "read" ? resultOf(id, read.status) : refused(read);
   };
 
-  const supportedPrompts = () => {
-    // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
-    const elicitation = server.server.getClientCapabilities()?.elicitation;
-    return {
-      url: elicitation?.url !== undefined,
-      // Clients from before URL prompts declare neither kind.
-      form: elicitation !== undefined && (elicitation.form !== undefined || !elicitation.url),
-    };
-  };
-
   const askInBrowser = (
     id: string,
     diorama: Parameters<typeof summarise>[0],
@@ -110,7 +107,7 @@ export const registerSharingProposalTools = (
     const proposalId = typeId("spr", id);
     const { title, url } = summarise(diorama);
     const reviewUrl = `${url}${proposalHash(proposalId)}`;
-    if (!supportedPrompts().url) {
+    if (!supportedPrompts(server).url) {
       return succeeded(agentProposalSchema, {
         proposal_id: proposalId,
         status: "pending",
@@ -205,7 +202,7 @@ export const registerSharingProposalTools = (
       if (proposed.outcome !== "proposed") return refused(proposed);
       const { id, diorama } = proposed;
 
-      if (supportedPrompts().form) {
+      if (supportedPrompts(server).form) {
         const prepared = await proposals.prepareChatPrompt(diorama_id, additions);
         if (prepared.type === "ready") {
           return inputRequired({

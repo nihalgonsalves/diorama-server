@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { toBase64Url, utf8 } from "../../crypto/encoding.ts";
 import { jsonCodec } from "../../json-codec.ts";
-import { listScopes } from "../diorama-store.ts";
+import { lookupScopes } from "../diorama-store.ts";
 
 const instantSchema = z.codec(z.iso.datetime(), z.instanceof(Temporal.Instant), {
   decode: (value) => Temporal.Instant.from(value),
@@ -30,7 +30,8 @@ export const listCursor = createCursor(
     id: z.uuid(),
     terms: z.array(z.string()),
     archived: z.boolean(),
-    scope: z.enum(listScopes),
+    scope: z.enum(lookupScopes).optional(),
+    spaceId: z.uuid().optional(),
   }),
 );
 

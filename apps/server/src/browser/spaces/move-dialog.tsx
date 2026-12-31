@@ -1,12 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { displayName, inQuotes } from "@diorama-server/core/auth/display-names";
-import { orgPath, spacePath, spacesPath } from "@diorama-server/core/orgs/org-paths";
+import { orgPath, spacePath } from "@diorama-server/core/orgs/org-paths";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Box, UserRound } from "lucide-react";
-import { useState } from "react";
-import { Link, useRouter } from "waku/router/client";
+import { type ReactNode, useState } from "react";
 
 import { css } from "#styled-system/css";
 import { flex, hstack } from "#styled-system/patterns";
@@ -17,9 +16,9 @@ import { ErrorMessage } from "../../shared/error-message.tsx";
 import { countOf } from "../../shared/locale.ts";
 import type { MoveDestinations, MoveInput } from "../../shared/moving.ts";
 import { RadioList, type RadioOption } from "../../shared/radio-list.tsx";
-import { orpc } from "../api-client.ts";
+import type { ViewApi } from "../api-client.ts";
 import { refusalReason } from "../refusal-reason.ts";
-import { notify } from "../toasts.tsx";
+import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
 import { AudienceChip } from "./audience-chip.tsx";
@@ -43,7 +42,7 @@ const styles = {
 
 export type MovedTo = { owner: string; inSpace: boolean };
 
-type Destination = RadioOption<string> & {
+export type Destination = RadioOption<string> & {
   to: MoveInput["to"];
   name: string;
   movedTo: MovedTo;
@@ -106,13 +105,15 @@ const destinationsIn = (list: MoveDestinations, orgSlug: string): Destination[] 
   ];
 };
 
-const isSpaceNotUsable = (error: Error) =>
-  error instanceof ORPCError && error.defined && error.code === "SPACE_NOT_USABLE";
+const hasCode = (error: Error, code: "SPACE_NOT_USABLE" | "NEEDS_BROWSER") =>
+  error instanceof ORPCError && error.defined && error.code === code;
 
 const failureMessage = (error: Error) =>
-  isSpaceNotUsable(error)
+  hasCode(error, "SPACE_NOT_USABLE")
     ? "You can’t use that space any more. Choose another one."
-    : (refusalReason(error) ?? "The diorama couldn’t be moved. Try again.");
+    : hasCode(error, "NEEDS_BROWSER")
+      ? "It can’t be moved from chat any more. Move it in the browser."
+      : (refusalReason(error) ?? "The diorama couldn’t be moved. Try again.");
 
 const MoveForm = ({
   destinations,
@@ -126,6 +127,7 @@ const MoveForm = ({
   onMove: (destination: Destination) => void;
 }) => {
   const [chosen, setChosen] = useState<string>();
+  const guard = useStolenClickGuard();
   const destination = destinations.find(({ value }) => value === chosen);
   return (
     <>
@@ -145,7 +147,7 @@ const MoveForm = ({
         <button
           type="button"
           className={button({ variant: "primary" })}
-          disabled={!destination || isMoving}
+          disabled={!destination || isMoving || guard === "waiting"}
           onClick={() => {
             if (destination) onMove(destination);
           }}
@@ -158,22 +160,27 @@ const MoveForm = ({
 };
 
 export const MoveDialog = ({
+  moving,
   dioramaId,
   title,
   orgSlug,
+  noSpaces,
+  needsBrowser,
   onMoved,
   onClose,
 }: {
+  moving: ViewApi["moving"];
   dioramaId: TypeId<"dio">;
   title: string;
   orgSlug: string;
-  onMoved: (to: MovedTo) => void;
+  noSpaces: ReactNode;
+  needsBrowser?: ReactNode;
+  onMoved: (destination: Destination) => void;
   onClose: () => void;
 }) => {
-  const router = useRouter();
   const networkMode = "always";
   const list = useQuery({
-    ...orpc.moving.destinations.queryOptions({ input: { diorama_id: dioramaId } }),
+    ...moving.destinations.queryOptions({ input: { diorama_id: dioramaId } }),
     networkMode,
     gcTime: 0,
     // A move whose answer was lost can be repeated only while its destination is still listed.
@@ -182,21 +189,13 @@ export const MoveDialog = ({
   });
   const move = useMutation({
     networkMode,
-    mutationFn: async ({ to }: Destination) => orpc.moving.move.call({ diorama_id: dioramaId, to }),
-    onSuccess: (_, { name, path, movedTo }) => {
-      notify(`Moved “${withVisibleCharacters(title)}” to ${name}.`, {
-        action: {
-          label: "Open",
-          onClick: () => {
-            router.push(path).catch(console.error);
-          },
-        },
-      });
-      onMoved(movedTo);
+    mutationFn: async ({ to }: Destination) => moving.move.call({ diorama_id: dioramaId, to }),
+    onSuccess: (_, destination) => {
+      onMoved(destination);
       onClose();
     },
     onError: async (error) => {
-      if (isSpaceNotUsable(error)) await list.refetch();
+      if (hasCode(error, "SPACE_NOT_USABLE")) await list.refetch();
     },
   });
   const destinations = list.data && destinationsIn(list.data, orgSlug);
@@ -226,10 +225,9 @@ export const MoveDialog = ({
           ) : (
             <>
               {destinations ? (
-                <p className={styles.text}>
-                  You can’t use any spaces yet. Create one in{" "}
-                  <Link to={spacesPath(orgSlug)}>Spaces</Link>.
-                </p>
+                <p className={styles.text}>{noSpaces}</p>
+              ) : list.isError && hasCode(list.error, "NEEDS_BROWSER") ? (
+                needsBrowser
               ) : list.isError ? (
                 <ErrorMessage
                   message={refusalReason(list.error) ?? "Couldn’t load your spaces. Try again."}

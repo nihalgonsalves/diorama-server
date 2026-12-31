@@ -130,7 +130,7 @@ describe("who can manage an org's spaces", () => {
     await expect(answersTo(admin.browse, otherPath, spaceId)).resolves.toStrictEqual(allNotFound);
   });
 
-  it("an app can't, not even an admin's", async () => {
+  it("an app can only list them, not even an admin's can change them", async () => {
     const admin = await signInAsAdmin();
     const oauthClient = createTestOAuthClient();
     await signInToMcp(appFetch, oauthClient, alice);
@@ -142,7 +142,9 @@ describe("who can manage an org's spaces", () => {
     const client = await connect(oauthClient, appFetch);
     const { tools } = await client.listTools();
     await client.close();
-    expect(tools.filter(({ name }) => name.includes("space"))).toStrictEqual([]);
+    expect(tools.filter(({ name }) => name.includes("space"))).toMatchObject([
+      { name: "list_spaces" },
+    ]);
   });
 
   it("another site can't make an admin's browser do it", async () => {

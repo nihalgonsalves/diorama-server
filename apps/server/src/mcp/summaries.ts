@@ -30,7 +30,7 @@ import type {
 } from "../shared/diorama-tools.ts";
 import { countOf, listFormat } from "../shared/locale.ts";
 import type { memberSummarySchema } from "../shared/member.ts";
-import { shareHash } from "../shared/share-hash.ts";
+import { moveHash, shareHash } from "../shared/share-hash.ts";
 import { type Authorship, unknownAuthor } from "../shared/untrusted.ts";
 
 import { appUrl } from "./app-url.ts";
@@ -123,10 +123,15 @@ export const summariseWith =
       url,
       role,
       owner: ownerLabelFor(viewer, diorama),
-      ...(diorama.owner.type === "space" ? { in_space: true } : {}),
+      ...(diorama.owner.type === "space"
+        ? { in_space: true, space_id: typeId("spc", diorama.owner.spaceId) }
+        : {}),
       visibility: diorama.visibility,
       ...(diorama.hasOwnEntry ? { shared_with_you: true } : {}),
       ...(roleAllows(role, "share") ? { share_url: `${url}${shareHash}` } : {}),
+      ...(roleAllows(role, "move") && diorama.orgKind === "team"
+        ? { move_url: `${url}${moveHash}` }
+        : {}),
       has_thumbnail: diorama.currentVersion.thumbnailPath !== undefined,
       current_version: versionSummary(viewer, diorama.currentVersion),
       updated_at: diorama.updatedAt.toString(),
