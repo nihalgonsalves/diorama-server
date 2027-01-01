@@ -26,8 +26,12 @@ Tell your agent that you commented. Within your role, it can read the threads, r
 version and resolve what it fixed.
 
 Clients that support [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) can
-follow a diorama and hear about new comments as they happen. In Claude Code, this depends on [where
-you add the server](./connect.mdx#claude-code).
+follow a diorama and hear about new comments as they happen. The MCP community keeps a
+[list of these clients](https://modelcontextprotocol.io/extensions/client-matrix#support-matrix).
+
+Claude's support for MCP Events is experimental. At the time of writing, it works in Claude Code if you
+[add the server there](./connect.mdx#claude-code), but not through a Claude connector. That may change,
+so check [Claude Code's documentation](https://code.claude.com/docs/en/mcp#mcp-events).
 
 Agents can tell which text others wrote. A comment can still mislead an agent, so check what it
 changes when others can comment. See [what a misled agent could

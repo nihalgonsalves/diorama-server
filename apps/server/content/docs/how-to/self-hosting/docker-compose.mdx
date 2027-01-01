@@ -64,6 +64,9 @@ Get the new source and run the build and start command again from `deploy/compos
   directly. If another proxy ends TLS in front of Traefik, use the DNS challenge for the app too.
   Then also change `TRUSTED_PROXY_HOPS`, and set Traefik's `forwardedHeaders.trustedIPs` to the
   addresses of that proxy.
+- If the server is only on a VPN, Let's Encrypt can't reach it, so use the DNS challenge for the app
+  too. ChatGPT on the web and Claude connectors
+  [won't work](../../explanation/self-hosting/teams.mdx#can-we-keep-it-behind-a-vpn).
 - If you publish `AAAA` records, set `enable_ipv6: true` on the default network. Without it, Docker
   can hide the addresses of IPv6 clients, and they then share one rate limit.
 

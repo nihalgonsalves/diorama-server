@@ -68,7 +68,7 @@ const tableFor = (roles: readonly Role[], rows: readonly ReturnType<typeof row>[
     ...byRolesAllowed.map(({ label, allowed }) =>
       tableRow(
         label,
-        roles.map((role) => (allowed.includes(role) ? "✓" : "")),
+        roles.map((role) => (allowed.includes(role) ? "✓" : "No")),
       ),
     ),
   ].join("\n");

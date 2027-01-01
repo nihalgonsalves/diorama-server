@@ -1,0 +1,125 @@
+---
+title: Self-hosted AI pages for teams
+description: What to know before you run diorama-server for your organisation, and what's coming soon.
+---
+
+With `diorama-server`, colleagues can make web apps and pages with the AI agents they already use, and
+share them on infrastructure that you run. This page is for whoever decides if it fits. It describes
+`single` mode, where everyone signs in through your organisation's identity provider.
+
+`hosted` mode is for people who sign up independently, not for one organisation.
+[Compare the modes](../../how-to/self-hosting/setup.mdx#organisation-modes) before you deploy, because
+you can't change the mode later.
+
+## Can people use their existing AI apps?
+
+Yes, if the app supports remote MCP servers, such as Claude, ChatGPT, and VS Code. People
+[connect it themselves](../../how-to/connect.mdx) and sign in with their work account. In some apps, an
+admin has to add the server first.
+
+Whatever an agent reads from a diorama goes to the AI app that it runs in, so your policies for those
+apps still matter.
+
+## Can we keep it behind a VPN?
+
+Yes. Browsers work as usual for people on the VPN, and so do AI apps that connect from their own
+computers, such as Claude Code, Codex, and VS Code.
+
+Apps that connect from their provider's cloud can't reach the server:
+
+- **ChatGPT on the web** can't use it.
+- **Claude connectors** can't use it, in any Claude app. Claude
+  [connects from Anthropic's cloud](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
+  even on the desktop. You can [add the server in Claude Code](../../how-to/connect.mdx#claude-code)
+  instead, but dioramas then open in a browser, not in the chat.
+
+Codex and VS Code can still [show dioramas in the chat](../mcp-apps.mdx). Some providers offer tunnels
+to private servers, but we haven't tested them.
+
+## Can we use our identity provider?
+
+Yes, if it supports OpenID Connect (OIDC). You choose
+[who can sign in](../../how-to/self-hosting/sign-in.mdx#single-organisation): a group, email domains, or
+everyone at the provider. A claim from the provider also decides who is an admin.
+
+Accounts are created when people first sign in. Until then, colleagues can't add them by
+email address.
+
+## Where is everything stored?
+
+In the supported Node deployment, files are in your S3-compatible bucket. Page data, comments, and
+accounts are in your PostgreSQL or SQLite database. Pages can also load scripts, styles, and fonts from a
+list of public CDNs, which you can [change](../../reference/self-hosting/network.mdx#page-isolation).
+
+Whoever operates the server can read everything stored on it.
+
+## Who can see a diorama?
+
+Only the person who made it, until they share it with colleagues or the whole organisation.
+
+For work that belongs to a team, use a [space](../../how-to/spaces.mdx). A space is for everyone, or for
+one group from your identity provider. Everyone who can use it can change, move, and delete its
+dioramas. That includes moving one to their own library, which ends everyone else's access.
+
+Being an admin doesn't let someone open other people's dioramas. But admins can give themselves access
+to a space, which the activity log records. See [all roles](../../reference/roles.mdx).
+
+## How is AI-generated code isolated?
+
+Each version of a page runs in a sandbox on its own origin, under a separate domain from the app. It
+can use only its own diorama's data, and the browser limits where it can send data.
+
+This doesn't make a page's code trustworthy. **Anyone who can publish a page can read what people enter
+in it**, and browsers don't block every way to send data out. Read the
+[security model](./security.mdx) for what is and isn't protected.
+
+## What happens when someone leaves?
+
+Remove them at your identity provider. Their access usually ends within about an hour, but can last up
+to 30 days if the provider doesn't support the checks.
+[When access ends](./security.mdx#when-does-access-end) has the details.
+
+Their dioramas aren't deleted:
+
+- **In a space**, the rest of the group keeps full control.
+- **In their own library**, people they shared with keep their access. Nobody else can share, move, or
+  delete those dioramas.
+
+Keep anything that a team relies on in a space, and ask people to move their work before they leave.
+Moving a diorama ends its other sharing, so choose a space that everyone who needs it can use.
+
+## What's coming soon?
+
+These aren't available in `single` mode yet:
+
+- **Guest sharing.** Invite people from outside the organisation. For now, you can share only with
+  members.
+- **A fuller audit log.** Record sharing, access, and deletions, and export the log. For now, it covers
+  changes to spaces, but not moving dioramas in or out of them.
+- **Recovery for admins.** Take over the dioramas of someone who left. For now, keep shared work in
+  spaces.
+- **Control over AI apps.** Choose which apps people can connect. For now, they can connect any app that
+  supports remote MCP servers.
+- **SCIM.** Update accounts from your identity provider. For now, access is checked when people sign in,
+  and about hourly if your provider supports it.
+
+## What do we need to run it?
+
+- Two separate domains, one for the app and one for pages, with a wildcard certificate for the second
+- An OIDC provider
+- PostgreSQL 18 or later, or SQLite, and S3-compatible storage
+- A reverse proxy, and a proxy that blocks requests to private addresses
+
+The [Docker Compose example](../../how-to/self-hosting/docker-compose.mdx) runs everything else on one
+machine, with SQLite. It also needs access to your DNS provider's API, to get the wildcard
+certificate. You're responsible for updates and [backups](../../how-to/self-hosting/storage.mdx#back-up-the-database-and-files).
+
+`diorama-server` is licensed under the
+[AGPL](https://github.com/nihalgonsalves/diorama-server/blob/main/LICENSE). If you run a modified
+version, set `SOURCE_URL` to its source so that the app links to it.
+
+## Try it
+
+[Choose a setup](../../how-to/self-hosting/setup.mdx), then
+[make a first diorama](../../tutorials/first-diorama.mdx) to check that sign-in, publishing, and page
+data work together.

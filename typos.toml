@@ -16,6 +16,9 @@ HPE_HEADER_OVERFLOW = "HPE_HEADER_OVERFLOW"
 ontext = "ontext"
 
 [default.extend-words]
+# The name of a Claude feature.
+artifact = "artifact"
+artifacts = "artifacts"
 caf = "caf"
 rror = "rror"
 # Code keeps American names such as `color`, so only the docs use the British locale.

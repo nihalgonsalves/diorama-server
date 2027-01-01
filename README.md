@@ -37,7 +37,7 @@ them.
 
 - **MCP Apps** let you interact with pages directly in supported chats.
 - **Resources** let you attach existing pages to a conversation.
-- **Events** let agents receive comments as they happen.
+- **Events** let agents receive comments as they happen, in clients that support them.
 - **OAuth** lets you connect agents using your existing account.
 
 Pages are ordinary HTML, CSS and JavaScript, with a built-in runtime for persistent, shared data.

@@ -115,7 +115,7 @@ const AppFacts = ({
   app: SupportedApp;
   server: McpServerInfo;
 }) => {
-  const { worksIn, notIn = [], before = [] } = guide;
+  const { worksIn, linkOnlyIn = [], notIn = [], before = [] } = guide;
   const needsInstalledApp = connect.type === "link" && opensInstalledApp(connect.urlFor(server));
   return (
     <ul className={styles.facts}>
@@ -128,6 +128,11 @@ const AppFacts = ({
           Dioramas open in your browser
         </Fact>
       )}
+      {linkOnlyIn.map((place) => (
+        <Fact key={place} icon={ExternalLink} look="plain">
+          {place}: dioramas open in your browser
+        </Fact>
+      ))}
       {worksIn.map((place) => (
         <Fact key={place} icon={Check} look="yes" label="Works in">
           {place}

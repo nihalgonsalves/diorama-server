@@ -27,6 +27,7 @@ const stepMarkdown = ({ heading, text, copy, open }: InstructionStep) =>
 const factsMarkdown = ({ name, shows, connect, guide }: SupportedApp, server: McpServerInfo) =>
   [
     shows === "in-chat" ? "Dioramas open in the chat" : "Dioramas open in your browser",
+    ...(guide.linkOnlyIn ?? []).map((place) => `${place}: dioramas open in your browser`),
     ...guide.worksIn.map((place) => `Works in: ${place}`),
     ...(guide.notIn ?? []).map((place) => `Doesn’t work in: ${place}`),
     ...(guide.before ?? []).map((step) => `Before you start: ${step}`),

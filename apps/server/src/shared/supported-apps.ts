@@ -27,6 +27,7 @@ export type SupportedApp = {
   guide: {
     title?: string;
     worksIn: string[];
+    linkOnlyIn?: string[];
     notIn?: string[];
     before?: string[];
     warning?: { title: string; points: string[]; link: { label: string; url: string } };
@@ -77,6 +78,7 @@ export const supportedApps: readonly SupportedApp[] = [
     guide: {
       title: "Claude connector",
       worksIn: ["Web, desktop and mobile", "Claude Code, with the same account"],
+      linkOnlyIn: ["Claude Code in a terminal"],
       before: ["Team and Enterprise: an owner adds it first"],
       docsUrl:
         "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
@@ -103,7 +105,7 @@ export const supportedApps: readonly SupportedApp[] = [
         title: "Where you add it changes what Claude Code can do",
         points: [
           "Added as a Claude connector: the desktop app’s Code tab can show dioramas in the chat.",
-          "Added in Claude Code: dioramas open in your browser, but Claude Code can follow new comments with MCP Events. These are experimental at the time of writing.",
+          "Added in Claude Code: dioramas open in your browser, but Claude Code can follow new comments with MCP Events. Claude’s support for these is experimental, and may come to connectors later.",
           "Added in both: Claude Code uses its own. Chats in Claude aren’t affected.",
         ],
         link: {
@@ -164,6 +166,7 @@ export const supportedApps: readonly SupportedApp[] = [
     },
     guide: {
       worksIn: ["CLI, IDE extension and ChatGPT desktop app"],
+      linkOnlyIn: ["Codex CLI"],
       notIn: ["ChatGPT on the web: add it there too"],
       alternative: ({ appName, mcpUrl }) => ({
         heading: "Or edit the settings file",

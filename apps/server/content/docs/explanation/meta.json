@@ -1,5 +1,5 @@
 {
   "title": "Explanation",
   "defaultOpen": true,
-  "pages": ["versions", "privacy", "self-hosting"]
+  "pages": ["mcp-apps", "versions", "privacy", "self-hosting"]
 }
