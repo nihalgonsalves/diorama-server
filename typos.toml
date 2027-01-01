@@ -8,7 +8,7 @@ extend-exclude = [
 ]
 
 [default]
-extend-ignore-re = ['wirte: "viewer"']
+extend-ignore-re = ['wirte: "viewer"', "(?Rm)^.*// typos:disable-line$"]
 
 [default.extend-identifiers]
 anc = "anc"

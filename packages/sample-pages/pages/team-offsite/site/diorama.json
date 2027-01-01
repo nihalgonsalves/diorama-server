@@ -1,9 +1,8 @@
 {
   "version": 1,
-  "app": { "short_name": "Lunch", "icon": "icon.svg" },
+  "app": { "short_name": "Offsite", "theme_color": "#fffbee", "icon": "icon.svg" },
   "data": {
     "rules": [
-      { "path": "options", "read": "viewer", "write": "editor" },
       { "path": "votes", "read": "viewer" },
       { "path": "votes/{self}", "write": "viewer" }
     ]

@@ -1,8 +1,0 @@
-{
-  "data": [
-    { "path": "options/ramen", "data": { "label": "Ramen", "order": 1 } },
-    { "path": "options/pizza", "data": { "label": "Pizza", "order": 2 } },
-    { "path": "options/tacos", "data": { "label": "Tacos", "order": 3 } },
-    { "path": "options/salad", "data": { "label": "Salad bar", "order": 4 } }
-  ]
-}

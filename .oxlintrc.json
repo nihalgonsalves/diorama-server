@@ -13,7 +13,8 @@
     "apps/server/src/pages.gen.ts",
     "apps/server/styled-system",
     "packages/sample-pages/pages/quarterly-report/site/report.js",
-    "packages/sample-pages/pages/task-board/site/board.js"
+    "packages/sample-pages/pages/task-board/site/board.js",
+    "packages/sample-pages/pages/team-offsite/site/offsite.js"
   ],
   "plugins": ["typescript", "import", "unicorn", "node", "oxc"],
   "jsPlugins": ["./lint/oxlint-plugin.ts"],

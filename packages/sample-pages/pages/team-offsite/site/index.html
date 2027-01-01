@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Team offsite</title>
+    <meta
+      name="description"
+      content="Vote for Berlin, Goa or New York. The picture and the plan for the weekend follow the place in the lead."
+    />
+    <meta property="og:image" content="preview.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="offsite.js"></script>
+  </head>
+  <body>
+    <figure id="picture" role="img"></figure>
+    <header>
+      <div>
+        <h1>Team offsite</h1>
+        <p>7 to 9 May</p>
+      </div>
+      <p id="leader" hidden></p>
+    </header>
+    <main>
+      <form>
+        <fieldset id="places">
+          <legend><h2>Where shall we go?</h2></legend>
+        </fieldset>
+        <footer>
+          <p id="status" role="status"></p>
+          <button type="button" id="withdraw" hidden>Withdraw my vote</button>
+        </footer>
+      </form>
+      <div>
+        <section id="plan">
+          <h2>Our weekend in <span id="destination"></span></h2>
+          <div class="route">
+            <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
+              <path id="line" vector-effect="non-scaling-stroke" />
+            </svg>
+            <ol id="days"></ol>
+          </div>
+        </section>
+        <section id="packing">
+          <h2>What to pack</h2>
+          <p>Average lows and highs in early May</p>
+          <ul id="temperatures"></ul>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
