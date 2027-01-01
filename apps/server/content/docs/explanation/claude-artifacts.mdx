@@ -1,0 +1,92 @@
+---
+title: An open-source alternative to Claude Artifacts
+description: How dioramas differ from Claude Artifacts, when to choose each, and how to bring an artifact across.
+---
+
+Dioramas and [Claude Artifacts](https://support.claude.com/en/articles/17153992-create-and-use-artifacts)
+have a lot in common. You ask an AI for a web app or page, use it, and share it by link. Both can save
+data and collect comments.
+
+The main difference is what they belong to. An artifact is part of Claude, and Anthropic hosts it. A
+diorama lives on a `diorama-server`, which is open source. Anyone can run one, and any AI app that supports
+remote MCP servers can work with it.
+
+## Which should you choose?
+
+Choose dioramas if:
+
+- you use more than one AI app, or work with people who do
+- you want to run the server yourself, or sign in through your own identity provider
+- you want open-source software that you can read and change
+
+Choose Claude Artifacts if:
+
+- you only use Claude, and don't want to connect or run anything else
+- your page needs to call Claude, or apps that you've connected to Claude
+- you want anyone to be able to open a link without signing in, which depends on your plan
+- you want to edit together with people outside your organisation
+- you want Claude's own documents, slides, or spreadsheets
+
+You can use both. Claude can make dioramas too, once you [connect it](../how-to/connect.mdx).
+
+## What works differently?
+
+Claude changes often, and some features depend on your plan. This is what its documentation said in
+January 2027.
+
+|                         | Dioramas                                                               | Claude Artifacts                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Make and change them in | Any AI app that supports remote MCP servers                            | Claude, including Claude Code                                                                                         |
+| Hosted by               | Whoever runs the server, which can be you                              | Anthropic                                                                                                             |
+| Who can open one        | People you share it with, after they sign in                           | People you invite or your organisation, with a Claude account. On some plans, anyone with a link, with fewer features |
+| Saved data              | Included                                                               | On paid plans                                                                                                         |
+| Comments                | Any connected agent can read and act on them                           | Claude can act on them in documents and Claude Code                                                                   |
+| Calling an AI model     | Only by sending a message to the chat                                  | Pages can call Claude, which counts towards each person's own limits                                                  |
+| Using connected apps    | Not yet                                                                | On paid plans                                                                                                         |
+| Source code             | [Open source](https://github.com/nihalgonsalves/diorama-server) (AGPL) | Not open source                                                                                                       |
+
+See Claude's guides to [sharing artifacts](https://support.claude.com/en/articles/9547008-publish-and-share-artifacts)
+and [artifacts in Claude Code](https://code.claude.com/docs/en/artifacts) for the details.
+
+<show when={props.orgKind === "team"}>
+
+On this server, you can share a diorama only with members of your organisation. You can make them
+[editors](../reference/roles.mdx) too.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+On this server, you can invite anyone by email to view or comment, but only you can edit your dioramas.
+
+</show>
+
+For dioramas, see [who can open one](./privacy.mdx#who-can-see-a-diorama), how
+[page data](./versions.mdx#page-data) works, and the [limits](../reference/limits.mdx).
+
+## Bring an artifact across
+
+`diorama-server` can't import artifacts yet, but your agent can publish a copy as a diorama:
+
+1. [Connect Claude](../how-to/connect.mdx), or another AI app.
+2. In Claude, open the chat where you made the artifact, or paste its link into a new one. Then ask:
+   “Publish this artifact as a diorama, with its saved data.”
+   For another app, get the artifact's HTML first. Ask Claude Code to save its source as a file, or use
+   Claude's export or download option if the artifact has one. Then attach the file and ask the app to publish it.
+3. Open the diorama. Check how it looks, and try every button.
+4. If you share it, ask someone else to try it too. They might not be able to use its data yet.
+
+This suits web pages and apps. Claude's own slides, spreadsheets, and other special formats might not convert.
+
+Some parts need changes, so tell your agent if the artifact uses them:
+
+- **Saved data** is copied only if you ask. Claude can copy an artifact's entries into the diorama's
+  [page data](./versions.mdx#page-data), but other apps might not be able to read them. Say who should be able to read and
+  change them.
+- **Calls to Claude** don't work, and **connected apps** don't work yet. Your agent can update the page's data when you ask it to
+  in a chat, but the page can't answer each visitor or load live data by itself.
+- **Scripts, styles, and fonts** load only from [certain sites](../reference/writing-pages.md). If something
+  is missing, ask your agent to include it in the diorama's files.
+- **Sharing and comments** stay with the artifact. [Share the diorama](../how-to/sharing.mdx) again.
+
+The two are separate afterwards. Changing one doesn't change the other.
