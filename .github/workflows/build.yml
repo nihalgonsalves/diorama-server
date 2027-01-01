@@ -19,7 +19,7 @@ jobs:
       - uses: pnpm/setup@v3.2.0
         with:
           cache: true
-      - uses: jdx/mise-action@v5.6.2
+      - uses: jdx/mise-action@v5.7.0
         with:
           install_args: typos
       - run: pnpm install --frozen-lockfile
