@@ -21,7 +21,7 @@ Exactly one rule determines who can sign in.
 
 Admin rights are separate. Set both `ORG_ADMIN_CLAIM` and `ORG_ADMIN_VALUES` or neither. For
 example, `groups` and `["admins"]` grant admin rights to members of that group. See
-[what admins can do](../security.mdx#who-can-do-what).
+[what admins can do](./security.mdx#who-can-do-what).
 
 Only the provider's administrators should control the admin and `groups` claims. Spaces match groups
 by name. If you reuse the name of a removed group, its new members can use the old group's spaces.
@@ -34,7 +34,7 @@ provider confirms access again.
 
 If the provider's answer to a check has no ID token, `diorama-server` can't see the person's current
 claims. They keep the access and privileges they had for up to 30 days. See
-[when access ends](../security.mdx#when-does-access-end).
+[when access ends](./security.mdx#when-does-access-end).
 
 Browsers require sign-in every 30 days. Without refresh tokens, MCP clients also require sign-in
 after 30 days.

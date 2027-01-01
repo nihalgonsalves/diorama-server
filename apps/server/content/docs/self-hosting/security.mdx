@@ -94,7 +94,7 @@ A misled agent can publish, comment, change page data, and delete or restore dio
 role. Unless its app may share and move from chat, it can only ask you to do either. It can
 permanently delete your comments but other people's replies survive. Unless you restore a deleted
 diorama, the server permanently deletes it and everyone's comments and page data after
-[`DELETED_RETENTION_DAYS`](./self-hosting/environment.mdx) (default 30).
+[`DELETED_RETENTION_DAYS`](./environment.mdx) (default 30).
 
 In `hosted`, deleting your account is irreversible. Confirmation at Google or GitHub may take only
 one click. Other people's dioramas keep your shared page data without your name.
@@ -129,7 +129,7 @@ Comment webhooks can continue for up to 24 hours without a provider check.
 **Stolen MCP tokens.** An access token lasts an hour. Pages opened with it can stay open another 12
 hours unless you disconnect the app. Reusing a replaced refresh token revokes access for both
 parties. Theft can go undetected if the app stops refreshing or the thief always refreshes within a
-minute of it. [`MCP_GRANT_MAX_DAYS`](./self-hosting/environment.mdx) can cap that exposure.
+minute of it. [`MCP_GRANT_MAX_DAYS`](./environment.mdx) can cap that exposure.
 
 ## What can a page reach?
 
@@ -143,10 +143,10 @@ minute of it. [`MCP_GRANT_MAX_DAYS`](./self-hosting/environment.mdx) can cap tha
 **Stolen database.** All content is readable. The database contains no usable sign-ins or tokens.
 
 With PostgreSQL, the database independently restricts what the content server can read and write.
-SQLite and [Workers](./self-hosting/cloudflare.mdx) rely on application-level enforcement.
+SQLite and [Workers](./cloudflare.mdx) rely on application-level enforcement.
 
 **Private network.** Blocking server requests to private addresses depends on the
-[egress proxy](./self-hosting/network.mdx#requests). On Workers, Cloudflare blocks them.
+[egress proxy](./network.mdx#requests). On Workers, Cloudflare blocks them.
 
 **Availability.** No one person should be able to stop the server for everyone. We can't yet
 guarantee this.

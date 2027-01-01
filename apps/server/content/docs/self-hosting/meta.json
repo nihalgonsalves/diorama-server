@@ -8,6 +8,8 @@
     "sign-in",
     "storage",
     "operations",
-    "environment"
+    "environment",
+    "security",
+    "frame-architecture"
   ]
 }

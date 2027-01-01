@@ -41,7 +41,7 @@ experimental
 [Cloudflare Workers deployment](./apps/server/content/docs/self-hosting/cloudflare.mdx).
 
 [Domains and network](./apps/server/content/docs/self-hosting/network.mdx) ·
-[Security model](./apps/server/content/docs/security.mdx)
+[Security model](./apps/server/content/docs/self-hosting/security.mdx)
 
 ## Development
 

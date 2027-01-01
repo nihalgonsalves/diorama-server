@@ -11,7 +11,7 @@ The app and content Workers share D1 for metadata and R2 for files. A separate s
 one `Diorama` object per diorama for page data and live updates, and one `ChangeRelay` object per
 org and person, which stores nothing and only passes on live updates. It has no public route. The
 content Worker only reads files, but its bindings allow writes to both R2 and D1.
-[Access checks](../security.mdx#what-depends-on-the-deployment) run in application code.
+[Access checks](./security.mdx#what-depends-on-the-deployment) run in application code.
 
 ## Infrastructure
 

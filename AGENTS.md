@@ -66,8 +66,8 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
 ## Security
 
 - Before you change an entry point, a trust boundary, or anything about sign-in, access or content
-  isolation, read [the security model](apps/server/content/docs/security.mdx). Keep its promises.
-  Get owner approval before you change that file or weaken a promise.
+  isolation, read [the security model](apps/server/content/docs/self-hosting/security.mdx). Keep its
+  promises. Get owner approval before you change that file or weaken a promise.
 - Security reviews start from that file: check each promise that the change can affect, and say
   which ones you checked.
 
