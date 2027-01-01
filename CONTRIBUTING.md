@@ -73,8 +73,15 @@ skill's descriptions instead.
 
 Show the interface with an `<Example>` that renders the real components with fictional data, so that
 it stays current with the product. Use a screenshot only where components can't show it, such as a
-published page. Markdown output and screen readers leave out what's inside an example, so the text
-around it must work alone.
+published page.
+
+To add a screenshot, capture it in `e2e/screenshots/docs.screenshots.ts`, list it in
+`apps/server/src/docs/screenshot.tsx`, and use `<Screenshot>` with a `name` and `alt`.
+`pnpm docs:screenshots` retakes them all, in light and dark. It needs Docker, and leaves the single
+e2e stack running.
+
+Markdown output leaves out examples and screenshots, and screen readers leave out what's inside an
+example, so the text around them must work alone.
 
 For signed-in readers, use their own name and organisation, but keep other people and spaces
 fictional. Real ones would look like access that they have.

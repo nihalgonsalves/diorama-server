@@ -8,6 +8,11 @@ Create a dashboard in Claude, update it from Codex, and share it with friends or
 ChatGPT or just a browser. Your pages live on your server, independent of the agent that created
 them.
 
+<picture>
+  <source srcset="apps/server/src/assets/screenshots/chat-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="apps/server/src/assets/screenshots/chat-light.webp" alt="A chat next to the page that it made, where a team votes for an offsite in Berlin, Goa, or New York. Asked who’s voted so far, the agent answers from the votes on the page.">
+</picture>
+
 [Make your first diorama](./apps/server/content/docs/tutorials/first-diorama.mdx)
 
 ## Why use `diorama-server`?
@@ -20,6 +25,11 @@ them.
   sandbox on a separate domain.
 - **Self-hostable.** Run `diorama-server` on your own infrastructure with your team's existing
   identity provider (OIDC).
+
+<picture>
+  <source srcset="apps/server/src/assets/screenshots/overview-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="apps/server/src/assets/screenshots/overview-light.webp" alt="The same page in a browser, with Goa in the lead and a plan for the weekend.">
+</picture>
 
 ## Built on MCP
 

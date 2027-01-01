@@ -14,6 +14,7 @@
     "codegen": "pnpm --recursive codegen && node dev/environment.ts && node dev/writing-pages.ts && node dev/limits.ts && node dev/roles.ts && node dev/database-schemas.ts",
     "typecheck": "pnpm codegen && tsc --build",
     "test": "vitest run --passWithNoTests",
+    "docs:screenshots": "pnpm --filter @diorama-server/e2e screenshots",
     "test:e2e": "pnpm --filter @diorama-server/e2e test",
     "test:e2e:workers": "pnpm --filter @diorama-server/workers build && E2E_STORAGE=workers pnpm test:e2e --project=chromium --project=hosted",
     "test:e2e:sqlite": "E2E_STORAGE=sqlite pnpm test:e2e --project=chromium --project=hosted",

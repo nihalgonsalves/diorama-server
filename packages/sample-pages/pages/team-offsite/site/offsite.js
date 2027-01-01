@@ -116,6 +116,7 @@ const showPlace = (place) => {
           dateTime: `2027-05-0${7 + index}`,
           textContent: ["Friday", "Saturday", "Sunday"][index],
         }),
+        " ",
         plan,
       );
       day.style.setProperty("--stop", place.route.stops[index]);

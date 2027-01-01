@@ -9,7 +9,7 @@ import { type DocsAudience, getDocsPage, listedDocsSourceFor } from "./source.ts
 
 const appHeadings = supportedApps.map((app) => ({ id: app.id, content: guideTitle(app) }));
 
-const componentTag = /^<[A-Z]\w* \/>$/;
+const componentTag = /^<[A-Z]\w*\s[^<]*\/>$/;
 
 const searchFor = (audience: DocsAudience) =>
   createFromSource(listedDocsSourceFor(audience), {

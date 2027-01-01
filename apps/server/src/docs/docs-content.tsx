@@ -19,6 +19,7 @@ import {
   ReaderConsentExample,
   ReaderMoveExample,
 } from "./reader-examples.tsx";
+import { Screenshot } from "./screenshot.tsx";
 import { getDocsPage, source } from "./source.ts";
 
 const styles = {
@@ -65,6 +66,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
             ConsentExample: ReaderConsentExample,
             Example,
             MoveExample: ReaderMoveExample,
+            Screenshot,
             ServerAddress,
             VersionsExample,
           }}

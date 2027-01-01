@@ -8,6 +8,7 @@ import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-er
 import type { Context, MiddlewareHandler } from "hono";
 
 import {
+  builtAssetsPrefix,
   faviconPath,
   fullBleedPngIconPath,
   fullBleedSvgIconPath,
@@ -155,7 +156,14 @@ export const createPages = ({
   const { anyDioramaOrigin } = createContentHosts(config);
   const sources = {
     frameSrc: anyDioramaOrigin,
-    imgSrc: [thumbnailPrefix, faviconPath, fullBleedPngIconPath, fullBleedSvgIconPath]
+    imgSrc: [
+      thumbnailPrefix,
+      faviconPath,
+      fullBleedPngIconPath,
+      fullBleedSvgIconPath,
+      builtAssetsPrefix,
+      ...(import.meta.env.DEV ? ["/src/assets/"] : []),
+    ]
       .map((path) => new URL(path, config.publicUrl).href)
       .join(" "),
     manifestSrc: `${new URL(manifestPath, config.publicUrl).href} ${anyDioramaOrigin}`,

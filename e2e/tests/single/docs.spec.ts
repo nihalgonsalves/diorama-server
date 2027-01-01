@@ -57,3 +57,20 @@ test("examples show the reader's own details only while they're signed in", asyn
   await visitorPage.goto("/docs/how-to/sharing");
   await expect(visitorPage.getByRole("figure")).toContainText("Everyone at Acme");
 });
+
+test("docs show screenshots, which match the colour scheme", async ({ page }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    /* oxlint-disable no-await-in-loop -- one colour scheme at a time */
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/docs/how-to/comments");
+    const screenshot = page.getByRole("img", { name: /^Jo’s comment/ });
+    await expect
+      .poll(async () =>
+        screenshot.evaluate((image: HTMLImageElement) =>
+          image.naturalWidth > 0 ? image.currentSrc : "not loaded",
+        ),
+      )
+      .toContain(`/assets/comments-${colorScheme}`);
+    /* oxlint-enable no-await-in-loop */
+  }
+});

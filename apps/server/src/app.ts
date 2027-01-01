@@ -24,6 +24,7 @@ import { rateLimiter } from "hono-rate-limiter";
 import { contextStorage } from "hono/context-storage";
 import type { BlankEnv, BlankInput } from "hono/types";
 
+import { builtAssetsPrefix } from "./assets/paths.ts";
 import { createAccountDeletion, type SendAccountDeleted } from "./auth/account-deletion.ts";
 import { createProviderChecks } from "./auth/provider-checks.ts";
 import { requireSameOrigin } from "./auth/same-origin.ts";
@@ -69,7 +70,7 @@ import { llmsTxtPath } from "./shared/llms-txt.ts";
 import { signInPath } from "./shared/shell.ts";
 import { createViewRouter } from "./view-router.ts";
 
-const assetsRoute = "/assets/*";
+const assetsRoute = `${builtAssetsPrefix}*`;
 
 type RateLimitBinding = {
   limit: (options: { key: string }) => Promise<{ success: boolean }>;
