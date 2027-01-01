@@ -8,6 +8,7 @@
     "stack:workers": "node src/workers.ts",
     "stack:down": "node src/stack.ts down",
     "test": "playwright test",
+    "screenshots": "playwright test --config playwright.screenshots.config.ts",
     "seed": "node src/seed.ts"
   },
   "devDependencies": {
@@ -20,6 +21,7 @@
     "@modelcontextprotocol/core": "2.6.0",
     "@modelcontextprotocol/ext-apps": "2.2.0",
     "@playwright/test": "1.66.1",
+    "sharp": "^0.35.6",
     "undici": "^8.14.1",
     "vite": "8.4.6",
     "zod": "^4.6.7"

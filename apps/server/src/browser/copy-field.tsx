@@ -23,21 +23,34 @@ const styles = {
     borderColor: "border-primary",
     borderRadius: "md",
   }),
-  value: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere", userSelect: "all" }),
+  value: css({
+    flex: "1",
+    minWidth: "0",
+    overflowWrap: "anywhere",
+    whiteSpace: "pre-wrap",
+    userSelect: "all",
+  }),
   copy: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
 };
 
-export const CopyField = ({ value }: { value: string }) => {
+export const CopyField = ({
+  value,
+  kind = "code",
+}: {
+  value: string;
+  kind?: "code" | "prompt";
+}) => {
   const isHydrated = useIsHydrated();
   const copy = useMutation({
     mutationFn: async () => navigator.clipboard.writeText(value),
     networkMode: "always",
   });
+  const Value = kind === "code" ? "code" : "span";
   const CopyIcon = copy.isSuccess ? Check : Copy;
   return (
     <>
       <div className={styles.field}>
-        <code className={styles.value}>{value}</code>
+        <Value className={styles.value}>{value}</Value>
         <button
           type="button"
           className={styles.copy}

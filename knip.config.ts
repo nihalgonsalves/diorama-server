@@ -5,7 +5,7 @@ export const config: KnipConfig = {
   // Packages export every file (`"./*"`), so unused exports are only found across the workspace.
   includeEntryExports: true,
   // Installed with mise.
-  ignoreBinaries: ["fnox"],
+  ignoreBinaries: ["fnox", "vale"],
   // Only provides an agent skill.
   ignoreDependencies: ["@cloudflare/security-audit-skill"],
   workspaces: {

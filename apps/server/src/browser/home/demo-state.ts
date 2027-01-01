@@ -1,6 +1,6 @@
 export type Visitor = "maya" | "jo" | "you";
 export type Voter = Visitor | "zoe" | "ali" | "sam" | "kim";
-export type PlaceId = "lisbon" | "copenhagen" | "lake-bled";
+export type PlaceId = "berlin" | "goa" | "new-york";
 export type TaskId = "beta" | "notes" | "store" | "announce";
 export type DeskId = 1 | 2 | 3 | 4 | 5 | 6;
 export type PageId = "offsite" | "launch" | "seating";
@@ -14,7 +14,7 @@ export type Target =
   | "picture"
   | "comment-button";
 
-export const commentText = "Copenhagen is winning. Show that?";
+export const commentText = "Goa is winning. Show that?";
 
 export const names: Record<Voter, string> = {
   maya: "Maya",
@@ -65,12 +65,12 @@ export type DemoAction =
 
 const story: readonly Step[] = [
   { after: 1400, change: { type: "turn", view: "offsite" } },
-  { after: 2400, change: { type: "point", who: "maya", at: "place-copenhagen" } },
-  { after: 1100, change: { type: "vote", who: "maya", place: "copenhagen" } },
+  { after: 2400, change: { type: "point", who: "maya", at: "place-goa" } },
+  { after: 1100, change: { type: "vote", who: "maya", place: "goa" } },
   { after: 900, change: { type: "leave", who: "maya" } },
   { after: 400, change: { type: "open-offsite", in: "chatgpt" } },
-  { after: 1700, change: { type: "point", who: "jo", at: "place-copenhagen" } },
-  { after: 1100, change: { type: "vote", who: "jo", place: "copenhagen" } },
+  { after: 1700, change: { type: "point", who: "jo", at: "place-goa" } },
+  { after: 1100, change: { type: "vote", who: "jo", place: "goa" } },
   { after: 900, change: { type: "leave", who: "jo" } },
   { after: 400, change: { type: "open-offsite", in: "claude" } },
   { after: 1400, change: { type: "point", who: "maya", at: "picture" } },
@@ -105,8 +105,8 @@ export const initialState: DemoState = {
   view: "box",
   offsiteApp: "claude",
   visitorAnnouncement: "",
-  votes: { zoe: "lisbon", ali: "lisbon", sam: "copenhagen", kim: "lake-bled" },
-  picture: "lisbon",
+  votes: { zoe: "berlin", ali: "berlin", sam: "goa", kim: "new-york" },
+  picture: "berlin",
   doneTasks: new Set<TaskId>(["beta"]),
   desks: { 1: "maya", 3: "zoe", 5: "ali" },
   comment: "none",
@@ -150,7 +150,7 @@ const applyChange = (state: DemoState, change: Change): DemoState => {
     case "comment":
       return { ...state, comment: change.phase };
     case "show-winner":
-      return { ...state, picture: "copenhagen" };
+      return { ...state, picture: "goa" };
     default:
       return change satisfies never;
   }
@@ -166,11 +166,7 @@ const joAnswerOn = (page: PageId, state: DemoState): readonly Step[] => {
   switch (page) {
     case "offsite":
       return state.votes.jo === undefined
-        ? joAnswers(
-            "place-copenhagen",
-            { type: "vote", who: "jo", place: "copenhagen" },
-            "Jo voted in ChatGPT.",
-          )
+        ? joAnswers("place-goa", { type: "vote", who: "jo", place: "goa" }, "Jo voted in ChatGPT.")
         : [];
     case "launch":
       return state.doneTasks.has("notes")

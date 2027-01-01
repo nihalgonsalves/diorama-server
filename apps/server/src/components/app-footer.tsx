@@ -7,6 +7,8 @@ import { pageContext } from "../http/page-context.ts";
 import { docsPath } from "../shared/docs.ts";
 import { repositoryUrl } from "../shared/repository.ts";
 
+import { ServerVersion } from "./server-version.tsx";
+
 const footerStyle = flex({
   wrap: "wrap",
   justify: "center",
@@ -16,9 +18,6 @@ const footerStyle = flex({
   color: "text-secondary",
 });
 
-const shortVersion = (version: string) =>
-  version.replace(/^([0-9a-f]{7})[0-9a-f]{33}(-dirty)?$/, "$1$2");
-
 export const AppFooter = ({
   className,
   children,
@@ -26,7 +25,7 @@ export const AppFooter = ({
   className?: string;
   children?: ReactNode;
 }) => {
-  const { sourceUrl, privacyUrl, termsUrl, legalNoticeUrl, version, signedIn } = pageContext();
+  const { sourceUrl, privacyUrl, termsUrl, legalNoticeUrl } = pageContext();
   return (
     <footer className={cx(footerStyle, className)}>
       <a href={docsPath}>Docs</a>
@@ -36,7 +35,7 @@ export const AppFooter = ({
       {termsUrl !== undefined && <a href={termsUrl}>Terms</a>}
       {legalNoticeUrl !== undefined && <a href={legalNoticeUrl}>Legal notice</a>}
       {children}
-      {signedIn && version !== undefined && <span>Version {shortVersion(version)}</span>}
+      <ServerVersion />
     </footer>
   );
 };

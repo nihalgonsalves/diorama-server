@@ -10,7 +10,8 @@ import { downloadPath } from "../../shared/downloads.ts";
 import { shareHash } from "../../shared/share-hash.ts";
 import type { Authorship, ModelText } from "../../shared/untrusted.ts";
 import { type DioramaDetails, DioramaMenu } from "../diorama-menu/diorama-menu.tsx";
-import { type Destination, MoveDialog } from "../spaces/move-dialog.tsx";
+import type { Destination } from "../spaces/move-destinations.tsx";
+import { MoveDialog } from "../spaces/move-dialog.tsx";
 import type { VersionChoice } from "../versions.ts";
 
 import { viewApi } from "./app.ts";

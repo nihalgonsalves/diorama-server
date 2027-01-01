@@ -22,19 +22,19 @@ An agent creates or edits a diorama through MCP. It can publish changes directly
 over several requests. Publishing creates a version with its own file list. Versions and drafts of
 the same diorama share unchanged files.
 
-The app server handles sign-in, OAuth, sharing and comments. Its browser UI frames each published
+The app server handles sign-in, OAuth, sharing, and comments. Its browser UI frames each published
 version on a distinct content origin, so versions have separate browser storage. A stable link opens
 the current version at the top level. Draft previews have their own origins and are visible only to
 their authors.
 
 The content server checks access on each request for a diorama's files or page data. It adds the
 page runtime and theme to the HTML and sets a sandbox and content security policy. The runtime lets
-pages read, write and watch data shared across versions of the same diorama.
+pages read, write, and watch data shared across versions of the same diorama.
 
 In a chat, the MCP Apps view runs inside the host's sandbox. It frames a relay on the content
 domain, which in turn frames the version. This gives the host one fixed origin to allow. See
-[how MCP Apps display dioramas](apps/server/content/docs/frame-architecture.mdx) and the
-[security model](apps/server/content/docs/security.mdx).
+[why chats show dioramas in nested frames](apps/server/content/docs/explanation/self-hosting/frame-architecture.mdx)
+and the [security model](apps/server/content/docs/explanation/self-hosting/security.mdx).
 
 ## Organisations
 
@@ -53,9 +53,9 @@ out of URLs.
 ## Where code belongs
 
 - `packages/protocol` defines contracts that cross deployables or origins, including messages
-  between the page runtime, relay and app.
-- `packages/core` owns domain rules, authorisation and storage interfaces. Both servers use it.
-- `apps/server` serves MCP, the web app and its oRPC API. Server components read through services.
+  between the page runtime, relay, and app.
+- `packages/core` owns domain rules, authorisation, and storage interfaces. Both servers use it.
+- `apps/server` serves MCP, the web app, and its oRPC API. Server components read through services.
   Browser writes go through the API. Contracts shared only within the app live in `src/shared`.
 - `apps/content` serves diorama files and page data. Its `browser` directory contains the runtime
   and relay.
@@ -64,11 +64,12 @@ out of URLs.
 
 ## Storage
 
-The [Node deployment](apps/server/content/docs/self-hosting/network.mdx) uses PostgreSQL or SQLite
-for metadata and page data, and S3-compatible storage for files. PostgreSQL restricts the content
-server through a database role. With SQLite, the content server restricts its own connection.
+The [Node deployment](apps/server/content/docs/reference/self-hosting/network.mdx) uses PostgreSQL
+or SQLite for metadata and page data, and S3-compatible storage for files. PostgreSQL restricts the
+content server through a database role. With SQLite, the content server restricts its own
+connection.
 
-On [Cloudflare Workers](apps/server/content/docs/self-hosting/cloudflare.mdx), D1 stores metadata
-and R2 stores files. A Durable Object per diorama stores page data and notifies watchers of changes.
-A separate class of object, one per org and person, only notifies watchers of their libraries and
-accounts.
+On [Cloudflare Workers](apps/server/content/docs/how-to/self-hosting/cloudflare.mdx), D1 stores
+metadata and R2 stores files. A Durable Object per diorama stores page data and notifies watchers of
+changes. A separate class of object, one per org and person, only notifies watchers of their
+libraries and accounts.

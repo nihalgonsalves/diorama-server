@@ -84,18 +84,23 @@ const styles = {
   }),
   tilt: css({
     ...boxCentre,
+    // While the box turns, Chrome draws it at its layout size in 1x pixels, and then enlarges that.
+    "--sharpness": "3",
+    "--shrink": "calc(var(--fit) / var(--sharpness))",
+    "--centre-y": "calc(15.25rem * var(--fit))",
+    zoom: "var(--sharpness)",
     position: "absolute",
     left: "[calc(50% - 10rem)]",
-    top: "[calc(15.25rem * var(--fit) - 7.75rem)]",
-    scale: "[var(--fit) var(--fit) var(--fit)]",
+    top: "[calc(var(--centre-y) / var(--sharpness) - 7.75rem)]",
+    scale: "[var(--shrink) var(--shrink) var(--shrink)]",
     // The scale's origin is in front of the page, so it would bring a smaller box closer.
-    translate: "[0 0 calc(10rem * (var(--fit) - 1))]",
+    translate: "[0 0 calc(10rem * (var(--shrink) - 1))]",
     width: "[20rem]",
     height: "[15.5rem]",
     transitionProperty: "[transform]",
     transitionDuration: "[0.4s]",
     transitionTimingFunction: "[ease-out]",
-    _narrow: { top: "[6.5rem]" },
+    _narrow: { "--centre-y": "14.25rem" },
   }),
   box: cva({
     base: {
@@ -132,13 +137,15 @@ const styles = {
           "--yaw": "0deg",
           _narrow: { "--x": "0rem", "--y": "3.25rem" },
         },
+        // Smaller, because this page is taller than the others.
         seating: {
+          "--zoom": "calc(0.8 * var(--facing-scale) / var(--fit))",
           "--x": "7.5rem",
-          "--y": "2.2rem",
+          "--y": "2.35rem",
           "--pitch": "-90deg",
           "--yaw": "0deg",
           _narrow: {
-            "--zoom": "calc(0.89 * var(--facing-scale) / var(--fit))",
+            "--zoom": "calc(0.86 * var(--facing-scale) / var(--fit))",
             "--x": "0rem",
             "--y": "3.25rem",
           },
@@ -469,9 +476,7 @@ const CommentCard = ({ comment }: { comment: CommentPhase }) => {
           <span key={phase}>
             <RevealedText
               text={
-                phase === "sent"
-                  ? "Claude is editing the page…"
-                  : "Claude: Done, it’s Copenhagen now."
+                phase === "sent" ? "Claude is editing the page…" : "Claude: Done, it’s Goa now."
               }
               by="word"
             />

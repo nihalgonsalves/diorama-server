@@ -1,0 +1,68 @@
+---
+title: Choose a setup
+description: Compare the organisation modes, and Node with Cloudflare Workers.
+---
+
+If you're still deciding whether to run it, start with
+[Self-hosted AI apps and pages for teams](../../explanation/self-hosting/teams.mdx).
+
+## Organisation modes
+
+**You can't change the mode of an existing database.** Choose based on who needs to work together.
+
+- For colleagues who sign in through one identity provider, choose `single` (the default).
+  Members can edit together, but you can't invite anyone outside the organisation.
+- For people who sign up independently and invite guests by email, choose `hosted`.
+  Only the owner can edit a diorama.
+
+If you need to invite outside guests as editors, neither mode supports that.
+
+|                                          | `single`                                                                            | `hosted`                                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Organisations                            | One, shared by all members                                                          | A personal one for each person                      |
+| Sign-in                                  | Your OIDC provider                                                                  | Google, GitHub, or both                             |
+| Who can join                             | A group, email domains, or everyone at your provider                                | Anyone with an account at an enabled provider       |
+| Share with                               | Members, or the whole organisation                                                  | Anyone, by email invitation                         |
+| Roles you can give                       | Viewer, commenter, editor                                                           | Viewer, commenter                                   |
+| [Spaces](../spaces.mdx) owned by a group | Yes                                                                                 | No                                                  |
+| Guests from outside                      | No                                                                                  | Up to 50 per diorama, including pending invitations |
+| Access checks at the provider            | About hourly, if the provider issues refresh tokens and returns ID tokens with them | Only at sign-in                                     |
+| File storage per organisation            | Unlimited                                                                           | 1 GiB                                               |
+| Page data per organisation               | Unlimited                                                                           | 256 MiB                                             |
+| Publishing per organisation              | Unlimited                                                                           | 500 attempts in 24 hours, including new drafts      |
+| Invitations each person can send         | None                                                                                | 20 in 24 hours                                      |
+| Delete your own account                  | No                                                                                  | Yes                                                 |
+| Sends email                              | No                                                                                  | Yes, for invitations and account notices            |
+| Search engines                           | Asked not to index the docs                                                         | Home page and docs listed in a sitemap              |
+
+[Limits](../../reference/limits.mdx) on the size of each diorama and its data apply in both modes.
+
+[Set up sign-in](./sign-in.mdx) for your chosen mode.
+
+## Deployments
+
+For a supported deployment on one machine, use Node with Docker Compose. Both modes also run
+on Cloudflare Workers. Workers support is experimental and you can't yet restore page data.
+
+|                      | Node                            | Cloudflare Workers                                                                    |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
+| Status               | Supported                       | Experimental                                                                          |
+| Database             | PostgreSQL or SQLite            | D1, with page data in Durable Objects                                                 |
+| Files                | S3-compatible storage           | R2                                                                                    |
+| Email, for `hosted`  | SMTP                            | Cloudflare Email Service                                                              |
+| OpenTelemetry export | Yes                             | No                                                                                    |
+| Custom embed domain  | Yes                             | No                                                                                    |
+| Backups              | Back up the database and bucket | D1 Time Travel for metadata, no restore for page data yet, and your own copy of files |
+
+Set up [Node with Docker Compose](./docker-compose.mdx) or
+[Cloudflare Workers](./cloudflare.mdx).
+
+## Show self-hosting docs
+
+By default, links to the self-hosting guides go to the latest version on
+[diorama.town](https://diorama.town), which may be newer than your server. Set
+`SELF_HOSTING_DOCS_ENABLED=true` to serve the guides that match your server's version, and include
+them in the sidebar, search, and `llms.txt`. A `hosted` server also lists them in its sitemap and
+shows a **Self-host** button on its home page.
+
+The guides for people using dioramas reflect the mode of the server they're reading them on.

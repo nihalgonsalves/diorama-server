@@ -1,0 +1,36 @@
+---
+title: Set up storage and backups
+description: Choose a database, connect file storage, and plan what to back up.
+---
+
+Both Node servers need access to the same database and S3-compatible bucket. If you use
+[Docker Compose](./docker-compose.mdx), the example sets up both. You still need to
+[back up the data](#back-up-the-database-and-files).
+Cloudflare Workers [store data differently](./cloudflare.mdx#recovery).
+
+## Choose a database
+
+Choose **SQLite** if you run one instance of each server on a single machine. Set
+`DATABASE_URL` to an absolute file URL such as `file:///data/diorama.db`. Both servers and
+migrations must share the same local volume and user, with write access to the directory.
+Network filesystems are unsupported.
+
+For multiple machines, use **PostgreSQL 18 or later**. Set `DATABASE_URL` to a `postgres://`
+URL. Migrations create the `diorama_content` role for the content server's database login.
+If the migration user cannot create roles, create the role with `NOLOGIN` before migrating.
+Use direct connections or a session-mode pooler. Transaction pooling breaks the
+`LISTEN` and `NOTIFY` calls that deliver live updates.
+
+## Connect file storage
+
+Choose an S3-compatible store that verifies `x-amz-checksum-sha256` on PUT. Uploads stream
+directly to storage.
+
+Give the servers separate credentials for the same bucket. Limit the app key to that bucket
+and give the content server read-only access. See the [environment variables](../../reference/self-hosting/environment.mdx)
+for each server.
+
+## Back up the database and files
+
+Back up both the database and the bucket. For a live SQLite backup, use `.backup` or
+`VACUUM INTO`. Copying the open file can lose writes.

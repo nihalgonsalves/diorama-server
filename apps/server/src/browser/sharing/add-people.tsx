@@ -18,7 +18,8 @@ import {
 } from "../../shared/sharing.ts";
 import { orpc } from "../api-client.ts";
 
-import { roleOf, subjectOf } from "./access-changes.ts";
+import { subjectOf } from "./access-changes.ts";
+import { roleOf } from "./access-subjects.ts";
 import { guestRoleOptions, RoleMenu, sharedRoleOptions } from "./choice-menu.tsx";
 import { touchTarget } from "./dialog-styles.ts";
 import { splitEmails } from "./email-list.ts";

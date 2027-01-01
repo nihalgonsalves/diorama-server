@@ -223,7 +223,7 @@ it.each([
   expect(printed).not.toContain("the-secret");
 });
 
-it("the front page is public until someone signs in, and says how agents connect", async () => {
+it("the front page is public until someone signs in, and links to how agents connect", async () => {
   const appFetch = await startServer(getDb, config);
 
   const home = await appFetch(appUrl("/"), { redirect: "manual" });
@@ -234,10 +234,6 @@ it("the front page is public until someone signs in, and says how agents connect
     path: "/",
     isHomePage: true,
   });
-
-  const llmsTxt = await appFetch(appUrl("/llms.txt"));
-  expect(llmsTxt.headers.get("content-type")).toMatch(/^text\/plain/);
-  await expect(llmsTxt.text()).resolves.toContain(config.mcpUrl.href);
 
   const { browse, principal } = await signInToApp(appFetch, erin);
   const { url } = await browse(appUrl("/"));

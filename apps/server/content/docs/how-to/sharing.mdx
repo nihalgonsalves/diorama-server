@@ -1,0 +1,58 @@
+---
+title: Share a diorama
+description: Choose a role, grant access, or stop sharing.
+---
+
+Only a diorama's owner can share it. Choose **Share…** in the diorama's menu or ask your
+agent to propose a change for you to approve. If you allowed an app to share from chat, you
+[rely on it to ask you first](../explanation/privacy.mdx#what-can-your-agent-do).
+
+<show when={props.orgKind === "team"}>
+
+To give a whole group a diorama to look after, [move it to a space](./spaces.mdx).
+
+</show>
+
+## Choose a role
+
+Choose **Viewer** if someone only needs to open the diorama, or **Commenter** if you want
+feedback. Both can read existing comments and open earlier versions. See [all roles](../reference/roles.mdx).
+
+If you want people to vote in a poll or add tasks to a list, ask your agent to let viewers do
+that in the [page data rules](../explanation/versions.mdx#page-data).
+
+<show when={props.orgKind === "team"}>
+
+An **Editor** can publish code that runs for everyone who opens the diorama. Only give this role
+to someone you trust with what people enter.
+
+</show>
+
+## Who you can share with
+
+<show when={props.orgKind === "team"}>
+
+Enter a member's email address, choose a role, and select **Add**. To share with the whole
+organisation, open **General access** and choose the option for everyone. You can't share with
+anyone outside the organisation.
+
+<Example caption="Jo can comment. Everyone in the organisation can open the page.">
+  <AccessExample />
+</Example>
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+Enter an email address, choose a role, and select **Invite**. Only you can edit your dioramas.
+
+- An invitation works once, for 7 days. **Anyone with its link can accept it**, with any account, so
+  check who accepted.
+- Each diorama can have up to 50 guests, including pending invitations.
+
+</show>
+
+## Stop sharing
+
+Change or remove someone's role in the share dialog. See
+[when access ends](../explanation/privacy.mdx#when-does-access-end).

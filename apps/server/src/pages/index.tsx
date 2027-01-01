@@ -1,6 +1,14 @@
 import "@fontsource-variable/bricolage-grotesque/opsz.css";
 
-import { Link2, Lock, type LucideIcon, MessageSquare, Server, Shield, Users } from "lucide-react";
+import {
+  Lock,
+  type LucideIcon,
+  MessageSquare,
+  MonitorDown,
+  Server,
+  Shield,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -13,9 +21,11 @@ import { ConnectAgents } from "../browser/home/connect-agents.tsx";
 import { DemoProvider } from "../browser/home/demo-context.tsx";
 import { PaperBox } from "../browser/home/paper-box.tsx";
 import { AppFooter } from "../components/app-footer.tsx";
-import { LinkPreview } from "../components/link-preview.tsx";
+import { PublicPageHead } from "../components/public-page-head.tsx";
 import { pageContext } from "../http/page-context.ts";
+import { docsPath, selfHostingDocsPath } from "../shared/docs.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
+import { headline, homeTitle, pitch } from "../shared/positioning.ts";
 import { signInPath } from "../shared/shell.ts";
 import { TopBar } from "../shared/top-bar.tsx";
 
@@ -30,7 +40,8 @@ const styles = {
   }),
   brand: hstack({ gap: "2", minWidth: "0", fontWeight: "semibold" }),
   truncate: css({ truncate: true }),
-  signIn: css({
+  docsLink: css({ color: "on-stage", _hover: { color: "on-stage", textDecoration: "underline" } }),
+  secondaryAction: css({
     borderColor: "on-stage-secondary",
     background: "background-ghost",
     color: "on-stage",
@@ -53,9 +64,8 @@ const styles = {
     fontSize: "[clamp(2.25rem, 6vw, 3.75rem)]",
     lineHeight: "[1.1]",
     letterSpacing: "[-0.03em]",
-    // Two lines in the fallback font too, so that nothing moves when the web font loads.
-    _narrow: { maxWidth: "[20rem]", marginInline: "auto" },
   }),
+  headlineLine: css({ display: "block" }),
   lead: css({
     maxWidth: "[38rem]",
     marginInline: "auto",
@@ -108,7 +118,7 @@ const styles = {
     fontWeight: "medium",
     "@media (width < 64rem)": {
       gridTemplateRows: "[repeat(3, auto)]",
-      gridAutoColumns: "[minmax(0, 1fr)]",
+      justifyContent: "space-evenly",
     },
     _narrow: { gridAutoFlow: "row", gridTemplateRows: "[none]" },
   }),
@@ -120,10 +130,10 @@ const styles = {
 const features: { icon: LucideIcon; text: string }[] = [
   { icon: Users, text: "See everyone’s changes live" },
   { icon: MessageSquare, text: "Comment on a page to change it" },
-  { icon: Link2, text: "One link, always the latest version" },
+  { icon: MonitorDown, text: "Install it like any other app" },
   { icon: Lock, text: "Private until you invite people" },
   { icon: Shield, text: "Every page runs in its own sandbox" },
-  { icon: Server, text: "Self-host with your own SSO (OIDC)" },
+  { icon: Server, text: "Open source and self-hostable, with SSO" },
 ];
 
 const Band = ({
@@ -152,20 +162,15 @@ const Features = () => (
 );
 
 export default function HomePage() {
-  const { appName, mcpUrl, isHomePage } = pageContext();
+  const { appName, mcpUrl, isHomePage, selfHostingDocsEnabled } = pageContext();
   if (!isHomePage) {
     requestNotFound();
     return null;
   }
   return (
     <div className={styles.page} data-app-page data-home-page>
-      <title>{`${appName}: a home for every page`}</title>
-      <meta
-        name="description"
-        content="Publish pages from Claude, ChatGPT or any other agent, and invite people to use them in their own chat or in a browser."
-      />
+      <PublicPageHead title={homeTitle(appName)} description={pitch} path="/" />
       <link rel="describedby" href={llmsTxtPath} type="text/plain" />
-      <LinkPreview />
       <TopBar
         look="stage"
         sticky
@@ -176,23 +181,39 @@ export default function HomePage() {
           </span>
         }
         end={
-          <a href={signInPath("/")} className={cx(button(), styles.signIn)}>
-            Sign in
-          </a>
+          <>
+            <a href={docsPath} className={cx(button({ variant: "ghost" }), styles.docsLink)}>
+              Docs
+            </a>
+            <a href={signInPath("/")} className={cx(button(), styles.secondaryAction)}>
+              Sign in
+            </a>
+          </>
         }
       />
       <main>
         <section className={styles.hero}>
           <div className={styles.inner}>
-            <h1 className={styles.headline}>A home for every page</h1>
-            <p className={styles.lead}>
-              Create interactive pages with your favourite AI. Invite people to work together in
-              real time from chat or a browser.
-            </p>
+            <h1 className={styles.headline}>
+              {headline.map((line) => (
+                <span key={line} className={styles.headlineLine}>
+                  {line}{" "}
+                </span>
+              ))}
+            </h1>
+            <p className={styles.lead}>{pitch}</p>
             <div className={styles.actions}>
               <a href={`#${connectId}`} className={button({ size: "large", variant: "primary" })}>
                 Get started
               </a>
+              {selfHostingDocsEnabled && (
+                <a
+                  href={selfHostingDocsPath}
+                  className={cx(button({ size: "large" }), styles.secondaryAction)}
+                >
+                  Self-host
+                </a>
+              )}
             </div>
             <DemoProvider>
               <PaperBox />

@@ -1,15 +1,21 @@
 :root {
   color-scheme: light dark;
   /* The same as theme_color in diorama.json, so an installed app's title bar continues into the header. */
-  --app-color: #673df6;
+  --app-color: #cdbfff;
+  --paper: light-dark(#fffbee, #1b1430);
+  --card: light-dark(#ffffff, #271d42);
+  --ink: light-dark(#241941, #fffbee);
+  --soft: light-dark(#62557f, #bfb4da);
+  --control: color-mix(in srgb, var(--ink) 55%, transparent);
 }
 body {
+  overflow-x: clip;
   max-width: 64rem;
   margin: 0 auto;
   padding: 0 var(--space-4) var(--space-4);
   font: var(--font-text-md-size) / var(--font-text-md-line-height) var(--font-sans);
-  color: var(--color-text-primary);
-  background: var(--color-background-primary);
+  color: var(--ink);
+  background: var(--paper);
 }
 header,
 form {
@@ -20,11 +26,11 @@ form {
 }
 header {
   justify-content: space-between;
-  padding-block: var(--space-3);
-  background: var(--app-color);
+  padding-block: 5.5rem var(--space-4);
+  background: url("bunting.svg") 50% 0 / 75rem 5.5rem repeat-x var(--app-color);
   /* Reaches the window's edges, past the body's maximum width. */
-  box-shadow: 0 0 0 100vmax var(--app-color);
-  clip-path: inset(0 -100vmax);
+  margin-inline: calc(50% - 50vw);
+  padding-inline: calc(50vw - 50%);
 }
 form {
   margin-top: var(--space-4);
@@ -34,9 +40,11 @@ form {
 }
 h1 {
   margin: 0;
-  color: white;
-  font-size: var(--font-heading-lg-size);
-  line-height: var(--font-heading-lg-line-height);
+  color: #241941;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: var(--font-weight-normal);
+  font-size: var(--font-heading-2xl-size);
+  line-height: var(--font-heading-2xl-line-height);
 }
 input {
   flex: 1 1 12rem;
@@ -49,8 +57,8 @@ button {
   padding: var(--space-2) var(--space-3);
   font: inherit;
   color: inherit;
-  background: var(--color-background-primary);
-  border: var(--border-width-regular) solid var(--color-border-primary);
+  background: var(--card);
+  border: var(--border-width-regular) solid var(--control);
   border-radius: var(--border-radius-md);
 }
 button,
@@ -58,8 +66,8 @@ select {
   cursor: pointer;
 }
 .primary {
-  color: var(--color-text-on-brand);
-  background: var(--color-background-brand);
+  color: #fffbee;
+  background: #673df6;
   border-color: transparent;
 }
 :focus-visible {
@@ -70,7 +78,7 @@ select {
 #more,
 .empty,
 .assignee {
-  color: var(--color-text-secondary);
+  color: var(--soft);
 }
 #status {
   min-height: var(--font-text-md-line-height);
@@ -84,12 +92,21 @@ main {
 }
 section {
   padding: var(--space-3);
-  background: var(--color-background-secondary);
-  border-radius: var(--border-radius-lg);
+  background: light-dark(#e9e1ff, #2d2250);
+  border-radius: var(--border-radius-xl);
 }
 h2 {
   margin: 0 0 var(--space-3);
   font-size: var(--font-heading-sm-size);
+}
+#todo {
+  --tint: light-dark(#fff1ac, #4b3f1f);
+}
+#doing {
+  --tint: light-dark(#ffd3a1, #5b381b);
+}
+#done {
+  --tint: light-dark(#bfe5cf, #1f4b3a);
 }
 ul {
   display: grid;
@@ -100,14 +117,19 @@ ul {
 }
 li {
   padding: var(--space-3);
-  background: var(--color-background-primary);
-  border-radius: var(--border-radius-md);
-  box-shadow: var(--shadow-sm);
+  background: var(--tint);
+  border-radius: var(--border-radius-lg);
   overflow-wrap: anywhere;
 }
 li p,
 .empty {
   margin: 0;
+}
+li p:first-child {
+  font-weight: var(--font-weight-medium);
+}
+#done li p:first-child::before {
+  content: "✓ " / "";
 }
 li div {
   display: flex;

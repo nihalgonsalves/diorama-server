@@ -88,6 +88,9 @@ describe("pages", () => {
       appUrl("/icon.png").href,
       appUrl("/app-icon.png").href,
       appUrl("/app-icon.svg").href,
+      appUrl("/assets/").href,
+      // Only in development, as in these tests.
+      appUrl("/src/assets/").href,
       "data:",
     ]);
     expect(policy.get("frame-src")).toStrictEqual(["https://*.content.localhost:4002", "blob:"]);

@@ -1,0 +1,49 @@
+---
+title: Versions and page data
+description: What changes when you publish a diorama or restore a version.
+---
+
+The files in a diorama define how the page looks and works. The page can save data separately.
+For example, the files might define a poll and its buttons. The votes can live in page data.
+
+## Versions
+
+Every time your agent publishes, it makes a new version. The diorama's usual link opens the
+latest version. A link copied while viewing an older version opens that version instead.
+To see earlier versions, choose **Version history…** in the diorama's menu.
+Pages following the latest version update themselves unless they hold unsaved work.
+
+<Example caption="The usual link opens version 3. This person is viewing version 2.">
+  <VersionsExample />
+</Example>
+
+To undo a design change, ask your agent to restore an earlier version. This publishes the earlier
+files as a new version and keeps the full history. In the [poll tutorial](../tutorials/first-diorama.mdx),
+restoring the blue buttons keeps the votes cast while the buttons were purple.
+
+**Restoring also brings back the earlier data rules.** Check them before restoring a shared
+diorama. They can change who can read or update the data that's there now.
+
+## Drafts
+
+For larger changes, an agent can prepare a draft over several steps and give you a preview link that
+only you can open. Nobody else sees the changes until the agent publishes them. A draft is deleted 7
+days after its last change, or when you disconnect the app.
+
+## Page data
+
+Pages can save data, such as tasks or votes, that everyone who opens the diorama shares and sees
+change live. It's kept when you publish a new version.
+
+Rules in the diorama decide which roles can read or change each part of the data. Without rules,
+only the owner can access shared data. Tell your agent who should be able to vote or see results.
+
+<show when={props.orgKind === "team"}>
+
+In a [space](../how-to/spaces.mdx), every manager counts as an owner for these rules.
+
+</show>
+
+A page can also keep data for one person that even the owner can't look up. But the page's code runs
+as you, so **anyone who can publish it can read what you enter**. See [what a page can
+do](./privacy.mdx#what-can-a-page-do).

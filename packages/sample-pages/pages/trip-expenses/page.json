@@ -1,0 +1,24 @@
+{
+  "data": [
+    { "path": "people/maya", "data": { "name": "Maya" } },
+    { "path": "people/jo", "data": { "name": "Jo" } },
+    { "path": "people/zoe", "data": { "name": "Zoe" } },
+    {
+      "path": "expenses/apartment",
+      "data": { "what": "Apartment, three nights", "cents": 20400, "paidBy": "jo" }
+    },
+    {
+      "path": "expenses/trains",
+      "data": { "what": "Train tickets", "cents": 12600, "paidBy": "zoe" }
+    },
+    {
+      "path": "expenses/groceries",
+      "data": { "what": "Groceries", "cents": 5350, "paidBy": "maya" }
+    },
+    { "path": "expenses/boat", "data": { "what": "Boat trip", "cents": 7200, "paidBy": "zoe" } },
+    {
+      "path": "expenses/dinner",
+      "data": { "what": "Dinner by the river", "cents": 8450, "paidBy": "maya" }
+    }
+  ]
+}

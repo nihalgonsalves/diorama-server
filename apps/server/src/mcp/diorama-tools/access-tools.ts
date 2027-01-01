@@ -13,6 +13,7 @@ import {
   dioramaVersionInputSchema,
   downloadDioramaOutputSchema,
 } from "../../shared/diorama-tools.ts";
+import { fileTransferDocsPath } from "../../shared/docs.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
 import { authorshipFor, draftAuthorshipFor, fileSummary } from "../summaries.ts";
 import {
@@ -86,7 +87,7 @@ export const registerAccessTools = (
     "download_diorama",
     {
       title: "Download diorama",
-      description: `Only for agents that can run shell commands with network access to ${contentHosts}: download the files of one version of your diorama with curl, such as images or a whole site to work on locally, so their content doesn't pass through this conversation. GET download_url followed by a file's path, or archive_url for every file as one uncompressed tar archive, with the Authorization header; it's read-only and works for ${contentLifetimes.download.total("minutes")} minutes. files lists each file with its sha256. Sandboxed shells may need ${contentHosts} allowed. To publish changes, use start_draft, or edit_diorama for text.`,
+      description: `Only for agents that can run shell commands with network access to ${contentHosts}: download the files of one version of your diorama with curl, such as images or a whole site to work on locally, so their content doesn't pass through this conversation. GET download_url followed by a file's path, or archive_url for every file as one uncompressed tar archive, with the Authorization header; it's read-only and works for ${contentLifetimes.download.total("minutes")} minutes. files lists each file with its sha256. Sandboxed shells may need ${contentHosts} allowed: if curl can't reach it, don't retry. Read text files with read_diorama_file instead. If the user needs the others, give them this link, which explains how to allow access: ${new URL(fileTransferDocsPath, config.publicUrl).href}. To publish changes, use start_draft, or edit_diorama for text.`,
       inputSchema: dioramaVersionInputSchema,
       outputSchema: downloadDioramaOutputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },

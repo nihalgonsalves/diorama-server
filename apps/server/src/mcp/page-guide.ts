@@ -6,13 +6,14 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 
 import { andFrom, pageGuideText } from "./page-guide-text.ts";
+import template from "./page-guide.md?raw";
 import { modelOnly } from "./tool-results.ts";
 
 const skillName = "diorama-pages";
 const runtimeTypesFile = "runtime.d.ts";
 
 const guide = (types: string, sources: PageSources) =>
-  `# Diorama pages\n\n${pageGuideText(types, sources)}`;
+  `# Diorama pages\n\n${pageGuideText({ template, runtimeTypes: types, sources })}`;
 
 const skillDescription =
   "How to write diorama pages: page metadata, what a page may load, themes, the page runtime and its types, page data, data rules and patterns. Use before creating or publishing a diorama's pages.";

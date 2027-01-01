@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 
 import type { Config } from "../config.ts";
-import type { SignUp } from "../modes/mode.ts";
+import { prefersMarkdown } from "../http/prefers-markdown.ts";
+import type { Mode, SignUp } from "../modes/mode.ts";
+import { docsPath } from "../shared/docs.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
+import { definition } from "../shared/positioning.ts";
 import {
+  appLabel,
   type InstructionStep,
   type McpServerInfo,
   type SupportedApp,
@@ -26,18 +30,25 @@ const stepText = ({ heading, text, copy, open }: InstructionStep) =>
     .filter(Boolean)
     .join(" ");
 
-const connectText = ({ name, formerName, connect }: SupportedApp, server: McpServerInfo) => {
-  const label = formerName === undefined ? name : `${name} (formerly ${formerName})`;
+const connectText = (app: SupportedApp, server: McpServerInfo) => {
+  const { connect } = app;
+  const label = appLabel(app);
   return connect.type === "link"
     ? `- ${label}: the person opens <${connect.urlFor(server)}>`
     : `- ${label}: ${connect.stepsFor(server).map(stepText).join(" Then: ")}`;
 };
 
-export const createLlmsTxtRoute = ({ config, signUp }: { config: Config; signUp: SignUp }) => {
+export const createLlmsTxtRoute = ({
+  config,
+  mode: { orgKind, signUp },
+}: {
+  config: Config;
+  mode: Pick<Mode, "orgKind" | "signUp">;
+}) => {
   const server = { appName: config.appName, mcpUrl: config.mcpUrl.href };
-  const body = `# ${config.appName}
+  const bodyWith = (docsLinks: string) => `# ${config.appName}
 
-> ${config.appName} hosts web pages, called dioramas, that agents publish over MCP. People open them in their chat or in a browser, use them, and comment on them.
+> ${definition(config.appName)}
 
 ## Connect
 
@@ -52,8 +63,33 @@ ${supportedApps.map((app) => connectText(app, server)).join("\n")}
 
 - Call the tool \`page_guide\` before you write a page, then \`create_diorama\` to publish it.
 - A new diorama is private to the person. Only they can share it, or approve sharing it.
+- People can install a diorama on their phone or computer, with “Install as app…” in its menu, in a browser that supports it. It opens in its own window, like any other app.
+
+## Documentation
+
+- [Documentation](${new URL(docsPath, config.publicUrl).href}): guides, reference and explanations. To get Markdown, request any page with \`Accept: text/markdown\`, or add \`.md\` to the address of a page below this one.
+${docsLinks}
 `;
-  return new Hono().get(llmsTxtPath, (c) =>
-    c.text(body, 200, { "cache-control": "public, max-age=3600" }),
-  );
+  const body = async () => {
+    // Lazy, because only Waku's build can compile the docs.
+    const { docsMarkdownLinks } = await import("../docs/docs-index.ts");
+    const docsLinks = await docsMarkdownLinks(
+      { orgKind, selfHostingDocsEnabled: config.selfHostingDocsEnabled },
+      config.publicUrl,
+    );
+    return bodyWith(docsLinks);
+  };
+  return new Hono()
+    .get(llmsTxtPath, async (c) =>
+      c.text(await body(), 200, { "cache-control": "public, max-age=3600" }),
+    )
+    .get("/", async (c, next) => {
+      c.header("vary", "Accept", { append: true });
+      if (!prefersMarkdown(c.req.raw)) return next();
+      return c.body(await body(), 200, {
+        "content-type": "text/markdown; charset=utf-8",
+        "cache-control": "no-store",
+        link: `<${config.publicUrl.href}>; rel="canonical"`,
+      });
+    });
 };

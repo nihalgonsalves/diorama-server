@@ -1,0 +1,5 @@
+{
+  "title": "Explanation",
+  "defaultOpen": true,
+  "pages": ["mcp-apps", "versions", "privacy", "claude-artifacts", "self-hosting"]
+}

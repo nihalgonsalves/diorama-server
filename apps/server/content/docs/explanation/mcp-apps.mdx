@@ -1,0 +1,60 @@
+---
+title: How MCP Apps show dioramas in chats
+description: What MCP Apps add, and what you get in an app that only supports MCP tools.
+---
+
+A diorama lives on this server, not in the chat that made it. Any AI app that you
+[connect](../how-to/connect.mdx) can create and change your dioramas with
+[MCP tools](https://modelcontextprotocol.io/docs/learn/architecture). If the app also supports
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview), an extension that lets a tool show
+an interactive view, you can use the page without leaving the chat.
+
+<Screenshot
+  name="chat"
+  alt="A chat next to the page that it made. Someone asks for a page where the team can vote on an offsite in Berlin, Goa, or New York, then asks who’s voted so far. The agent answers from the votes on the page: Goa leads with two."
+/>
+
+## What MCP Apps add
+
+|                                         | With MCP Apps             | With MCP tools only     |
+| --------------------------------------- | ------------------------- | ----------------------- |
+| Your agent creates and changes pages    | Yes                       | Yes                     |
+| Your agent reads and changes page data  | Yes                       | Yes                     |
+| Where you use the page                  | In the chat, or a browser | In a browser            |
+| The page can add to the conversation    | If the chat allows it     | No                      |
+| Your agent sees comments that you leave | If the chat allows it     | When you ask it to look |
+
+It's the same page and the same data in both. If you vote in a chat, someone who has the page open in
+a browser sees your vote.
+
+Apps that support MCP Events can also
+[follow new comments as they happen](../how-to/comments.mdx#ask-your-agent-to-act-on-comments), with or
+without MCP Apps.
+
+## Which apps show dioramas in the chat?
+
+{props.appsWithViews} can. Terminals can't, including Claude Code's and Codex's, so your agent
+gives you a link to open in your browser instead. [Connect an agent](../how-to/connect.mdx#choose-your-app)
+says what each app does. In some, it depends on where you add the server. For other apps, see the
+community's [list of clients that support MCP Apps](https://modelcontextprotocol.io/extensions/client-matrix#support-matrix).
+
+Apps differ in what they let a view do. For example, some can't make it full screen or let a page
+save a file. You can always open the diorama in a browser instead.
+
+## Does using a page call the model?
+
+Not by itself. Clicking a button or adding a task runs the page's own code, which saves data
+directly to this server. The model is involved when you send a message, or when a page sends one to
+the chat for you.
+
+## Can you use a Claude artifact in ChatGPT?
+
+Not directly, but your agent can publish a copy of it as a diorama. You can then open and change the
+diorama from any app that you connect, including ChatGPT. See how to
+[bring an artifact across](./claude-artifacts.mdx#bring-an-artifact-across).
+
+## Is it safe to show a page in a chat?
+
+The page runs in a sandbox on a separate domain. It can't read your conversation or use your agent's
+tools. If someone else contributed to the page, you see any message that it wants to send to the chat,
+and decide whether to send it. See [what a page can do](./privacy.mdx#what-can-a-page-do).

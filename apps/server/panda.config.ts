@@ -169,6 +169,7 @@ export default defineConfig({
     // Components set their own `display`, which would otherwise show hidden elements.
     "[hidden]": { display: "none !important" },
     ":root:has([data-app-page])": { ...stableScrollbar, scrollPaddingTop: "[3.5rem]" },
+    ":root:has(#nd-docs-layout)": stableScrollbar, // typos:disable-line
     // Keeps the sticky top bar beneath dialogs, which render outside the page.
     "[data-app-page]": { isolation: "isolate" },
     body: {

@@ -1,7 +1,7 @@
 # Contributing to diorama-server
 
 Before opening a pull request, [run the checks](#check-your-changes) relevant to your change. In the
-pull request, describe the problem, how you fixed it and how you tested the change.
+pull request, describe the problem, how you fixed it, and how you tested the change.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ root.
 mise run setup
 ```
 
-Setup installs workspace dependencies, generates files, downloads Playwright browsers and uses
+Setup installs workspace dependencies, generates files, downloads Playwright browsers, and uses
 mkcert to trust a local certificate authority and issue HTTPS certificates. It also writes random
 server secrets to `.env`, unless that file exists.
 
@@ -37,12 +37,20 @@ a new version only when files differ. It skips archived pages.
 
 ## Check your changes
 
-| Command        | What it does                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`   | Regenerates files, checks formatting, runs lint and checks types                                                                  |
-| `pnpm format`  | Formats files with oxfmt                                                                                                          |
-| `pnpm codegen` | Regenerates the [environment reference](apps/server/content/docs/self-hosting/environment.mdx), database schemas and Panda styles |
-| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies.                                                         |
+| Command        | What it does                                                              |
+| -------------- | ------------------------------------------------------------------------- |
+| `pnpm check`   | Regenerates files, checks formatting, runs lint, and checks types         |
+| `pnpm format`  | Formats files with oxfmt                                                  |
+| `pnpm codegen` | Regenerates docs, database schemas, and Panda styles[^1]                  |
+| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies. |
+
+[^1]:
+    In the docs, these are the
+    [environment reference](apps/server/content/docs/reference/self-hosting/environment.mdx),
+    [limits](apps/server/content/docs/reference/limits.mdx),
+    [Writing pages](apps/server/content/docs/reference/writing-pages.md), and the roles tables. The
+    project's description in the README and docs comes from
+    [`positioning.ts`](apps/server/src/shared/positioning.ts).
 
 ### End-to-end tests
 
@@ -65,9 +73,26 @@ Append `single` or `hosted` to remove just that stack.
 
 If you use a coding agent, ask it to run the
 [`review-changes`](.agents/skills/review-changes/SKILL.md) skill before you open a pull request. It
-covers bugs, simplifications, security and comments. `pnpm install` links the skills it needs,
-except `simplify` and `code-review`, which are built into Claude Code. Other agents follow the
-skill's descriptions instead.
+covers bugs, simplifications, security, comments, and docs. `pnpm install` links the skills it
+needs, except `simplify` and `code-review`, which are built into Claude Code. Other agents follow
+the skill's descriptions instead.
+
+### Examples in the docs
+
+Show the interface with an `<Example>` that renders the real components with fictional data, so that
+it stays current with the product. Use a screenshot only where components can't show it, such as a
+published page.
+
+To add a screenshot, capture it in `e2e/screenshots`, list it in
+`apps/server/src/docs/screenshot.tsx`, and use `<Screenshot>` with a `name` and `alt`.
+`pnpm docs:screenshots` retakes them all, in light and dark. It needs Docker, and leaves the single
+e2e stack running.
+
+Markdown output leaves out examples and screenshots, and screen readers leave out what's inside an
+example, so the text around them must work alone.
+
+For signed-in readers, use their own name and organisation, but keep other people and spaces
+fictional. Real ones would look like access that they have.
 
 ## Inspect the local stack
 
@@ -77,7 +102,7 @@ skill's descriptions instead.
 | [Mailpit](http://localhost:8025) | Invitations and other email from the hosted app                             |
 | [Aspire](http://localhost:18888) | Traces and logs until the dashboard container stops                         |
 
-Both apps share Caddy for HTTPS, SeaweedFS for file storage and Smokescreen for outbound requests.
+Both apps share Caddy for HTTPS, SeaweedFS for file storage, and Smokescreen for outbound requests.
 See [compose.yaml](compose.yaml) for the services and [Architecture](ARCHITECTURE.md) for how the
 servers fit together.
 
@@ -95,7 +120,7 @@ Use the [local MCP endpoint](#run-locally) for the mode you're testing.
 
 `diorama-server` publishes `comment.created` through
 [MCP Events](https://modelcontextprotocol.io/extensions/events/overview). Clients can stream events,
-poll or receive signed webhooks.
+poll, or receive signed webhooks.
 
 For Claude Code, add the server directly and start the client with
 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`. As of December 2026, connections through Claude's hosted
@@ -110,12 +135,12 @@ tunnel private to your testing and close it when finished.
 1. Route `*.{zone}` to `http://localhost:4080` in the tunnel. Add a proxied `*` CNAME for
    `{tunnel id}.cfargotunnel.com`.
 2. Copy [fnox.local.toml.tpl](fnox.local.toml.tpl) to `fnox.local.toml`. Set `TUNNEL_TOKEN`,
-   `TUNNEL_CONTENT_DOMAIN` and `TUNNEL_APP_HOST`. The [fnox](https://fnox.jdx.dev) template reads
+   `TUNNEL_CONTENT_DOMAIN`, and `TUNNEL_APP_HOST`. The [fnox](https://fnox.jdx.dev) template reads
    the token from 1Password.
 3. Run `pnpm dev:tunnel` in place of `pnpm dev`. Add `https://{TUNNEL_APP_HOST}/mcp` as a custom
    connector.
 
-The app host, page hosts (`{diorama}-{version}.{zone}`) and MCP Apps host (`embed.{zone}`) share a
+The app host, page hosts (`{diorama}-{version}.{zone}`), and MCP Apps host (`embed.{zone}`) share a
 site under the zone's wildcard certificate.
-[Production deployments](apps/server/content/docs/self-hosting/network.mdx#domains) require separate
-sites for the app and content.
+[Production deployments](apps/server/content/docs/reference/self-hosting/network.mdx#domains)
+require separate sites for the app and content.

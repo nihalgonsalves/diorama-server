@@ -1,0 +1,4 @@
+{
+  "title": "Self-hosting",
+  "pages": ["setup", "docker-compose", "cloudflare", "sign-in", "storage"]
+}

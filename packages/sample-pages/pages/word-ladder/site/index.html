@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Word ladder</title>
+    <meta name="description" content="Change a letter, climb a rung" />
+    <meta property="og:image" content="preview.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="ladder.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Word ladder</h1>
+      <p id="goal"></p>
+      <ol id="ladder" aria-label="Ladder"></ol>
+      <form id="climb">
+        <label for="word">Next word</label>
+        <input
+          id="word"
+          maxlength="4"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          enterkeyhint="go"
+          required
+        />
+        <div>
+          <button type="button" id="undo">Undo</button>
+          <button class="primary">Climb</button>
+        </div>
+      </form>
+      <p id="status" role="status"></p>
+      <button type="button" id="again" hidden>Climb again</button>
+      <section id="results" aria-labelledby="results-heading" hidden>
+        <h2 id="results-heading">Today’s climbers</h2>
+        <ol id="climbers"></ol>
+        <p id="more" hidden>These are the best 20 results.</p>
+      </section>
+      <p id="offline" hidden>Results can’t be shared here, but you can still play.</p>
+    </main>
+  </body>
+</html>

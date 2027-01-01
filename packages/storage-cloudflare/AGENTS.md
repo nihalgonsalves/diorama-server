@@ -15,7 +15,7 @@ test and still break existing dioramas.
 ## Classes
 
 - Classes are listed under `exports` in `apps/workers/src/workers.ts`. Get owner approval before you
-  rename, move or delete one: deleting a class
+  rename, move, or delete one: deleting a class
   [permanently deletes its data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/).
 - After any class change, including a new class, production can't be rolled back to an earlier
   release.

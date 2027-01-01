@@ -9,3 +9,5 @@ export const authorLabel = (name: string) => onOneLine(name).slice(0, maxNameLen
 export const displayName = (name: string | null) => authorLabel(name ?? "") || null;
 
 export const inQuotes = (name: string) => `“${name.replaceAll(/["“”]/g, "'")}”`;
+
+export const withoutQuotes = (label: string) => label.replace(/^“(.*)”$/s, "$1");

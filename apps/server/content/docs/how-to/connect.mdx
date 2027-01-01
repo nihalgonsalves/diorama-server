@@ -1,0 +1,139 @@
+---
+title: Connect an agent
+description: Add the server to your AI app, and control what the app can do.
+---
+
+## Server address
+
+<ServerAddress />
+
+It uses Streamable HTTP, and you sign in with OAuth. You don't need an API key.
+
+## Choose your app
+
+Many apps have several ways to add a server, and **where you add it decides where it works**. Open
+your app below for the simplest way and, for most, one other. For the rest, see the app's own
+documentation. One way is enough.
+
+<AppGuides />
+
+## Any other app
+
+It works if it supports remote MCP servers and their tools. Add the server address, and choose HTTP
+or Streamable HTTP, and OAuth, if it asks.
+
+## Allow access
+
+Your browser opens so that you can sign in and click **Allow**. The app can then act as you, within
+your role on each diorama. It can:
+
+- read, create, change, and delete dioramas and their data
+- write, resolve, and delete comments
+
+<show when={props.orgKind === "team"}>
+
+Sharing and moving dioramas from chat needs a separate checkbox, which starts unticked. Without it,
+the app can only ask you to. With it, the app can make people viewers or commenters. It can only
+make them more than that, or end their access, by [moving a diorama](./spaces.mdx#move-a-diorama).
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+Inviting people from chat needs a separate checkbox, which starts unticked. Without it, the app can
+only ask you to. With it, the app can invite viewers and commenters by email, in your name. It can't
+end anyone's access.
+
+</show>
+
+<Example caption="The sharing permission starts unticked.">
+  <ConsentExample />
+</Example>
+
+## Try it out
+
+[Make your first diorama](../tutorials/first-diorama.mdx) to check that your agent can publish
+a page and update it. Here are some other things to try.
+
+> Make a diorama to track a project, with a checklist and notes.
+
+> Turn the file I attached into a diorama.
+
+> Add a chart of the totals to my budget diorama.
+
+> I left comments on the page. Fix what you can and reply to the rest.
+
+> Go back to the version from before today's changes.
+
+To write pages yourself, see [Writing pages](../reference/writing-pages.md).
+
+## Let your agent upload files
+
+Your agent can publish text pages as soon as it's connected. For images, other files that aren't
+text, and large sites, it runs commands that upload and download the files. Whether you need to set
+anything up depends on where those commands run:
+
+- **On claude.ai, chatgpt.com, and the mobile apps**, they run in a sandbox that can block this
+  server, even though the connection itself works. Chats and Cowork tasks in the Claude desktop app
+  use the same setting as claude.ai.
+- **On your own computer**, such as in [Claude Code](#claude-code) or [Codex](#codex), you probably
+  don't need to change anything. The app may ask you to allow network access.
+
+To change the setting, open your app below. If you can't change it, use an app that runs on your own
+computer.
+
+<Accordions>
+<Accordion title="Allow uploads from Claude" id="uploads-from-claude">
+
+Claude needs to reach both of these addresses. They're on separate domains, so allowing one doesn't
+allow the other.
+
+<FileTransferHosts />
+
+On a Pro, Max, or Ultra plan:
+
+1. In Claude, open **Settings**, then **Capabilities**.
+2. Turn on **Create and edit files** and **Use the internet while making files**. Some accounts call
+   these **Code execution and file creation** and **Allow network egress**.
+3. Next to **Allowed websites**, choose **Manage**.
+4. Under **Add a website**, add both addresses. Leave **Which sites to allow** as it is: you don't
+   need **Any website**.
+5. Start a new chat, because open chats can keep the old setting. Then ask your agent to upload the
+   files again.
+
+{/* typos:disable-next-line */}
+
+On a Team or Enterprise plan, an owner does this for everyone. In **Organization settings**, then
+**Capabilities**, they turn on **Code execution and file creation** and **Allow network egress**, and
+add both addresses under **Additional allowed domains**. They don't need to choose **All domains**.
+
+The Free plan has no **Allowed websites** setting. See [Claude's
+documentation](https://claude.com/docs/cowork/guide/network-access).
+
+</Accordion>
+<Accordion title="Allow uploads from ChatGPT" id="uploads-from-chatgpt">
+
+1. On the web, open **Settings**, then **Data controls**.
+2. If you see **Work network access**, turn on **Allow public internet access**. A workspace admin
+   can block this.
+3. Start a new Work task, and ask your agent to upload the files again. ChatGPT documents this
+   setting only for Work, so uploads from other chats may still fail.
+4. Turn the setting off again when you don't need it, because it lets the sandbox reach the whole
+   internet.
+
+See [ChatGPT's documentation](https://learn.chatgpt.com/docs/sandboxing?surface=web).
+
+</Accordion>
+</Accordions>
+
+## Stay in control
+
+An agent can be misled by what it reads, including pages, data, and comments that other people wrote.
+Keep your app's approval prompts on for changes, especially for dioramas you share. See [what a
+misled agent could do](../explanation/privacy.mdx#what-can-your-agent-do).
+
+## Disconnect an app
+
+Open **Account** and find the app under **Connected apps**. Disconnecting stops its access
+and deletes its drafts. What it published or changed stays. Signing out of your browser doesn't
+disconnect your apps.

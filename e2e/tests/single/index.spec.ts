@@ -384,7 +384,9 @@ const expectListed = async (scope: Scope, marker: string, kinds: InEachTab[]) =>
   const cards = scope.getByRole("link", { name: marker });
   await expect(cards).toHaveCount(kinds.length);
   await Promise.all(
-    kinds.map(async (kind) => expect(cards.filter({ hasText: kind })).toBeVisible()),
+    kinds.map(async (kind) =>
+      expect(scope.getByRole("link", { name: `${kind} ${marker}` })).toBeVisible(),
+    ),
   );
 };
 

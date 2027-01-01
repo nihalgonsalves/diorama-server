@@ -15,6 +15,7 @@ const chromiumOnly = [
   "admin",
   "deletion",
   "diorama-menu",
+  "docs",
   "drafts",
   "installable",
   "link-previews",

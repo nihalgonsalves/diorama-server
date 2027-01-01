@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "app": { "short_name": "Ladder", "theme_color": "#241941", "icon": "icon.svg" },
+  "data": {
+    "rules": [
+      { "path": "results", "read": "viewer" },
+      { "path": "results/{self}", "write": "viewer" }
+    ]
+  }
+}

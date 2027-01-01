@@ -88,6 +88,7 @@ services:
       PRIVACY_URL:
       TERMS_URL:
       LEGAL_NOTICE_URL:
+      SELF_HOSTING_DOCS_ENABLED:
       ORG_NAME:
       ORG_SLUG:
       ORG_EMAIL_DOMAINS:

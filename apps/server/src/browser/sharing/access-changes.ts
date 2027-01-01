@@ -5,6 +5,8 @@ import { isDefinedError, safe } from "@orpc/client";
 import type { AccessSubject, DioramaSharing, Person } from "../../shared/sharing.ts";
 import { apiClient } from "../api-client.ts";
 
+import { keyOf } from "./access-subjects.ts";
+
 export type RoleChange = { subject: AccessSubject; to: SharedRole | undefined };
 
 export const subjectOf = ({ user_id, name, email }: Person): AccessSubject => ({
@@ -15,12 +17,6 @@ export const subjectOf = ({ user_id, name, email }: Person): AccessSubject => ({
 });
 
 export type GuestChange = { userId: TypeId<"usr">; to: GuestRole | undefined };
-
-const keyOf = (subject: AccessSubject) =>
-  subject.kind === "person" ? subject.user_id : subject.kind;
-
-export const roleOf = ({ entries }: DioramaSharing, subject: AccessSubject) =>
-  entries.find((entry) => keyOf(entry.subject) === keyOf(subject))?.role;
 
 export const withChanges = (
   sharing: DioramaSharing,

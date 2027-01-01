@@ -14,10 +14,7 @@ export const telemetryEnvSchema = z.object({
     .enum(["otlp", "none"])
     .default("otlp")
     .describe("Set to `none` for traces only."),
-  COMMIT_SHA: z
-    .string()
-    .optional()
-    .describe("Version reported in telemetry and shown to signed-in people."),
+  COMMIT_SHA: z.string().optional().describe("Version reported in telemetry and shown in the app."),
 });
 
 export const telemetrySettingsFrom = (env: z.output<typeof telemetryEnvSchema>) => ({

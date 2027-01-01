@@ -90,12 +90,24 @@ export const emailFinders = Array.from(
   (_, index) => `finder-${String(index)}@example.com`,
 );
 
+export const demoPeople = {
+  maya: "maya@example.com",
+  jo: "jo@example.com",
+  zoe: "zoe@example.com",
+};
+
 /** Appended to `staticPasswords`, so that must stay the last key in the file. */
-const emailFinderLogins = emailFinders
+const extraLogins = [
+  ...emailFinders.map((email, index) => ({ email, name: `Finder ${String(index)}` })),
+  ...Object.values(demoPeople).map((email) => ({
+    email,
+    name: email.charAt(0).toUpperCase() + email.slice(1, email.indexOf("@")),
+  })),
+]
   .map(
-    (email, index) => `  - email: ${email}
-    username: finder-${String(index)}
-    name: Finder ${String(index)}
+    ({ email, name }, index) => `  - email: ${email}
+    username: ${email.slice(0, email.indexOf("@"))}
+    name: ${name}
     userID: 3f0c1d1e-5b0a-4c39-9d4e-0a6f1b2c4${String(index).padStart(3, "0")}
     groups: [staff]
     hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
@@ -116,7 +128,7 @@ const dexConfig = async (stack: (typeof stacks)[StackName]) =>
   ).reduce(
     (config, [from, to]) => replaceOnce(config, from, to),
     await readFile(new URL("../../dev/dex/config.yaml", import.meta.url), "utf8"),
-  )}${emailFinderLogins}`;
+  )}${extraLogins}`;
 
 export const storage = z
   .enum(["postgres", "sqlite", "workers"])

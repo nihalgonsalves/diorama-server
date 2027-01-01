@@ -1,0 +1,38 @@
+---
+title: Create a space and move dioramas
+description: Keep dioramas that belong to a group instead of one person.
+onlyForOrgs: team
+---
+
+<show when={props.orgKind === "personal"}>
+
+<Callout>
+
+This server doesn't have spaces. They're for [servers that belong to one
+team](./self-hosting/setup.mdx#organisation-modes).
+
+</Callout>
+
+</show>
+
+## Create a space
+
+Open **Spaces** and choose **New space**. Give it a name and choose who can use it. You can
+include everyone in the organisation or one of your groups.
+
+Everyone who can use a space is a [manager](../reference/roles.mdx) of its dioramas. Nobody can share
+them any further. Check the audience, then choose **Create space**.
+
+## Move a diorama
+
+You can move a diorama that you own or manage to a space you can use, or to your own library.
+
+**Moving ends all other sharing.** Any manager can later move the diorama to their own library and
+become its owner. See [who can see a diorama](../explanation/privacy.mdx#who-can-see-a-diorama).
+
+Choose **Move to…** in the diorama's menu. Select a space or **Your library**, review who gains
+and loses access, then choose **Move**.
+
+<Example caption="Moving from your library to a space. The list shows what changes.">
+  <MoveExample />
+</Example>

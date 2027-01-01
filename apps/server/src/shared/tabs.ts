@@ -39,7 +39,7 @@ export const tabStyles = {
     _hover: { color: "text-primary" },
     _focusVisible: focusRing,
     _narrow: { paddingBlock: "3", fontSize: "text-sm", lineHeight: "text-sm" },
-    "&[aria-current]": {
+    "&:is([aria-current], [aria-selected=true])": {
       color: "text-primary",
       _after: {
         content: "''",

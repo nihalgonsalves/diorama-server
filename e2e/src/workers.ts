@@ -44,7 +44,11 @@ const appSettings: Record<StackName, AppSettings> = {
     secrets: { OIDC_CLIENT_SECRET: "diorama-e2e-secret" },
   },
   hosted: {
-    settings: { ORG_MODE: "hosted", EMAIL_FROM: "dioramas@example.com" },
+    settings: {
+      ORG_MODE: "hosted",
+      SELF_HOSTING_DOCS_ENABLED: "true",
+      EMAIL_FROM: "dioramas@example.com",
+    },
     secrets: {
       HOSTED_PROVIDER_CONFIG: JSON.stringify([
         {

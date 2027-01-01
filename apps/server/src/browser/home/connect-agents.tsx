@@ -102,21 +102,17 @@ const styles = {
   }),
 };
 
+const otherApps = supportedApps.filter(({ drawing }) => drawing === undefined);
+
 export const ConnectAgents = (server: McpServerInfo) => (
   <>
     <ul className={styles.apps}>
       {supportedApps.map(
         (app) =>
-          app.shows.type === "in-chat" && (
+          app.drawing !== undefined && (
             <li key={app.id}>
               <ConnectButton app={app} server={server} className={styles.app}>
-                <img
-                  src={app.shows.drawing}
-                  width="120"
-                  height="84"
-                  alt=""
-                  className={styles.drawing}
-                />
+                <img src={app.drawing} width="120" height="84" alt="" className={styles.drawing} />
                 <span>
                   {app.name}
                   {app.formerName !== undefined && (
@@ -138,20 +134,17 @@ export const ConnectAgents = (server: McpServerInfo) => (
     </ul>
     <div className={styles.others}>
       <div className={styles.instruction}>
-        <p className={styles.label}>Using Claude Code, Codex or another agent?</p>
+        <p className={styles.label}>Using Claude Code, Codex, or another agent?</p>
         <p className={styles.text}>
           Add this address
-          {supportedApps.map(
-            (app) =>
-              app.shows.type === "as-link" && (
-                <Fragment key={app.id}>
-                  , or follow the{" "}
-                  <ConnectButton app={app} server={server} className={styles.steps}>
-                    steps for {app.name}
-                  </ConnectButton>
-                </Fragment>
-              ),
-          )}
+          {otherApps.map((app, index) => (
+            <Fragment key={app.id}>
+              {index === 0 ? ", or follow the " : " or the "}
+              <ConnectButton app={app} server={server} className={styles.steps}>
+                steps for {app.name}
+              </ConnectButton>
+            </Fragment>
+          ))}
           .
         </p>
         <div className={styles.field}>
@@ -162,7 +155,7 @@ export const ConnectAgents = (server: McpServerInfo) => (
         <p className={styles.label}>Then ask for a page</p>
         <p className={styles.text}>In a terminal, you get a link to open in your browser.</p>
         <div className={styles.field}>
-          <CopyField value="Make a diorama to plan my week." />
+          <CopyField kind="prompt" value="Make a diorama to plan my week." />
         </div>
       </div>
     </div>

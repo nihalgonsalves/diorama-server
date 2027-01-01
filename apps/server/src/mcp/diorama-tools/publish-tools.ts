@@ -29,7 +29,7 @@ export const registerPublishTools = (
     {
       title: "Create diorama",
       description: (support) =>
-        `Publish an HTML page as a new diorama. A diorama is any web page, such as a report, a dashboard, a diagram or a small tool. Do not make it look like a miniature scene unless the user asks for one. content is the diorama's index.html, and files are its other text files, such as a stylesheet or an SVG image. For binary files such as photos, or a large site, use start_draft if you can run shell commands. The diorama starts private to you. To change an existing diorama, use edit_diorama. ${shownHelp[support]}\n\n${pageEssentials}`,
+        `Publish an HTML page as a new diorama. A diorama is any web app or page, such as a report, a dashboard, a diagram or a small tool. Do not make it look like a miniature scene unless the user asks for one. content is the diorama's index.html, and files are its other text files, such as a stylesheet or an SVG image. For binary files such as photos, or a large site, use start_draft if you can run shell commands. The diorama starts private to you. To change an existing diorama, use edit_diorama. ${shownHelp[support]}\n\n${pageEssentials}`,
       inputSchema: createDioramaInputSchema,
       outputSchema: linkedPublishedSchema,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },

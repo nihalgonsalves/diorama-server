@@ -4,28 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>A short history of tea</title>
-    <meta
-      name="description"
-      content="A two-slide deck that can fill the whole screen, with a link to each slide."
-    />
+    <meta name="description" content="From Yunnan to your cup" />
     <meta property="og:image" content="preview.svg" />
     <style>
       :root {
         color-scheme: light dark;
+        --paper: light-dark(#fffbee, #1b1430);
+        --slide: light-dark(#ffeeda, #2a1d33);
+        --ink: light-dark(#241941, #fffbee);
+        --soft: light-dark(#6b5470, #cdbfd6);
       }
       body {
         max-width: 60rem;
         margin: 0 auto;
         padding: var(--space-4);
         font: var(--font-text-md-size)/var(--font-text-md-line-height) var(--font-sans);
-        color: var(--color-text-primary);
-        background: var(--color-background-primary);
+        color: var(--ink);
+        background: var(--paper);
       }
       #deck {
         --slide-percent: 1cqi;
         container-type: inline-size;
-        background: var(--color-background-secondary);
-        border-radius: var(--border-radius-lg);
+        overflow: hidden;
+        background: var(--slide);
+        border-radius: var(--border-radius-xl);
       }
       #deck:fullscreen {
         --slide-percent: min(1vw, calc(1vh * 16 / 9));
@@ -53,16 +55,43 @@
       h2 {
         margin: 0;
         font-size: max(1.75rem, 5.5 * var(--slide-percent));
-        font-weight: var(--font-weight-semibold);
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: var(--font-weight-normal);
         line-height: 1.1;
         text-wrap: balance;
       }
       .slide p {
         max-width: 38em;
         margin: 0;
-        color: var(--color-text-secondary);
+        color: var(--soft);
       }
-      ol {
+      #origins {
+        position: relative;
+        padding-right: calc(54 * var(--slide-percent));
+      }
+      #origins img {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 50%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 78% 50%;
+      }
+      @container (max-width: 40rem) {
+        .slide {
+          aspect-ratio: auto;
+        }
+        #origins {
+          padding-right: calc(6 * var(--slide-percent));
+        }
+        #origins img {
+          position: static;
+          width: 100%;
+          height: auto;
+        }
+      }
+      ol,
+      dl {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
         gap: 1.5em;
@@ -72,9 +101,25 @@
       }
       li {
         padding-top: 0.75em;
-        border-top: var(--border-width-thick) solid var(--color-border-info);
+        border-top: 0.25em solid #c9573b;
       }
-      time {
+      dl {
+        grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+      }
+      dl div::before {
+        content: "";
+        display: block;
+        aspect-ratio: 2;
+        margin-bottom: 0.75em;
+        border-radius: 0.5em 0.5em 50% 50% / 0.5em 0.5em 100% 100%;
+        background: var(--brew);
+      }
+      dd {
+        margin: 0;
+        color: var(--soft);
+      }
+      time,
+      dt {
         display: block;
         font-size: 1.4em;
         font-weight: var(--font-weight-semibold);
@@ -87,33 +132,34 @@
       }
       #position {
         margin-right: auto;
-        color: var(--color-text-secondary);
+        color: var(--soft);
         font-variant-numeric: tabular-nums;
       }
       button {
         font: inherit;
         font-weight: var(--font-weight-medium);
         padding: var(--space-2) var(--space-4);
-        border: var(--border-width-regular) solid var(--color-border-primary);
+        border: var(--border-width-regular) solid color-mix(in srgb, var(--ink) 55%, transparent);
         border-radius: var(--border-radius-md);
-        background: var(--color-background-primary);
-        color: var(--color-text-primary);
+        background: var(--slide);
+        color: inherit;
         cursor: pointer;
       }
       button:disabled {
-        color: var(--color-text-disabled);
+        opacity: 0.5;
         cursor: default;
       }
       #present {
         border-color: transparent;
-        background: var(--color-background-brand);
-        color: var(--color-text-on-brand);
+        background: #2b6a50;
+        color: #fffbee;
       }
     </style>
   </head>
   <body>
     <main id="deck">
       <section class="slide" id="origins">
+        <img src="preview.svg" alt="" />
         <h1>Tea began as a medicine</h1>
         <p>
           People in China drank it for their health long before they drank it for pleasure. The
@@ -128,6 +174,31 @@
           <li><time datetime="1610">1610</time>Dutch ships carry tea to Europe.</li>
           <li><time datetime="1773">1773</time>A tax on tea ends in the Boston Tea Party.</li>
         </ol>
+      </section>
+      <section class="slide" id="leaf" hidden>
+        <h2>One plant, many teas</h2>
+        <p>
+          All of these come from <i lang="la">Camellia sinensis</i>. What changes is how far the
+          leaves oxidise before they’re dried.
+        </p>
+        <dl>
+          <div style="--brew: #f0dc9a">
+            <dt>White</dt>
+            <dd>Hardly at all</dd>
+          </div>
+          <div style="--brew: #b9c567">
+            <dt>Green</dt>
+            <dd>Stopped early, with heat</dd>
+          </div>
+          <div style="--brew: #d9963f">
+            <dt>Oolong</dt>
+            <dd>Part of the way</dd>
+          </div>
+          <div style="--brew: #98432a">
+            <dt>Black</dt>
+            <dd>Fully</dd>
+          </div>
+        </dl>
       </section>
     </main>
     <nav aria-label="Slides">

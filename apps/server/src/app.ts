@@ -24,6 +24,7 @@ import { rateLimiter } from "hono-rate-limiter";
 import { contextStorage } from "hono/context-storage";
 import type { BlankEnv, BlankInput } from "hono/types";
 
+import { builtAssetsPrefix } from "./assets/paths.ts";
 import { createAccountDeletion, type SendAccountDeleted } from "./auth/account-deletion.ts";
 import { createProviderChecks } from "./auth/provider-checks.ts";
 import { requireSameOrigin } from "./auth/same-origin.ts";
@@ -53,12 +54,14 @@ import { createActivityData, createSpacesData } from "./routes/admin-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
 import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
+import { createDocsMarkdownRoute } from "./routes/docs-markdown.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
 import { createIndexData, createSpaceLibraryData } from "./routes/index-page.ts";
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
 import { createOpenRoutes } from "./routes/open.ts";
+import { createSearchEngineRoutes } from "./routes/search-engines.ts";
 import { createShellData } from "./routes/shell.ts";
 import { createThumbnailRoutes } from "./routes/thumbnails.ts";
 import { createUnsubscribeRoutes } from "./routes/unsubscribe.ts";
@@ -68,7 +71,7 @@ import { llmsTxtPath } from "./shared/llms-txt.ts";
 import { signInPath } from "./shared/shell.ts";
 import { createViewRouter } from "./view-router.ts";
 
-const assetsRoute = "/assets/*";
+const assetsRoute = `${builtAssetsPrefix}*`;
 
 type RateLimitBinding = {
   limit: (options: { key: string }) => Promise<{ success: boolean }>;
@@ -342,7 +345,11 @@ export const createApp = ({
     "/",
     createOpenRoutes({ config, requireSession: signInFirst, contentAccess, dioramasFor }),
   );
-  app.route("/", createLlmsTxtRoute({ config, signUp: mode.signUp }));
+  app.route("/", createLlmsTxtRoute({ config, mode }));
+  app.route("/", createDocsMarkdownRoute({ config, mode }));
+  if (mode.signUp.type === "open") {
+    app.route("/", createSearchEngineRoutes({ config, orgKind: mode.orgKind }));
+  }
   app.get("/", browserSessions.loadSession, async (c) => {
     c.header("cache-control", "no-store");
     const { signedIn } = c.var;

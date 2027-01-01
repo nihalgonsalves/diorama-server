@@ -21,7 +21,7 @@ jobs:
           cache: true
       - uses: jdx/mise-action@v5.7.0
         with:
-          install_args: typos
+          install_args: typos vale
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm exec lefthook run pre-commit --all-files --command typos

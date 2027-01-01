@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "app": { "short_name": "Expenses", "theme_color": "#ffb9a3", "icon": "icon.svg" },
+  "data": {
+    "rules": [
+      { "path": "people", "read": "viewer", "write": "editor" },
+      { "path": "expenses", "read": "viewer", "write": "editor" }
+    ]
+  }
+}

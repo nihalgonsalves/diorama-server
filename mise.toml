@@ -6,6 +6,7 @@ idiomatic_version_file_enable_tools = ["node", "pnpm"]
 fnox = "1"
 mkcert = "1"
 typos = "1"
+vale = "3.33"
 
 [tasks.setup]
 description = "Install dependencies and Playwright browsers, generate files and configure local HTTPS"

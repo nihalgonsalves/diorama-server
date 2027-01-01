@@ -1,4 +1,5 @@
 import type { AdmittedMember } from "@diorama-server/core/auth/member-store";
+import type { Org } from "@diorama-server/core/orgs/org-store";
 
 import type { IdentityProviders } from "../oauth/providers.ts";
 import type { UpstreamUser } from "../oauth/upstream.ts";
@@ -15,6 +16,7 @@ export type Mode = {
   signUp: SignUp;
   useExtendsAccess: boolean;
   accountDeletion: "offered" | "not-offered";
+  orgKind: Org["kind"];
   decideAdmission: (
     user: UpstreamUser,
     during: "sign-in" | "refresh",

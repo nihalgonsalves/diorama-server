@@ -8,54 +8,81 @@ const svg = (tag, attributes, ...children) => {
   return created;
 };
 
+const quarters = rows.slice(1).map(([name, revenue, orders]) => ({
+  name,
+  revenue: Number(revenue),
+  orders: Number(orders.replaceAll(",", "")),
+}));
+
+const showFigures = () => {
+  const latest = quarters.at(-1);
+  const yearBefore = quarters.at(-5);
+  const growth = latest.revenue / yearBefore.revenue - 1;
+  const euros = new Intl.NumberFormat("en", { style: "currency", currency: "EUR" });
+  const percent = new Intl.NumberFormat("en", { style: "percent", signDisplay: "always" });
+  const figures = [
+    ["Revenue", `€${latest.revenue}k`],
+    [`Since ${yearBefore.name}`, percent.format(growth)],
+    ["Orders", latest.orders.toLocaleString("en")],
+    ["Average order", euros.format((latest.revenue * 1000) / latest.orders)],
+  ];
+  for (const [name, value] of figures) {
+    const term = Object.assign(document.createElement("dt"), { textContent: name });
+    const description = Object.assign(document.createElement("dd"), { textContent: value });
+    const group = document.createElement("div");
+    group.append(term, description);
+    document.getElementById("figures").append(group);
+  }
+};
+
 const drawChart = () => {
-  const quarters = rows.slice(1).map(([name, revenue]) => ({ name, revenue: Number(revenue) }));
-  const width = 440;
-  const plot = { left: 36, top: 24, bottom: 200 };
-  const gridStep = 100;
-  const highest = Math.ceil(Math.max(...quarters.map(({ revenue }) => revenue)) / gridStep);
-  const y = (value) => plot.bottom - ((plot.bottom - plot.top) * value) / (highest * gridStep);
-  const slot = (width - plot.left) / quarters.length;
-  const barWidth = 24;
-  const radius = 4;
+  const [width, height, quay, tallest] = [720, 340, 270, 180];
+  const warehouseWidth = 72;
+  const highest = Math.max(...quarters.map(({ revenue }) => revenue));
+  const slot = width / quarters.length;
 
-  const gridlines = Array.from({ length: highest + 1 }, (_, index) => {
-    const value = index * gridStep;
-    return [
-      svg("line", { class: "gridline", x1: plot.left, x2: width, y1: y(value), y2: y(value) }),
-      svg("text", { x: plot.left - 8, y: y(value) + 4, "text-anchor": "end" }, String(value)),
-    ];
-  });
-
-  const bars = quarters.map(({ name, revenue }, index) => {
-    const center = plot.left + slot * (index + 0.5);
-    const [left, right, top] = [center - barWidth / 2, center + barWidth / 2, y(revenue)];
-    const [quarter, year] = name.split(" ");
+  const warehouses = quarters.map(({ name, revenue }, index) => {
+    const center = slot * (index + 0.5);
+    const left = center - warehouseWidth / 2;
+    const wallHeight = (tallest * revenue) / highest;
+    const top = quay - wallHeight;
+    const floors = Math.floor((wallHeight - 46) / 28);
+    const windows = Array.from({ length: floors * 2 }, (_, window) =>
+      svg("rect", {
+        class: "window",
+        x: center + (window % 2 === 0 ? -24 : 8),
+        y: top + 12 + Math.floor(window / 2) * 28,
+        width: 16,
+        height: 15,
+        rx: 2,
+      }),
+    );
     return svg(
       "g",
-      { class: "bar", tabindex: 0, role: "img", "aria-label": `${name}: ${revenue}` },
-      svg("rect", { x: center - slot / 2, y: 0, width: slot, height: plot.bottom }),
-      svg("path", {
-        d: `M${left} ${plot.bottom}V${top + radius}q0-${radius} ${radius}-${radius}H${right - radius}q${radius} 0 ${radius} ${radius}V${plot.bottom}Z`,
-      }),
-      svg(
-        "text",
-        { class: "value", x: center, y: top - 6, "text-anchor": "middle" },
-        String(revenue),
-      ),
-      svg("text", { x: center, y: plot.bottom + 18, "text-anchor": "middle" }, quarter),
-      svg("text", { x: center, y: plot.bottom + 34, "text-anchor": "middle" }, year),
+      { class: "warehouse", role: "img", "aria-label": `${name}: ${revenue}` },
+      svg("rect", { class: "wall", x: left, y: top, width: warehouseWidth, height: wallHeight }),
+      svg("path", { class: "roof", d: `M${left - 6} ${top}L${center} ${top - 26}l42 26z` }),
+      ...windows,
+      svg("rect", { class: "roof", x: center - 11, y: quay - 28, width: 22, height: 28 }),
+      svg("text", { class: "value", x: center, y: top - 36 }, String(revenue)),
+      svg("text", { class: "quarter", x: center, y: quay + 44 }, name),
     );
   });
 
+  const waves = [40, 300, 560].map((x) =>
+    svg("path", { class: "wave", d: `M${x} ${quay + 60}q15-9 30 0t30 0` }),
+  );
   document
     .getElementById("chart")
     .append(
       svg(
         "svg",
-        { viewBox: `0 0 ${width} ${plot.bottom + 40}`, "font-size": 13 },
-        ...gridlines.flat(),
-        ...bars,
+        { viewBox: `0 0 ${width} ${height}` },
+        svg("circle", { class: "sun", cx: 70, cy: 54, r: 24 }),
+        svg("rect", { class: "quay", x: 0, y: quay, width, height: 12 }),
+        svg("rect", { class: "water", x: 0, y: quay + 12, width, height }),
+        ...waves,
+        ...warehouses,
       ),
     );
 };
@@ -71,5 +98,6 @@ const copyTable = async () => {
   }
 };
 
+showFigures();
 drawChart();
 document.getElementById("copy").addEventListener("click", copyTable);

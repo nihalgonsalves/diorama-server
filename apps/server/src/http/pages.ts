@@ -8,6 +8,7 @@ import { withoutQueryValues } from "@diorama-server/storage-postgres/loggable-er
 import type { Context, MiddlewareHandler } from "hono";
 
 import {
+  builtAssetsPrefix,
   faviconPath,
   fullBleedPngIconPath,
   fullBleedSvgIconPath,
@@ -61,6 +62,7 @@ export type PageContext = {
   nonce: string;
   appName: string;
   publicUrl: URL;
+  contentUrl: URL;
   mcpUrl: URL;
   sourceUrl: string;
   privacyUrl: string | undefined;
@@ -70,6 +72,8 @@ export type PageContext = {
   deletedRetention: Temporal.Duration;
   signedIn: SignedIn;
   accountDeletion: Mode["accountDeletion"];
+  orgKind: Mode["orgKind"];
+  selfHostingDocsEnabled: boolean;
   data: {
     index: IndexData;
     spaceLibrary: SpaceLibraryData;
@@ -146,14 +150,21 @@ export const createPages = ({
   data,
 }: {
   config: Config;
-  mode: Pick<Mode, "accountDeletion">;
+  mode: Pick<Mode, "accountDeletion" | "orgKind">;
   renderer: PageRenderer;
   data: PageContext["data"];
 }) => {
   const { anyDioramaOrigin } = createContentHosts(config);
   const sources = {
     frameSrc: anyDioramaOrigin,
-    imgSrc: [thumbnailPrefix, faviconPath, fullBleedPngIconPath, fullBleedSvgIconPath]
+    imgSrc: [
+      thumbnailPrefix,
+      faviconPath,
+      fullBleedPngIconPath,
+      fullBleedSvgIconPath,
+      builtAssetsPrefix,
+      ...(import.meta.env.DEV ? ["/src/assets/"] : []),
+    ]
       .map((path) => new URL(path, config.publicUrl).href)
       .join(" "),
     manifestSrc: `${new URL(manifestPath, config.publicUrl).href} ${anyDioramaOrigin}`,
@@ -194,6 +205,7 @@ export const createPages = ({
       nonce,
       appName: config.appName,
       publicUrl: config.publicUrl,
+      contentUrl: config.contentUrl,
       mcpUrl: config.mcpUrl,
       sourceUrl: config.sourceUrl,
       privacyUrl: config.privacyUrl,
@@ -203,6 +215,8 @@ export const createPages = ({
       deletedRetention: config.deletedRetention,
       signedIn,
       accountDeletion: mode.accountDeletion,
+      orgKind: mode.orgKind,
+      selfHostingDocsEnabled: config.selfHostingDocsEnabled,
       data: loggableData,
       consent,
       signIn,

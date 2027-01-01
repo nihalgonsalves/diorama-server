@@ -10,6 +10,7 @@ import { z } from "zod";
 import { smtpEnvSchema } from "./email/smtp-config.ts";
 import { hostedModeEnvSchema } from "./modes/hosted/config.ts";
 import { singleModeEnvSchema } from "./modes/single/config.ts";
+import { isProjectSite } from "./shared/project-site.ts";
 import { repositoryUrl } from "./shared/repository.ts";
 
 const daysSchema = z.coerce
@@ -26,7 +27,7 @@ export const sharedEnvSchema = z.object({
     .min(1)
     .max(64)
     .default("Diorama")
-    .describe("Name shown in the app, chats and MCP clients."),
+    .describe("Name shown in the app, chats, and MCP clients."),
   SERVER_SECRET: secretListSchema("SERVER_SECRET").describe("App secrets, newest first."),
   /** Exactly the reverse proxies in front of the server: too many lets clients choose their rate-limit address. */
   TRUSTED_PROXY_HOPS: z.coerce
@@ -47,7 +48,7 @@ export const sharedEnvSchema = z.object({
     .describe("Maximum days before an MCP client must sign in again (1–3650)."),
   DELETED_RETENTION_DAYS: daysSchema
     .prefault(30)
-    .describe("Days before permanent deletion of a page, versions, comments and data (1–3650)."),
+    .describe("Days before permanent deletion of a page, versions, comments, and data (1–3650)."),
   ...pageSourcesEnvSchema.shape,
   ...telemetryEnvSchema.shape,
   SOURCE_URL: httpUrlSchema()
@@ -56,7 +57,7 @@ export const sharedEnvSchema = z.object({
   PRIVACY_URL: httpUrlSchema()
     .optional()
     .describe(
-      "Link to your privacy policy, shown in the app, in invitation emails and before connecting an agent.",
+      "Link to your privacy policy, shown in the app, in invitation emails, and before connecting an agent.",
     ),
   TERMS_URL: httpUrlSchema()
     .optional()
@@ -64,6 +65,12 @@ export const sharedEnvSchema = z.object({
   LEGAL_NOTICE_URL: httpUrlSchema()
     .optional()
     .describe("Link to your legal notice (Impressum), shown in the app."),
+  SELF_HOSTING_DOCS_ENABLED: z
+    .stringbool()
+    .default(false)
+    .describe(
+      "Serve the self-hosting guides in `/docs` and list them in `llms.txt`. In `hosted` mode, also list them in the sitemap and link to them from the home page. If `false`, links to them go to [diorama.town](https://diorama.town).",
+    ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
     .union([z.literal("none"), httpUrlSchema()], {
@@ -91,6 +98,8 @@ export const parseConfig = (env: Record<string, unknown>) => {
     privacyUrl: parsed.PRIVACY_URL,
     termsUrl: parsed.TERMS_URL,
     legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
+    // Other servers redirect to the project's site, so it must never redirect to itself.
+    selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED || isProjectSite(publicUrl),
     nodeEnv: parsed.NODE_ENV,
     publicUrl,
     issuer: publicUrl.origin,

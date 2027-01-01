@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Please report vulnerabilities privately. Don't open a public issue, discussion or pull request.
+Please report vulnerabilities privately. Don't open a public issue, discussion, or pull request.
 
 Please contact me using the email in my [GitHub profile](https://github.com/nihalgonsalves)
 
@@ -14,7 +14,7 @@ Include what you can of the following:
 
 ## Scope
 
-Read the [security model](apps/server/content/docs/security.mdx) first.
+Read the [security model](apps/server/content/docs/explanation/self-hosting/security.mdx) first.
 
 ## Testing
 

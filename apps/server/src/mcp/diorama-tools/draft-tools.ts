@@ -21,6 +21,7 @@ import {
   startDraftInputSchema,
   startDraftOutputSchema,
 } from "../../shared/diorama-tools.ts";
+import { fileTransferDocsPath } from "../../shared/docs.ts";
 import { fence } from "../../shared/untrusted.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
 import { draftAuthorshipFor, fileSummary } from "../summaries.ts";
@@ -142,7 +143,7 @@ The header works for ${uploadTokenLifetime.total("minutes")} minutes: for a new 
           download: `${curl} -o ./site/index.html '${url.href}index.html'`,
           delete: `${curl} -X DELETE '${url.href}css/old.css'`,
         },
-        if_unreachable: `Your shell must reach ${appHost}. If curl can't (a refused connection, a failed DNS lookup or a proxy's 403), don't retry: send text files with edit_draft's files instead. Binary files can't be published without it.`,
+        if_unreachable: `Your shell must reach ${appHost}. If curl can't (a refused connection, a failed DNS lookup or a proxy's 403), don't retry: send text files with edit_draft's files instead. Binary files can't be published without it. If the user needs them, or the site is too large to send as text, give them this link, which explains how to allow access: ${new URL(fileTransferDocsPath, config.publicUrl).href}`,
       });
     }),
   );

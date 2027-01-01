@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trip expenses</title>
+    <meta name="description" content="What we spent, and who owes whom" />
+    <meta property="og:image" content="preview.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="expenses.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Four days in Porto</h1>
+      <p id="total"></p>
+    </header>
+    <p id="status" role="status"></p>
+    <main>
+      <section aria-labelledby="settle-heading">
+        <h2 id="settle-heading">Settle up</h2>
+        <ul id="payments"></ul>
+        <h2 id="people-heading">Who paid what</h2>
+        <ul id="people" aria-labelledby="people-heading"></ul>
+        <form id="add-person" hidden>
+          <label
+            >Another person <input name="name" maxlength="40" autocomplete="off" required
+          /></label>
+          <button>Add person</button>
+        </form>
+      </section>
+      <section id="receipt" aria-labelledby="receipt-heading">
+        <h2 id="receipt-heading" tabindex="-1">Receipt</h2>
+        <ul id="expenses" aria-labelledby="receipt-heading"></ul>
+        <form id="add-expense" hidden>
+          <label>What for? <input name="what" maxlength="80" autocomplete="off" required /></label>
+          <label
+            >Amount in euros
+            <input
+              name="amount"
+              type="number"
+              min="0.01"
+              max="100000"
+              step="0.01"
+              inputmode="decimal"
+              required
+          /></label>
+          <label
+            >Paid by
+            <select name="paidBy" required></select
+          ></label>
+          <button class="primary">Add expense</button>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>
