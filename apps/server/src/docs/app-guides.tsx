@@ -119,7 +119,7 @@ const AppFacts = ({
   const needsInstalledApp = connect.type === "link" && opensInstalledApp(connect.urlFor(server));
   return (
     <ul className={styles.facts}>
-      {shows.type === "in-chat" ? (
+      {shows === "in-chat" ? (
         <Fact icon={Check} look="yes">
           Dioramas open in the chat
         </Fact>

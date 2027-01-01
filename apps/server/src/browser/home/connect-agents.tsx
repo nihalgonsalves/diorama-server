@@ -102,23 +102,17 @@ const styles = {
   }),
 };
 
-const linkApps = supportedApps.filter(({ shows }) => shows.type === "as-link");
+const otherApps = supportedApps.filter(({ drawing }) => drawing === undefined);
 
 export const ConnectAgents = (server: McpServerInfo) => (
   <>
     <ul className={styles.apps}>
       {supportedApps.map(
         (app) =>
-          app.shows.type === "in-chat" && (
+          app.drawing !== undefined && (
             <li key={app.id}>
               <ConnectButton app={app} server={server} className={styles.app}>
-                <img
-                  src={app.shows.drawing}
-                  width="120"
-                  height="84"
-                  alt=""
-                  className={styles.drawing}
-                />
+                <img src={app.drawing} width="120" height="84" alt="" className={styles.drawing} />
                 <span>
                   {app.name}
                   {app.formerName !== undefined && (
@@ -140,10 +134,10 @@ export const ConnectAgents = (server: McpServerInfo) => (
     </ul>
     <div className={styles.others}>
       <div className={styles.instruction}>
-        <p className={styles.label}>Using Claude Code, Codex or another agent?</p>
+        <p className={styles.label}>Using Claude Code, Codex, or another agent?</p>
         <p className={styles.text}>
           Add this address
-          {linkApps.map((app, index) => (
+          {otherApps.map((app, index) => (
             <Fragment key={app.id}>
               {index === 0 ? ", or follow the " : " or the "}
               <ConnectButton app={app} server={server} className={styles.steps}>

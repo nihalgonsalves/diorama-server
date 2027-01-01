@@ -17,7 +17,8 @@ export type SupportedApp = {
   id: string;
   name: string;
   formerName?: string;
-  shows: { type: "in-chat"; drawing: string } | { type: "as-link" };
+  shows: "in-chat" | "as-link";
+  drawing?: string;
   connect:
     | { type: "link"; urlFor: (server: McpServerInfo) => string }
     | { type: "steps"; stepsFor: (server: McpServerInfo) => InstructionStep[] };
@@ -59,7 +60,8 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "claude",
     name: "Claude",
-    shows: { type: "in-chat", drawing: claudeDrawing },
+    shows: "in-chat",
+    drawing: claudeDrawing,
     connect: {
       type: "link",
       urlFor: ({ appName, mcpUrl }) =>
@@ -81,7 +83,7 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "claude-code",
     name: "Claude Code",
-    shows: { type: "as-link" },
+    shows: "as-link",
     connect: {
       type: "steps",
       stepsFor: ({ appName, mcpUrl }) => [
@@ -118,7 +120,8 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "chatgpt",
     name: "ChatGPT",
-    shows: { type: "in-chat", drawing: chatGptDrawing },
+    shows: "in-chat",
+    drawing: chatGptDrawing,
     connect: {
       type: "steps",
       stepsFor: ({ mcpUrl }) => [
@@ -143,7 +146,7 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "codex",
     name: "Codex",
-    shows: { type: "as-link" },
+    shows: "in-chat",
     connect: {
       type: "steps",
       stepsFor: ({ appName, mcpUrl }) => [
@@ -171,7 +174,8 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "vs-code",
     name: "VS Code",
-    shows: { type: "in-chat", drawing: vsCodeDrawing },
+    shows: "in-chat",
+    drawing: vsCodeDrawing,
     connect: {
       type: "link",
       urlFor: ({ appName, mcpUrl }) =>
@@ -193,7 +197,8 @@ export const supportedApps: readonly SupportedApp[] = [
     id: "grok-build",
     name: "Grok Build",
     formerName: "Cursor",
-    shows: { type: "in-chat", drawing: grokBuildDrawing },
+    shows: "in-chat",
+    drawing: grokBuildDrawing,
     connect: {
       type: "link",
       urlFor: ({ appName, mcpUrl }) =>
@@ -216,7 +221,8 @@ export const supportedApps: readonly SupportedApp[] = [
   {
     id: "goose",
     name: "goose",
-    shows: { type: "in-chat", drawing: gooseDrawing },
+    shows: "in-chat",
+    drawing: gooseDrawing,
     connect: {
       type: "link",
       urlFor: ({ appName, mcpUrl }) =>
