@@ -6,12 +6,12 @@ import { DocsProvider } from "../browser/docs/docs-provider.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { docsPath } from "../shared/docs.ts";
 
-import { docsSource } from "./source.ts";
+import { source } from "./source.ts";
 
 export const DocsShell = ({ children }: { children: ReactNode }) => (
   <DocsProvider>
     <DocsLayout
-      tree={docsSource.getPageTree()}
+      tree={source.getPageTree()}
       nav={{
         title: (
           <>

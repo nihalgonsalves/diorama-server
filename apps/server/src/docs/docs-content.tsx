@@ -6,10 +6,11 @@ import { pageContext } from "../http/page-context.ts";
 import { documentTitle } from "../shared/document-title.ts";
 
 import { appGuideHeadings, AppGuides, appGuidesParentId, ServerAddress } from "./app-guides.tsx";
-import { docsSource } from "./source.ts";
+import { getDocsPage, source } from "./source.ts";
 
 export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
-  const page = docsSource.getPage(slugs);
+  const { appName, orgKind } = pageContext();
+  const page = getDocsPage(slugs, orgKind);
   if (!page) {
     requestNotFound();
     return null;
@@ -21,14 +22,14 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
         item.url === `#${appGuidesParentId}` ? [item].concat(appGuideHeadings) : item,
       )}
     >
-      <title>{documentTitle(page.data.title, pageContext().appName)}</title>
+      <title>{documentTitle(page.data.title, appName)}</title>
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
         <Content
           components={{
             ...defaultMdxComponents,
-            a: createRelativeLink(docsSource, page),
+            a: createRelativeLink(source, page),
             AppGuides,
             ServerAddress,
           }}

@@ -16,6 +16,7 @@ export const createHostedMode = async (orgs: OrgStore): Promise<Omit<Mode, "prov
     signUp: { type: "open" },
     useExtendsAccess: true,
     accountDeletion: "offered",
+    orgKind: "personal",
     decideAdmission: async (user) => ({
       outcome: "admitted",
       member: {

@@ -70,6 +70,7 @@ export type PageContext = {
   deletedRetention: Temporal.Duration;
   signedIn: SignedIn;
   accountDeletion: Mode["accountDeletion"];
+  orgKind: Mode["orgKind"];
   data: {
     index: IndexData;
     spaceLibrary: SpaceLibraryData;
@@ -146,7 +147,7 @@ export const createPages = ({
   data,
 }: {
   config: Config;
-  mode: Pick<Mode, "accountDeletion">;
+  mode: Pick<Mode, "accountDeletion" | "orgKind">;
   renderer: PageRenderer;
   data: PageContext["data"];
 }) => {
@@ -203,6 +204,7 @@ export const createPages = ({
       deletedRetention: config.deletedRetention,
       signedIn,
       accountDeletion: mode.accountDeletion,
+      orgKind: mode.orgKind,
       data: loggableData,
       consent,
       signIn,

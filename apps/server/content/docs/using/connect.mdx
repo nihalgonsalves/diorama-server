@@ -30,9 +30,21 @@ your role on each diorama. It can:
 - read, create, change and delete dioramas and their data
 - write, resolve and delete comments
 
+<show when={props.orgKind === "team"}>
+
 Sharing and moving dioramas from chat needs a separate checkbox, which starts unticked. Without it,
 the app can only ask you to. With it, the app can make people viewers or commenters. It can only
 make them more than that, or end their access, by moving a diorama.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+Inviting people from chat needs a separate checkbox, which starts unticked. Without it, the app can
+only ask you to. With it, the app can invite viewers and commenters by email, in your name. It can't
+end anyone's access.
+
+</show>
 
 ## Things to ask
 
