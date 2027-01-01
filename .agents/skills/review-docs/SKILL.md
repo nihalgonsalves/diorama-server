@@ -22,6 +22,11 @@ A person using a diorama may have no programming experience or contact with the 
 evaluating a deployment has different questions from someone recovering one. For a README, start
 with what a newcomer to that project or directory needs.
 
+When reviewing the whole documentation set, pick a few common or consequential tasks for each
+audience. Start at the README or docs home and follow each task through to a result the reader can
+verify. Flag missing guidance even if every existing page is accurate. Distinguish an answer that's
+hard to find from one that's missing.
+
 ## Try the page
 
 Use the [Diátaxis](https://diataxis.fr/) questions that fit each part of the page, including pages
@@ -43,6 +48,18 @@ this guide as Writing pages.
 
 Consider adding an example, moving a warning or splitting a page before polishing sentences. Keep
 detail that helps readers understand consequences. Move or cut distractions.
+
+## Check what the visuals teach
+
+Read the page without its illustrations. Can readers still find the controls, follow the steps, and
+understand the consequences? Screen readers skip the interface inside `<Example>` but can read its
+caption. For pages with custom components, check **View as Markdown** too. It omits examples and
+screenshots.
+
+Where readers might struggle to recognise a control or result, consider showing it. Prefer
+[examples using real components](../../../CONTRIBUTING.md#examples-in-the-docs). Suggest a
+screenshot when the surrounding context matters and the components alone can't show it. Check that
+existing visuals match the instructions and that alt text conveys the point of each screenshot.
 
 ## Verify the claims
 

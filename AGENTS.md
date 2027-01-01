@@ -21,6 +21,7 @@ In all Markdown files:
   sources for background and omit details that merely repeat the implementation.
 - Put durable decisions in the relevant guide. Keep the README short, and update it for feature or
   setup changes.
+- Use oxford commas.
 
 Important: do not write verbose comments. They should only be used to explain truly confusing
 behaviour; anything better represented by more descriptive variable names, types, or function names
@@ -108,6 +109,12 @@ Like `runtime.v1`, any further runtime additions (themes, etc) should use versio
 - Avoid unit tests that map directly to the implementation, except for complicated algorithms. You
   can temporarily write unit tests to verify an implementation, but don't commit them or add them to
   the pull request unless they are necessary.
+
+## Verification
+
+Use E2E tests locally as spot checks and smoke tests. Full E2E runs are slow and not necessary
+unless making a very large change. They should be reserved for exceptional cases, and otherwise left
+to CI.
 
 ## Reviews
 
