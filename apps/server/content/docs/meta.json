@@ -1,3 +1,1 @@
-{
-  "pages": ["index", "using", "self-hosting"]
-}
+{ "pages": ["index", "tutorials", "how-to", "reference", "explanation"] }

@@ -1,0 +1,73 @@
+---
+title: Docker Compose
+description: Run the whole server on one machine.
+---
+
+The [example files](https://github.com/nihalgonsalves/diorama-server/tree/main/deploy/compose) run
+the whole server on one machine:
+
+- [Traefik](https://traefik.io) terminates TLS and gets the certificates from Let's Encrypt.
+- SQLite stores the data, and SeaweedFS stores the files.
+- Smokescreen blocks requests to private addresses.
+
+This example runs in [single organisation mode](./setup.mdx#organisation-modes). You'll need
+Git, Docker with Compose, an OIDC provider and control of [two separate domains](../../reference/self-hosting/network.mdx#domains).
+
+## Before you start
+
+Point the app's host, such as `dioramas.example.com`, and the wildcard `*.example.net` at the
+machine. Open ports 80 and 443. If you use IPv6 or another proxy, check the [network notes](#network-notes) first.
+
+Register an OIDC client with your provider. For the example host, the callback URL is
+`https://dioramas.example.com/auth/callback`. Choose [who can sign in](./sign-in.mdx#single-organisation)
+and a permanent organisation slug.
+
+## Set up
+
+1. Get the source and copy the example files.
+
+   ```sh
+   git clone https://github.com/nihalgonsalves/diorama-server.git
+   cd diorama-server/deploy/compose
+   cp .env.example .env
+   cp dns.env.example dns.env
+   ```
+
+2. Fill in `.env` with your hosts, organisation and OIDC settings. Run `openssl rand -hex 32`
+   separately for each of the four secrets at the end of the file. See the
+   [environment reference](../../reference/self-hosting/environment.mdx) for server settings.
+3. Set `DNS_PROVIDER` in `.env` and put its credentials in `dns.env`. Only Traefik needs
+   these to get the wildcard certificate for the content domain. The example uses Cloudflare.
+   Find other providers' variables in [lego's list](https://go-acme.github.io/lego/dns/).
+4. Build the image and start the services.
+
+   ```sh
+   COMMIT_SHA=$(git rev-parse HEAD) docker compose up --detach --build --wait
+   ```
+
+## Check the deployment
+
+Open your app host over HTTPS and sign in. If the provider rejects the callback, compare the
+registered URL with your app host and the path `/auth/callback`.
+
+[Connect an agent](../connect.mdx) and [publish a poll](../../tutorials/first-diorama.mdx).
+Opening the poll tests the content domain too. If sign-in works but the poll won't open,
+check the wildcard DNS record and Traefik's certificate logs with `docker compose logs traefik`.
+
+## Update
+
+Get the new source and run the build and start command again from `deploy/compose`.
+
+## Network notes
+
+- The app's certificate uses the TLS challenge, so Let's Encrypt must reach Traefik on port 443
+  directly. If another proxy ends TLS in front of Traefik, use the DNS challenge for the app too.
+  Then also change `TRUSTED_PROXY_HOPS`, and set Traefik's `forwardedHeaders.trustedIPs` to the
+  addresses of that proxy.
+- If you publish `AAAA` records, set `enable_ipv6: true` on the default network. Without it, Docker
+  can hide the addresses of IPv6 clients, and they then share one rate limit.
+
+## Backups
+
+Back up the `files` volume and the SQLite database in `data`. Follow the
+[SQLite backup instructions](./storage.mdx#back-up-the-database-and-files) before copying a live database.

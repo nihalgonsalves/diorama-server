@@ -36,7 +36,7 @@ export const listedDocsSourceFor = ({
     data: { onlyForOrgs?: OrgKind | undefined };
   }) =>
     (data.onlyForOrgs === undefined || data.onlyForOrgs === orgKind) &&
-    (selfHostingDocsEnabled || slugs[0] !== selfHostingFolder);
+    (selfHostingDocsEnabled || !slugs.includes(selfHostingFolder));
   const listedNodes = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (node.type === "folder") {

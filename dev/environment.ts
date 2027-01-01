@@ -85,7 +85,7 @@ const table = (scope: Scope) => [
     .map((row) => row.line),
 ];
 const lines = [
-  "These settings apply to the Node servers. See [Domains and network](./network.mdx), [Sign-in](./sign-in.mdx) and [Storage](./storage.mdx) for requirements that span several settings.",
+  "These settings apply to the Node servers. See [Domains and network](./network.mdx), [Sign-in](../../how-to/self-hosting/sign-in.mdx) and [Storage](../../how-to/self-hosting/storage.mdx) for requirements that span several settings.",
   "",
   "## Common",
   "",
@@ -103,19 +103,19 @@ const lines = [
   "",
   "## Single-organisation mode",
   "",
-  "These settings apply to the app server when `ORG_MODE=single` (the default). Exactly one [admission rule](./sign-in.mdx#single-organisation) is required.",
+  "These settings apply to the app server when `ORG_MODE=single` (the default). Exactly one [admission rule](../../how-to/self-hosting/sign-in.mdx#single-organisation) is required.",
   "",
   ...table("Single"),
   "",
   "## Hosted mode",
   "",
-  "These settings apply to the app server when `ORG_MODE=hosted`. Each person gets a [personal organisation](./sign-in.mdx#hosted-organisations).",
+  "These settings apply to the app server when `ORG_MODE=hosted`. Each person gets a [personal organisation](../../how-to/self-hosting/sign-in.mdx#hosted-organisations).",
   "",
   ...table("Hosted"),
   "",
   "[^1]: See the [default origins for each resource type](https://github.com/nihalgonsalves/diorama-server/blob/main/packages/core/src/config/page-sources.ts).",
 ];
-await writeDocsPage("self-hosting/environment.mdx", {
+await writeDocsPage("reference/self-hosting/environment.mdx", {
   title: "Environment variables",
   description: "Every setting of the Node servers, and its default.",
   generator: "environment.ts",

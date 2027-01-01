@@ -3,7 +3,7 @@ title: Domains and network
 description: Origins, proxies and the headers that isolate pages.
 ---
 
-A self-hosted deployment runs two Node servers behind a reverse proxy. See
+The Node deployment runs two servers behind a reverse proxy. See
 [environment variables](./environment.mdx) for each setting, which server reads it and its default.
 
 ## Domains
@@ -49,7 +49,7 @@ The keys are `script`, `style`, `font`, `media` and `connect`.
 
 External assets need `Cross-Origin-Resource-Policy: cross-origin` or CORS permission with a
 `crossorigin` tag. Pages can run inline scripts and send data to allowed destinations. See the
-[security model](./security.mdx) for browser limitations and navigation risks.
+[security model](../../explanation/self-hosting/security.mdx) for browser limitations and navigation risks.
 
 Both servers also use the same `VIEW_FONT_ORIGINS`, which lets MCP Apps views and all pages load the
 chat's fonts, in addition to the `font` origins above. Include only the chat hosts' own asset

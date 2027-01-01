@@ -37,12 +37,12 @@ a new version only when files differ. It skips archived pages.
 
 ## Check your changes
 
-| Command        | What it does                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`   | Regenerates files, checks formatting, runs lint and checks types                                                                  |
-| `pnpm format`  | Formats files with oxfmt                                                                                                          |
-| `pnpm codegen` | Regenerates the [environment reference](apps/server/content/docs/self-hosting/environment.mdx), database schemas and Panda styles |
-| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies.                                                         |
+| Command        | What it does                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`   | Regenerates files, checks formatting, runs lint and checks types                                                                            |
+| `pnpm format`  | Formats files with oxfmt                                                                                                                    |
+| `pnpm codegen` | Regenerates the [environment reference](apps/server/content/docs/reference/self-hosting/environment.mdx), database schemas and Panda styles |
+| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies.                                                                   |
 
 ### End-to-end tests
 
@@ -117,5 +117,5 @@ tunnel private to your testing and close it when finished.
 
 The app host, page hosts (`{diorama}-{version}.{zone}`) and MCP Apps host (`embed.{zone}`) share a
 site under the zone's wildcard certificate.
-[Production deployments](apps/server/content/docs/self-hosting/network.mdx#domains) require separate
-sites for the app and content.
+[Production deployments](apps/server/content/docs/reference/self-hosting/network.mdx#domains)
+require separate sites for the app and content.

@@ -4,28 +4,27 @@ description: An open-source, self-hostable server for interactive pages, built f
 ---
 
 A diorama is a web page that your agent makes and publishes, such as a dashboard, a report or a
-small tool. It has its own link, keeps its own data, and doesn't depend on the agent that made it.
+small tool. It has its own link, keeps its own data and works independently of the agent that made it.
 
-- **Use any agent.** MCP clients that support tools can create and edit dioramas.
-- **Open them anywhere.** View a diorama in your browser, inside a chat that supports MCP Apps, or
-  installed as an app.
-- **Work together.** Share dioramas, see changes live and leave comments for your agent.
-- **Keep them private.** Only you can open a new diorama, until you share it. Each version runs in a
-  sandbox on its own origin.
+## Tutorials
 
-## Use dioramas
+[Build a poll](./tutorials/first-diorama.mdx), cast a vote and change the page without losing the vote.
 
-1. [Connect an agent](./using/connect.mdx)
-2. [Create and edit dioramas](./using/create.mdx)
-3. [Share them](./using/sharing.mdx)
-4. [Use comments](./using/comments.mdx)
+## How-to guides
 
-[Privacy and safety](./using/privacy.mdx) says who can see a diorama, and what pages and agents can
-do.
+- [Connect an agent](./how-to/connect.mdx) or [manage a diorama](./how-to/manage.mdx).
+- [Share a diorama](./how-to/sharing.mdx) and [ask your agent to act on comments](./how-to/comments.mdx).
+- [Choose a setup](./how-to/self-hosting/setup.mdx) and deploy with [Docker Compose](./how-to/self-hosting/docker-compose.mdx) or
+  [Cloudflare Workers](./how-to/self-hosting/cloudflare.mdx).
 
-## Run your own server
+## Reference
 
-[Choose a setup](./self-hosting/setup.mdx) first, then follow the guide for
-[Docker Compose](./self-hosting/docker-compose.mdx) or
-[Cloudflare Workers](./self-hosting/cloudflare.mdx). The
-[security model](./self-hosting/security.mdx) says what the server protects and what it can't.
+Look up [roles](./reference/roles.mdx), [limits](./reference/limits.mdx) or
+[environment variables](./reference/self-hosting/environment.mdx).
+[Writing pages](./reference/writing-pages.md) is the guide your agent receives.
+
+## Explanation
+
+Learn how [versions and page data](./explanation/versions.mdx) work, what
+[pages and agents can do](./explanation/privacy.mdx) and what the
+[security model](./explanation/self-hosting/security.mdx) assumes.

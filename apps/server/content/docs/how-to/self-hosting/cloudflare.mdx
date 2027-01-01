@@ -4,14 +4,14 @@ description: Deploy to Workers, and what to know about limits and recovery.
 ---
 
 Workers support is experimental. You need Workers Paid and
-[two separate domains](./network.mdx#domains). Read the [limits](#operational-limits) and
+[two separate domains](../../reference/self-hosting/network.mdx#domains). Read the [limits](#operational-limits) and
 [recovery notes](#recovery) before storing data.
 
 The app and content Workers share D1 for metadata and R2 for files. A separate storage Worker,
 which has no public route, runs one `Diorama` object per diorama for page data and live updates. It
 also runs one `ChangeRelay` object per org and person, which stores nothing and only passes on live
 updates. The content Worker only reads files, but its bindings allow writes to both R2 and D1.
-[Access checks](./security.mdx#what-depends-on-the-deployment) run in application code.
+[Access checks](../../explanation/self-hosting/security.mdx#what-depends-on-the-deployment) run in application code.
 
 ## Infrastructure
 
@@ -33,7 +33,7 @@ fits an existing TypeScript project with `@pulumi/cloudflare` and a dedicated co
 Keep visitor IP headers on the app zone for OAuth rate limiting. On the content zone, also disable
 Web Analytics, JavaScript Detections and image transformations. They can inject scripts or let pages
 fetch other sites through their own origin. Keep the
-[isolation headers](./network.mdx#page-isolation) intact. Cloudflare serves `/cdn-cgi/`
+[isolation headers](../../reference/self-hosting/network.mdx#page-isolation) intact. Cloudflare serves `/cdn-cgi/`
 before the Worker runs. In Firefox and Safari a click can still open that path in a pop-up and send
 data out.
 [Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)
@@ -65,7 +65,7 @@ pnpm run deploy /path/to/deployment.json --with-secrets
 ```
 
 Omit `--with-secrets` on later releases to retain existing values. For
-[rotation](./operations.mdx#secret-rotation), supply all three variables and use the flag again.
+[rotation](../../reference/self-hosting/operations.mdx#secret-rotation), supply all three variables and use the flag again.
 
 The deploy command applies D1 migrations, then deploys storage before content and app. It doesn't
 check that the app works, and a new domain can take a few minutes. Migrations must work with the

@@ -14,7 +14,7 @@ Include what you can of the following:
 
 ## Scope
 
-Read the [security model](apps/server/content/docs/self-hosting/security.mdx) first.
+Read the [security model](apps/server/content/docs/explanation/self-hosting/security.mdx) first.
 
 ## Testing
 

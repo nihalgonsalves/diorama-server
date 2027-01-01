@@ -10,7 +10,7 @@ or check pages yourself. It's written for the agent: “you” means the agent, 
 as `write_data`.
 
 The hosts listed are the defaults. A server's operator can
-[change them](../self-hosting/network.mdx#page-isolation).
+[change them](./self-hosting/network.mdx#page-isolation).
 
 ## Every page
 

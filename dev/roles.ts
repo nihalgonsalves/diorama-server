@@ -94,8 +94,8 @@ const writeTables = async (path: string, tables: string) => {
 const everyRole = tableFor(roleSchema.options, [...sharedRows, move]);
 const personalOrgRoles = tableFor([...guestRoleSchema.options, "owner"], sharedRows);
 
-await writeTables("self-hosting/security.mdx", everyRole);
+await writeTables("explanation/self-hosting/security.mdx", everyRole);
 await writeTables(
-  "using/sharing.mdx",
+  "reference/roles.mdx",
   `${shownTo("team", everyRole)}\n\n${shownTo("personal", personalOrgRoles)}`,
 );

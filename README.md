@@ -8,6 +8,8 @@ Create a dashboard in Claude, update it from Codex, and share it with friends or
 ChatGPT or just a browser. Your pages live on your server, independent of the agent that created
 them.
 
+[Make your first diorama](./apps/server/content/docs/tutorials/first-diorama.mdx)
+
 ## Why use `diorama-server`?
 
 - **Bring your own agent.** Any MCP client that supports tools can create and edit pages. Switch
@@ -33,16 +35,17 @@ You can restore any published version.
 
 ## Self-hosting
 
-Start with the [Docker Compose guide](./apps/server/content/docs/self-hosting/docker-compose.mdx).
-You'll need an OIDC provider and two domains.
+Start with the
+[Docker Compose guide](./apps/server/content/docs/how-to/self-hosting/docker-compose.mdx). You'll
+need an OIDC provider and two domains.
 
 `diorama-server` supports SQLite and PostgreSQL, with S3-compatible file storage. There's also an
 experimental
-[Cloudflare Workers deployment](./apps/server/content/docs/self-hosting/cloudflare.mdx).
+[Cloudflare Workers deployment](./apps/server/content/docs/how-to/self-hosting/cloudflare.mdx).
 
-[Choose a setup](./apps/server/content/docs/self-hosting/setup.mdx) ·
+[Choose a setup](./apps/server/content/docs/how-to/self-hosting/setup.mdx) ·
 [All documentation](./apps/server/content/docs/index.mdx) ·
-[Security model](./apps/server/content/docs/self-hosting/security.mdx)
+[Security model](./apps/server/content/docs/explanation/self-hosting/security.mdx)
 
 ## Development
 

@@ -22,7 +22,7 @@ Exactly one rule determines who can sign in.
 
 Admin rights are separate. Set both `ORG_ADMIN_CLAIM` and `ORG_ADMIN_VALUES` or neither. For
 example, `groups` and `["admins"]` grant admin rights to members of that group. See
-[what admins can do](./security.mdx#who-can-do-what).
+[what admins can do](../../explanation/self-hosting/security.mdx#who-can-do-what).
 
 Only the provider's administrators should control the admin and `groups` claims. Spaces match groups
 by name. If you reuse the name of a removed group, its new members can use the old group's spaces.
@@ -35,7 +35,7 @@ provider confirms access again.
 
 If the provider's answer to a check has no ID token, `diorama-server` can't see the person's current
 claims. They keep the access and privileges they had for up to 30 days. See
-[when access ends](./security.mdx#when-does-access-end).
+[when access ends](../../explanation/self-hosting/security.mdx#when-does-access-end).
 
 Browsers require sign-in every 30 days. Without refresh tokens, MCP clients also require sign-in
 after 30 days.
@@ -66,7 +66,7 @@ login. Email addresses never link accounts.
 Invitations and account deletion notices need a way to send email:
 
 - **Node:** set `EMAIL_FROM` and the SMTP settings. See the
-  [environment variables](./environment.mdx#hosted-mode).
+  [environment variables](../../reference/self-hosting/environment.mdx#hosted-mode).
 - **Cloudflare Workers:** set `EMAIL_FROM` in `appSettings`, on a domain that
   [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) can send from. The
   deployment adds the `EMAIL` binding, so there are no SMTP settings.

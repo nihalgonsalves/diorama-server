@@ -25,7 +25,7 @@ const code = /```[\s\S]*?```|`[^`]+`/g;
 const [tag] = /<[!/a-z][^>]*>/i.exec(guide.replaceAll(code, "")) ?? [];
 if (tag) throw new Error(`The docs would leave out ${tag}. Put it in code in page-guide.md.`);
 
-await writeDocsPage("using/writing-pages.md", {
+await writeDocsPage("reference/writing-pages.md", {
   title: "Writing pages",
   description: "What a page can load and do, page data and its rules, and diorama.json.",
   generator: "writing-pages.ts",
@@ -34,7 +34,7 @@ or check pages yourself. It's written for the agent: “you” means
 the agent, which calls tools such as \`write_data\`.
 
 The hosts listed are the defaults. A server's operator can
-[change them](../self-hosting/network.mdx#page-isolation).
+[change them](./self-hosting/network.mdx#page-isolation).
 
 ${guide}`,
 });

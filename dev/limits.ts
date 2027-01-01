@@ -33,7 +33,7 @@ const { perPerson, writes } = dataQuotas;
 const { publishes } = personalOrgLimits;
 const { emailsFromOnePerson, emailsToOneAddress } = invitationLimits;
 
-await writeDocsPage("using/limits.mdx", {
+await writeDocsPage("reference/limits.mdx", {
   title: "Limits",
   description: "How much a diorama, its data and an organisation can hold.",
   generator: "limits.ts",
