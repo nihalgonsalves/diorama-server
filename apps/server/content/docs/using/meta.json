@@ -1,5 +1,14 @@
 {
   "title": "Using dioramas",
   "defaultOpen": true,
-  "pages": ["connect", "sharing", "spaces", "privacy", "writing-pages", "limits"]
+  "pages": [
+    "connect",
+    "create",
+    "sharing",
+    "spaces",
+    "comments",
+    "privacy",
+    "writing-pages",
+    "limits"
+  ]
 }
