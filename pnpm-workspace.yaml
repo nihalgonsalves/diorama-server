@@ -25,5 +25,7 @@ skills:
 overrides:
   # Only codegen uses PGlite. As an optional peer, it would be installed in production too.
   "drizzle-orm>@electric-sql/pglite": "-"
+  # As an optional peer, each version of it would install another, incompatible copy of drizzle-orm.
+  "drizzle-orm>@cloudflare/workers-types": "-"
 patchedDependencies:
   zod@4.6.7: patches/zod@4.6.7.patch
