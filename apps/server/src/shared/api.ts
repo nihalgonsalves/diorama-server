@@ -25,6 +25,7 @@ import {
   versionNumberSchema,
   updateDetailsInputSchema,
 } from "./diorama-tools.ts";
+import { deleteFeedbackInputSchema } from "./feedback.ts";
 import {
   acceptedInvitationSchema,
   acceptInvitationInputSchema,
@@ -439,6 +440,16 @@ export const apiContract = {
     change: procedure
       .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
       .input(changeSpaceInputSchema),
+  },
+  /** Keep out of views. Only an admin in their browser can delete reports. */
+  feedback: {
+    delete: procedure
+      .route({
+        method: "DELETE",
+        path: "/orgs/{org_id}/feedback/{report_id}",
+        successStatus: 204,
+      })
+      .input(deleteFeedbackInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

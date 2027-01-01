@@ -75,7 +75,7 @@ export const sharedEnvSchema = z.object({
     .stringbool()
     .default(false)
     .describe(
-      "Show a **Send feedback** permission for connected apps. The server doesn't collect feedback yet. Apps connected while this is off have the permission.",
+      "Let connected apps report problems with the server and ideas for it. People can turn this off for each app with its **Send feedback** permission. Apps connected while this is `false` have the permission. In `single` mode, admins read the reports in the app. In `hosted` mode, [query the database](./operations.mdx#feedback).",
     ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z

@@ -67,6 +67,9 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
   for what Drizzle lacks. If you repeat a raw snippet, add a helper there.
 - Keep raw `` sql`…` `` for what neither can express, such as locks and JSON aggregates. `sql<T>` is
   an unchecked type assertion, so avoid it in the stores.
+- One migration per branch. If reviews or subsequent requests need migration changes, amend the
+  existing migration, or squash it at the end. The dev database can be dropped and re-seeded, or
+  adjusted manually.
 
 ## Security
 

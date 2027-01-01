@@ -8,13 +8,14 @@ import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 
 import { emptyListStyle } from "../../shared/empty-list.tsx";
+import { pagedPath } from "../../shared/list-search.ts";
 import { CardRow, CardRows } from "../../shared/section.tsx";
 import type { OrgEventSummary } from "../../shared/spaces.ts";
 import { dayAndTimeOf } from "../day.ts";
 import { PageLinks } from "../page-links.tsx";
 import { AudienceChip } from "../spaces/audience-chip.tsx";
 import { useTimeZone } from "../use-time-zone.ts";
-import { withVisibleCharacters } from "../visible-characters.ts";
+import { VisibleText } from "../visible-text.tsx";
 
 const small = { color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" } as const;
 
@@ -31,8 +32,6 @@ const styles = {
   ),
 };
 
-const Name = ({ children }: { children: string }) => <bdi>{withVisibleCharacters(children)}</bdi>;
-
 const Actor = ({ actor }: { actor: OrgEventSummary["actor"] }) => {
   if (actor.type === "deleted")
     return <span className={styles.deletedActor}>A deleted account</span>;
@@ -40,13 +39,13 @@ const Actor = ({ actor }: { actor: OrgEventSummary["actor"] }) => {
   return (
     <>
       <span className={styles.actor}>
-        <Name>{name ?? email ?? userId}</Name>
+        <VisibleText>{name ?? email ?? userId}</VisibleText>
       </span>
       {name !== undefined && (
         <>
           {" "}
           <span className={styles.email}>
-            {email === undefined ? "No email" : <Name>{email}</Name>}
+            {email === undefined ? "No email" : <VisibleText>{email}</VisibleText>}
           </span>
         </>
       )}
@@ -63,7 +62,7 @@ const describe = (
       return {
         what: (
           <>
-            created the space <Name>{detail.name}</Name>
+            created the space <VisibleText>{detail.name}</VisibleText>
           </>
         ),
         detail: (
@@ -76,7 +75,8 @@ const describe = (
       return {
         what: (
           <>
-            renamed the space <Name>{detail.from}</Name> to <Name>{detail.to}</Name>
+            renamed the space <VisibleText>{detail.from}</VisibleText> to{" "}
+            <VisibleText>{detail.to}</VisibleText>
           </>
         ),
         detail: "No change to who can use it",
@@ -85,7 +85,7 @@ const describe = (
       return {
         what: (
           <>
-            changed who can use the space <Name>{detail.name}</Name>
+            changed who can use the space <VisibleText>{detail.name}</VisibleText>
           </>
         ),
         detail: (
@@ -147,11 +147,7 @@ export const Activity = ({
       <PageLinks
         page={page}
         hasNext={hasNext}
-        pathOf={(other) =>
-          other === 1
-            ? adminActivityPath(orgSlug)
-            : `${adminActivityPath(orgSlug)}?page=${String(other)}`
-        }
+        pathOf={(to) => pagedPath(adminActivityPath(orgSlug), to)}
       />
     </>
   );

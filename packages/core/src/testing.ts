@@ -41,6 +41,8 @@ export type TestTable =
   | "drafts"
   | "eventSubscriptions"
   | "emailCounts"
+  | "feedbackDetails"
+  | "feedbackReports"
   | "grants"
   | "groups"
   | "guestAccess"

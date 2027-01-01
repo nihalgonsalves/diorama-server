@@ -1,11 +1,15 @@
+import { notFound } from "@diorama-server/core/auth/authorization";
 import { displayName } from "@diorama-server/core/auth/display-names";
 import type { OrgSession } from "@diorama-server/core/auth/session-store";
+import type { StoredFeedback } from "@diorama-server/core/feedback/feedback-store";
 import type { OrgEvent } from "@diorama-server/core/orgs/org-events";
 import type { SpaceAudience, SpaceListScope } from "@diorama-server/core/orgs/space-store";
 import type { Services } from "@diorama-server/core/services";
 import { typeId } from "@diorama-server/core/type-ids";
 
+import type { Config } from "../config.ts";
 import { spaceListFor } from "../mcp/space-list.ts";
+import type { FeedbackEntry } from "../shared/feedback.ts";
 import type { PagedInput } from "../shared/library.ts";
 import type { OrgEventSummary, SpaceAudienceInput } from "../shared/spaces.ts";
 
@@ -56,3 +60,40 @@ export const createActivityData =
   };
 
 export type ActivityData = ReturnType<typeof createActivityData>;
+
+const reportsPerPage = 50;
+
+const feedbackEntry = ({ id, createdAt, shared, ...report }: StoredFeedback): FeedbackEntry => ({
+  ...report,
+  id: typeId("fbk", id),
+  created_at: createdAt.toString(),
+  shared: shared && {
+    details: shared.details,
+    note: shared.note,
+    userAgent: shared.userAgent,
+    name: displayName(shared.name),
+    email: shared.email,
+    expires_at: shared.expiresAt.toString(),
+  },
+});
+
+export const createFeedbackData =
+  ({
+    config,
+    feedbackAdminFor,
+  }: {
+    config: Pick<Config, "feedbackEnabled">;
+    feedbackAdminFor: Services["feedbackAdminFor"];
+  }) =>
+  async (session: OrgSession, { page = 1 }: PagedInput) => {
+    if (!config.feedbackEnabled) return notFound;
+    const listed = await feedbackAdminFor(session, session.principal.orgId).list({
+      limit: reportsPerPage,
+      offset: (page - 1) * reportsPerPage,
+    });
+    return listed.outcome === "not-found"
+      ? listed
+      : { ...listed, reports: listed.reports.map(feedbackEntry) };
+  };
+
+export type FeedbackData = ReturnType<typeof createFeedbackData>;

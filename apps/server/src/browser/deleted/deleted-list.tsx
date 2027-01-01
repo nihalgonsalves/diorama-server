@@ -14,6 +14,7 @@ import { emptyListStyle } from "../../shared/empty-list.tsx";
 import { inlineIconStyle } from "../../shared/icon.ts";
 import { ItemRow } from "../../shared/item-row.tsx";
 import type { pagedInputSchema, DeletedList as Deleted } from "../../shared/library.ts";
+import { pagedPath } from "../../shared/list-search.ts";
 import { CardRows } from "../../shared/section.tsx";
 import { timeAgo } from "../../shared/time-ago.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
@@ -156,7 +157,7 @@ export const DeletedList = ({
       <PageLinks
         page={page}
         hasNext={hasNext}
-        pathOf={(to) => (to > 1 ? `${deletedPath(orgSlug)}?page=${to}` : deletedPath(orgSlug))}
+        pathOf={(to) => pagedPath(deletedPath(orgSlug), to)}
       />
       {purging && (
         <PurgeDialog

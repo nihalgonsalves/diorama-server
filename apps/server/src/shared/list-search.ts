@@ -45,6 +45,9 @@ const withSearch = <Path extends string>(
   return params.size > 0 ? (`${path}?${params}` as const) : path;
 };
 
+export const pagedPath = <Path extends string>(path: Path, page: number) =>
+  page > 1 ? (`${path}?page=${page}` as const) : path;
+
 export const listPath = (orgSlug: string, search: ListSearch, page = 1) =>
   withSearch(orgPath(orgSlug), search, page);
 

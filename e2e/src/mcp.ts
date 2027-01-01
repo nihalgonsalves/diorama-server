@@ -114,11 +114,13 @@ export const connectMcp = async (
     era = "modern",
     target = e2eTarget,
     allowsSharing = false,
+    formAnswer,
   }: {
     mcpApps?: boolean;
     era?: "legacy" | "modern";
     target?: McpTarget;
     allowsSharing?: boolean;
+    formAnswer?: Record<string, string>;
   } = {},
 ) => {
   const { startAt, transport, provider } = await beginMcpSignIn(defaultRedirectUrl, target);
@@ -140,11 +142,20 @@ export const connectMcp = async (
   const client = new Client(
     { name: "e2e", version: "0.0.0" },
     {
-      capabilities: mcpApps ? mcpAppsCapabilities : {},
+      capabilities: {
+        ...(mcpApps && mcpAppsCapabilities),
+        ...(formAnswer && { elicitation: { form: {} } }),
+      },
       // As Claude and ChatGPT do: only this era declares capabilities with each request.
       versionNegotiation: { mode: era === "modern" ? { pin: "2026-07-28" } : "legacy" },
     },
   );
+  if (formAnswer) {
+    client.setRequestHandler("elicitation/create", () => ({
+      action: "accept",
+      content: formAnswer,
+    }));
+  }
   await client.connect(transport());
   const clientId = (await provider.clientInformation())?.client_id;
   if (clientId === undefined) throw new Error("The client wasn't registered");

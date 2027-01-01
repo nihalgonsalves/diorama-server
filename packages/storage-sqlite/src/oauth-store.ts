@@ -375,6 +375,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         clientId: grants.clientId,
         resource: grants.resource,
         sharesFromChat: grants.sharesFromChat,
+        sendsFeedback: grants.sendsFeedback,
         member: orgMemberOf(grants),
       })
       .from(accessTokens)

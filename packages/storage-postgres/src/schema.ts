@@ -7,6 +7,10 @@ import {
 } from "@diorama-server/core/auth/roles";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import type {
+  ClientCapability,
+  FeedbackReport,
+} from "@diorama-server/core/feedback/feedback-store";
 import type { OrgEventDetail } from "@diorama-server/core/orgs/org-events";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
@@ -508,6 +512,39 @@ export const sharingProposals = pgTable(
     index().on(table.expiresAt),
     check("sharing_proposals_status", sql`${table.status} in (${inList(proposalStatuses)})`),
   ],
+);
+
+export const feedbackReports = pgTable(
+  "feedback_reports",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    createdAt: timestamptzDefaultNow(),
+    serverVersion: text().notNull(),
+    clientName: text(),
+    clientVersion: text(),
+    clientCapabilities: jsonb().$type<ClientCapability[]>(),
+    report: jsonb().$type<FeedbackReport>().notNull(),
+  },
+  (table) => [index().on(table.createdAt, table.id)],
+);
+
+export const feedbackDetails = pgTable(
+  "feedback_details",
+  {
+    reportId: uuid()
+      .primaryKey()
+      .references(() => feedbackReports.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    details: text().notNull(),
+    note: text(),
+    userAgent: text(),
+    expiresAt: timestamptz().notNull(),
+  },
+  (table) => [index().on(table.userId), index().on(table.expiresAt)],
 );
 
 export const invitations = pgTable(

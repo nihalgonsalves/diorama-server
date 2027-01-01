@@ -1,7 +1,9 @@
 import { adminPath } from "@diorama-server/core/orgs/org-paths";
+import { submitFeedbackOutputSchema } from "@diorama-server/server/shared/feedback";
 import type { Page } from "@playwright/test";
 
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
+import { callTool, connectMcp } from "../../src/mcp.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
 import { startCreatingSpace } from "../../src/spaces.ts";
 import { appUrl, homeUrl, orgSlug } from "../../src/stack.ts";
@@ -83,6 +85,45 @@ test("creating a space again after its answer is lost doesn't make a second one"
   );
 });
 
+test("an admin reads what an app reported, and deletes it", async ({ page, browser }) => {
+  const note = "It started today";
+  const { client } = await connectMcp(browser, bob, { formAnswer: { note } });
+  const summary = `Opening a page failed <b>twice</b> ${crypto.randomUUID()}`;
+  const details = "It was the page about tea";
+  const sent = await callTool(client, submitFeedbackOutputSchema, "submit_server_feedback", {
+    kind: "broken",
+    summary,
+    impact: "worked-around",
+    tool: "open_diorama",
+    personal_details: details,
+  });
+  await client.close();
+  expect(sent.status).toBe("sent-with-details");
+
+  await openSignedIn(page, adminUrl, alice);
+  await page.getByRole("link", { name: "Feedback" }).click();
+  const report = page.getByRole("main").getByRole("listitem").filter({ hasText: summary });
+  await expect(report).toContainText("Broken");
+  await expect(report).toContainText("Personal details");
+  await expect(report.getByText(details)).toBeHidden();
+  await report.getByText(summary).click();
+  await expect(report.getByText(details)).toBeVisible();
+  await expect(report).toContainText(`Written by the agent${details}`);
+  await expect(report).toContainText(note);
+  await expect(report).toContainText("open_diorama");
+  await expect(report).toContainText("Worked around");
+  await expect(report).toContainText(bob);
+
+  await report.getByRole("button", { name: "Delete…" }).click();
+  const confirming = page.getByRole("alertdialog", { name: "Delete this report permanently?" });
+  await confirming.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(confirming).toBeHidden();
+  await expect(report).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("What connected apps reported about")).toBeVisible();
+  await expect(report).toBeHidden();
+});
+
 test("somebody who isn't an admin finds no admin page", async ({ page }) => {
   await openSignedIn(page, homeUrl, bob);
   await openAccountMenu(page);
@@ -98,4 +139,6 @@ test("somebody who isn't an admin finds no admin page", async ({ page }) => {
   expect(await answerAt(adminUrl)).toStrictEqual(missing);
   expect(await answerAt(`${adminUrl}/activity`)).toStrictEqual(missing);
   expect(await answerAt(`${adminUrl}/activity?page=none`)).toStrictEqual(missing);
+  expect(await answerAt(`${adminUrl}/feedback`)).toStrictEqual(missing);
+  expect(await answerAt(`${adminUrl}/feedback?page=none`)).toStrictEqual(missing);
 });

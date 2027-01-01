@@ -19,6 +19,7 @@ export type AccessTokenGrant = {
   clientId: string;
   resource: string;
   sharesFromChat: boolean;
+  sendsFeedback: boolean;
   principal: OrgMember;
   expiresAt: Temporal.Instant;
 };

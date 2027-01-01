@@ -74,6 +74,51 @@ anyone in your name. Disconnecting the app doesn't undo that.
 
 </show>
 
+## What do apps report about this server?
+
+If this server collects feedback, an app with the **Send feedback** permission can report problems
+and ideas without asking you. You can turn the permission off when you connect an app, or later.
+Apps that were connected before the server began to collect feedback have the permission too,
+although you weren't asked. These reports are about the server, and separate from comments on a
+diorama.
+
+A basic report holds a summary that the agent writes, what kind of problem or idea it is, how much
+it affected the task, and the tool it's about. It also holds the time, the app's name and version,
+which MCP features the app supports, and the server's version. It's stored without your name or
+account. Agents are told to leave out anything personal, but the server can't check that they did.
+
+<show when={props.orgKind === "team"}>
+
+Your organisation's admins can read the reports. The time, the app, and the wording may let them
+work out who sent one, especially in a small organisation.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+The people who run this server can read the reports. The time, the app, and the wording may let them
+work out who sent one.
+
+</show>
+
+An agent can also suggest personal details, such as what was on the page. Your app shows them to you
+first, and you can add a note. We rely on the app to ask you and to pass on your real answer. If you
+accept, the details and your note are stored with your name, email, and the app's user agent for 90
+days. We don't return your note to the agent, but your app handles it. If you decline, or your app
+can't ask, the details and any note are discarded.
+
+<show when={props.orgKind === "personal"}>
+
+If you delete your account, the details and your note are deleted with it.
+
+</show>
+
+Basic reports have no expiry. Because they don't record who sent them, we can't find yours to delete
+them.
+
+To stop reports from an app, [turn off its permission](../how-to/connect.mdx#change-permissions-or-disconnect-an-app).
+Reports already sent stay.
+
 ## When does access end?
 
 When you remove someone, disconnect an app, or sign out, the next request fails. Signing out ends

@@ -50,7 +50,7 @@ import { createClientNames } from "./oauth/client-names.ts";
 import { createPendingConsents } from "./oauth/pending-consents.ts";
 import type { JsonFetcher } from "./oauth/safe-fetch.ts";
 import { createConnectedAppsData, createSignedInBrowsersData } from "./routes/account-page.ts";
-import { createActivityData, createSpacesData } from "./routes/admin-page.ts";
+import { createActivityData, createFeedbackData, createSpacesData } from "./routes/admin-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
 import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
@@ -100,6 +100,8 @@ export const createApp = ({
   invitations,
   dataFor,
   spacesFor,
+  feedbackFor,
+  feedbackAdminFor,
   contentAccess,
   pageRenderer,
   oauthRateLimit,
@@ -157,6 +159,7 @@ export const createApp = ({
       proposalsFor,
       sharingFor,
       spacesFor,
+      feedbackFor,
       orgs,
       viewRouter,
       clientNames,
@@ -187,6 +190,7 @@ export const createApp = ({
       adminAccess: async (session) => spacesFor(session, session.principal.orgId).authorizeAdmin(),
       spaces: spacesData,
       activity: createActivityData({ spacesFor }),
+      feedback: createFeedbackData({ config, feedbackAdminFor }),
       invitation: createInvitationData({ invitationsFor, providers: mode.providers }),
       unsubscribingEmail: unsubscribeLinks.emailIn,
       orgOf: async ({ orgId }) => orgs.getOrg(orgId),
@@ -323,6 +327,7 @@ export const createApp = ({
       signedInBrowsersData,
       spacesData,
       spacesFor,
+      feedbackAdminFor,
       changes,
       oauthStore: store,
       sessionStore: sessions,

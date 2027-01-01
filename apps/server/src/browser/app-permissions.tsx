@@ -68,6 +68,6 @@ export const FeedbackChoice = ({ appName, ...checkbox }: CheckboxProps & { appNa
     {...checkbox}
     id="send-feedback"
     label="Send feedback"
-    hint={`Report problems and ideas about ${appName} without your name or account. The app must ask you before adding personal details.`}
+    hint={`Report problems and ideas about ${appName} without asking you. Reports don’t include your name or account. The app must ask you before adding personal details.`}
   />
 );

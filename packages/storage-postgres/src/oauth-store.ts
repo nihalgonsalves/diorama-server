@@ -361,6 +361,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         clientId: grants.clientId,
         resource: grants.resource,
         sharesFromChat: grants.sharesFromChat,
+        sendsFeedback: grants.sendsFeedback,
         principal: orgMemberColumns(grants),
       })
       .from(accessTokens)

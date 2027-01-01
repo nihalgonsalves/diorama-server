@@ -13,6 +13,7 @@ const kinds = {
   spr: "a sharing proposal id",
   spc: "a space id",
   grp: "a group id",
+  fbk: "a feedback report id",
 } as const;
 
 export type IdPrefix = keyof typeof kinds;
@@ -21,7 +22,8 @@ export type IdPrefix = keyof typeof kinds;
 export type TypeId<Prefix extends IdPrefix = IdPrefix> = `${Prefix}_${string}`;
 
 const suffixLength = 26;
-const suffixSchema = z.string().regex(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/);
+const suffixPattern = "[0-7][0-9a-hjkmnp-tv-z]{25}";
+const suffixSchema = z.string().regex(new RegExp(`^${suffixPattern}$`));
 
 /** Without a prefix, for host names, which can't hold the underscore. */
 export const idSuffix = (uuid: string) =>
@@ -41,6 +43,10 @@ export const uuidFromTypeId = (id: TypeId) => decode(id.slice(id.indexOf("_") + 
 
 export const typeId = <Prefix extends IdPrefix>(prefix: Prefix, uuid: string): TypeId<Prefix> =>
   `${prefix}_${idSuffix(uuid)}`;
+
+const anyTypeId = new RegExp(`(?:${Object.keys(kinds).join("|")})_${suffixPattern}`, "i");
+
+export const includesTypeId = (text: string) => anyTypeId.test(text);
 
 const kindOf = (input: unknown) =>
   typeof input === "string"

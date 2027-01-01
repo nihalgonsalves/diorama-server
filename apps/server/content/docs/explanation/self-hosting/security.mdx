@@ -77,6 +77,20 @@ period.
   current ones from the sign-in provider. Admins can read the log. The app has no way to edit or
   delete entries, but whoever operates the database can. Changes to who is in a group happen at the
   provider and aren't recorded.
+- **Feedback.** With [`FEEDBACK_ENABLED`](../../reference/self-hosting/environment.mdx), an app that
+  has the **Send feedback** permission can report problems with the server without asking. The
+  permission starts ticked, and the server checks it on each call. Apps connected before feedback
+  was turned on have it too, without the person being asked. A basic report is stored without the
+  person's name or account, and without a reference to their org, app connection, or dioramas. Our
+  logs don't connect a person to a report either, but a reverse proxy's logs might, by address and
+  time. A report's time, app, and wording may also let an admin or operator work out who sent it,
+  especially in a small org. We refuse summaries with email addresses, obvious URLs, or our ids, but
+  can't detect other personal content. An agent can attach personal details, with the person's name,
+  email, and user agent, only after the app says that the person accepted. The person can add a
+  note, which the tool never returns to the agent. We rely on the app for that answer. We delete the
+  details and the note after 90 days, or with the account.
+- **Reading feedback.** In a team org, admins can read and permanently delete reports, in their
+  browser only. In `hosted`, only people with access to the database can. Agents can't read reports.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
   the view, those comments appear as your own.
 
@@ -173,5 +187,7 @@ guarantee this.
   accounts to exceed personal organisation limits.
 - Each person who isn't the owner or a manager can fill only part of a diorama's page data. Several
   people together can fill it. The owner, or anyone in the space, can clear an individual's data.
+- Each person can send 10 feedback reports an hour. Each app instance counts them in memory, so
+  several instances allow more, and a restart resets the count. Basic reports have no expiry.
 - Workers count simultaneous requests and open pages per instance, so users can exceed those limits.
   A heavy search can stall a diorama for about a second and sometimes affect others.
