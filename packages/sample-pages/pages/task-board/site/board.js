@@ -132,7 +132,7 @@ if (db !== null) {
     const heading = element("h2", {});
     const empty = element("p", { className: "empty", textContent: "No tasks" });
     const list = element("ul", {});
-    board.append(element("section", { ariaLabel: name }, heading, empty, list));
+    board.append(element("section", { id: status, ariaLabel: name }, heading, empty, list));
     return { status, name, heading, empty, list };
   });
 

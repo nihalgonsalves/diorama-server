@@ -112,3 +112,65 @@ test("the report draws its chart from its table, which the next version changes"
   await expect(report.getByRole("img", { name: "Q3 2026: 418" })).toBeVisible();
   await expect(report.getByRole("heading", { name: "Airport" })).toBeVisible();
 });
+
+test("trip expenses work out who pays whom, for everyone who has the page open", async ({
+  page,
+  browser,
+  mcp,
+  share,
+}) => {
+  const [owner] = await Promise.all([mcp(alice), mcp(bob)]);
+  const diorama = await publishSample(owner, "trip-expenses");
+  await share(diorama.id, { people: { [bob]: "viewer" } });
+  await using viewerContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  const viewerPage = await viewerContext.newPage();
+  await Promise.all([
+    openSignedIn(page, diorama.url, alice),
+    openSignedIn(viewerPage, diorama.url, bob),
+  ]);
+  const owned = page.frameLocator("#page");
+  const viewed = viewerPage.frameLocator("#page");
+  const payment = (text: string) => viewed.getByRole("listitem").filter({ hasText: text });
+
+  await expect(payment("Maya pays Jo")).toContainText("€24.00");
+  await expect(payment("Maya pays Zoe")).toContainText("€18.00");
+  await expect(viewed.getByRole("button")).toHaveCount(0);
+
+  await owned.getByLabel("What for?").fill("Museum");
+  await owned.getByLabel("Amount in euros").fill("63.01");
+  await owned.getByLabel("Paid by").selectOption("Maya");
+  await owned.getByRole("button", { name: "Add expense" }).click();
+  await expect(viewed.getByText("€603.01 in all")).toBeVisible();
+  await expect(payment("Zoe pays Jo")).toContainText("€3.00");
+  await expect(payment("Zoe pays Maya")).toHaveCount(0);
+
+  await owned.getByRole("button", { name: "Remove Museum" }).press("Enter");
+  await expect(payment("Maya pays Jo")).toContainText("€24.00");
+  await expect(owned.getByRole("heading", { name: "Receipt" })).toBeFocused();
+});
+
+test("the word ladder takes one changed letter at a time, and shares today's results", async ({
+  page,
+  mcp,
+}) => {
+  await page.clock.setFixedTime("2026-06-12T12:00:00");
+  const diorama = await publishSample(await mcp(alice), "word-ladder");
+  await openSignedIn(page, diorama.url, alice);
+  const game = page.frameLocator("#page");
+  const climbTo = async (word: string) => {
+    await game.getByLabel("Next word").fill(word);
+    await game.getByRole("button", { name: "Climb", exact: true }).click();
+  };
+
+  await expect(game.getByText("Climb from COLD to WARM")).toBeVisible();
+  await climbTo("warm");
+  await expect(game.getByText("Change exactly one letter of COLD.")).toBeVisible();
+  await climbTo("colx");
+  await expect(game.getByText("COLX isn’t in the word list.")).toBeVisible();
+  for (const word of ["cord", "card", "ward", "warm"]) {
+    // oxlint-disable-next-line no-await-in-loop -- each word follows the one before
+    await climbTo(word);
+  }
+  await expect(game.getByText("You made it in 4 steps, the fewest possible!")).toBeVisible();
+  await expect(game.getByRole("listitem").filter({ hasText: "You" })).toContainText("4 steps");
+});
