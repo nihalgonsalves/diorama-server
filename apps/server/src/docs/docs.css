@@ -34,3 +34,7 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+.prose table {
+  background: var(--color-background-primary);
+}
