@@ -95,7 +95,7 @@ export default async function ConsentPage() {
     requestNotFound();
     return null;
   }
-  const { consentId, client, returnsTo, principal, provider, browser } = consent;
+  const { consentId, client, recognisedAs, returnsTo, principal, provider, browser } = consent;
   const org = await data.orgOf(principal);
   const account = accountName(principal);
   const showsProviders = org.kind === "personal";
@@ -103,7 +103,7 @@ export default async function ConsentPage() {
   return (
     <SignInCard
       title="Connect an app"
-      Icon="connection"
+      Icon={recognisedAs}
       heading={
         <>
           Connect <ClientInHeading client={client} /> to {appName}?
@@ -139,6 +139,9 @@ export default async function ConsentPage() {
       <Notice>
         {client.type === "self-chosen" && "The app chose this name itself. "}
         {client.type === "unnamed" && "The app didn’t give a name. "}
+        {client.type === "verified-host" &&
+          returnsTo.isThisComputer &&
+          `Any app on this computer can claim to be from ${client.name}. `}
         Allow it only if you just started connecting it.
       </Notice>
       <CardRows>

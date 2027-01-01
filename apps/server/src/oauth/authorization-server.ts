@@ -46,6 +46,7 @@ import type { Mode } from "../modes/mode.ts";
 import { type ClientMetadataResolver, isClientMetadataUrl } from "./client-metadata.ts";
 import type { ClientNames } from "./client-names.ts";
 import type { PendingConsents } from "./pending-consents.ts";
+import { recognisedClient } from "./recognised-clients.ts";
 import { isLoopbackHttp, redirectUriMatches } from "./redirect-uris.ts";
 import { createClientIdCodec, registrationSchema } from "./registered-clients.ts";
 import type { UpstreamLoginOptions } from "./upstream.ts";
@@ -357,6 +358,7 @@ export const createAuthorizationServer = ({
         const response = await pages.renderConsent(c, {
           consentId: opening.consentId,
           client: await clientNames(request.clientId),
+          recognisedAs: recognisedClient(request),
           returnsTo: { origin: redirectUrl.origin, isThisComputer: isLoopbackHttp(redirectUrl) },
           principal: member.principal,
           provider: await upstreamLogin.providerNameOf(member.principal),

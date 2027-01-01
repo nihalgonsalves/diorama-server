@@ -43,6 +43,7 @@
     "@orpc/server": "1.17.4",
     "@orpc/tanstack-query": "1.17.4",
     "@tanstack/react-query": "5.108.10",
+    "@thesvg/react": "4.1.12",
     "bowser": "^2.15.1",
     "fumadocs-core": "^17.0.7",
     "fumadocs-mdx": "^16.1.7",

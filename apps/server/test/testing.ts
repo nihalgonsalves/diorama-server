@@ -92,7 +92,7 @@ export const oidcSettingsOf = ({ mode }: typeof config) => {
   return settings;
 };
 
-const clientRedirectUrl = "http://127.0.0.1:43210/callback";
+export const clientRedirectUrl = "http://127.0.0.1:43210/callback";
 
 const clientInfoSchema = z.object({
   principal: z.object({ email: z.string(), groups: z.array(z.string()) }),
@@ -101,17 +101,16 @@ const clientInfoSchema = z.object({
 
 export const metadataDocumentClientId = "https://client.example/oauth/client.json";
 
-const fetchClientMetadata = async (url: URL) => {
-  if (url.href !== metadataDocumentClientId) throw new Error(`Unexpected fetch of ${url.href}`);
-  return {
-    client_id: metadataDocumentClientId,
-    client_name: "metadata document test",
-    redirect_uris: [clientRedirectUrl],
-    // As ChatGPT's document does.
-    token_endpoint_auth_method: "private_key_jwt",
-    token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
-  };
-};
+export const otherSiteRedirectUrl = "https://elsewhere.example/callback";
+
+const fetchClientMetadata = async (url: URL) => ({
+  client_id: url.href,
+  client_name: "metadata document test",
+  redirect_uris: [clientRedirectUrl, new URL("/callback", url).href, otherSiteRedirectUrl],
+  // As ChatGPT's document does.
+  token_endpoint_auth_method: "private_key_jwt",
+  token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+});
 
 export const postMcp = async (serverFetch: typeof fetch, message: unknown, accessToken?: string) =>
   serverFetch(config.mcpUrl, {
@@ -243,6 +242,7 @@ export const renderedPageSchema = z.object({
     z.object({
       consentId: z.string(),
       client: z.looseObject({ type: z.string() }),
+      recognisedAs: z.string(),
       principal: orgMemberSchema,
       provider: z.optional(z.string()),
       account: z.enum(["new", "existing"]),

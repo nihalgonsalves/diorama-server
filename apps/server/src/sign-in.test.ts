@@ -8,19 +8,24 @@ import { z } from "zod";
 import {
   beginMcpSignIn,
   callClientInfo,
+  clientRedirectUrl,
   config,
+  consentIn,
   createBrowser,
+  createClientBrowser,
   createTestOAuthClient,
   directivesOf,
   endlessBody,
   letTimePass,
   oidcSettingsOf,
   metadataDocumentClientId,
+  otherSiteRedirectUrl,
   postMcp,
   requestRefresh,
   signInToApp,
   signInToMcp,
   renderedPageSchema,
+  requestAuthorization,
   startServer,
   submitLogin,
   testEnv,
@@ -37,6 +42,8 @@ const letTimePassWithoutProviderChecks = async (time: Temporal.DurationLike) => 
   await query("update accounts set sealed_refresh_token = null");
   await letTimePass(getDb(), time);
 };
+
+const recognisedClientId = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 
 const requestTools = async (serverFetch: typeof fetch, accessToken?: string) =>
   postMcp(serverFetch, { jsonrpc: "2.0", id: 1, method: "tools/list" }, accessToken);
@@ -122,6 +129,39 @@ describe("signing in to the MCP server", () => {
       client: { type: "verified-host", name: "client.example" },
     });
   });
+
+  it.each([
+    {
+      clientId: recognisedClientId,
+      redirectUri: "https://claude.ai/callback",
+      recognisedAs: "claude",
+    },
+    {
+      clientId: recognisedClientId,
+      redirectUri: otherSiteRedirectUrl,
+      recognisedAs: "unrecognised",
+    },
+    { clientId: recognisedClientId, redirectUri: clientRedirectUrl, recognisedAs: "unrecognised" },
+    {
+      clientId: "https://claude.ai/other-client",
+      redirectUri: "https://claude.ai/callback",
+      recognisedAs: "unrecognised",
+    },
+  ])(
+    "consent for $clientId returning to $redirectUri is $recognisedAs",
+    async ({ clientId, redirectUri, recognisedAs }) => {
+      const signInUrl = await requestAuthorization(appFetch, createTestOAuthClient(clientId));
+      signInUrl.searchParams.set("redirect_uri", redirectUri);
+
+      const landing = await submitLogin(
+        createClientBrowser(appFetch),
+        signInUrl,
+        "alice@example.com",
+      );
+
+      await expect(consentIn(landing.response)).resolves.toMatchObject({ recognisedAs });
+    },
+  );
 
   it("a sign-in survives a server restart", async () => {
     const oauthClient = createTestOAuthClient();

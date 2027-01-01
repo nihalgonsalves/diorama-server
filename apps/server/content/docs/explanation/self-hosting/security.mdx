@@ -52,9 +52,12 @@ period.
   they allowed to share after asking them in chat. The first signed-in account to accept an
   invitation gets access, even if someone forwarded it. For that reason, the app sends the link only
   by email and never shows it to the owner. The owner can see who accepted and revoke access.
-- **Consent.** An MCP app gets access only after you click Allow. Sharing and moving from chat need
-  a separate checkbox, which starts unticked. You can change the permission later on your Account
-  page. That needs a browser session on the app origin; apps can't do it.
+- **Consent.** An MCP app gets access only after you click Allow. A recognised client's logo appears
+  only if the request uses that client's known ID and returns to its own site. A request that
+  returns to your computer never shows one, because any program there can use another client's ID.
+  Sharing and moving from chat need a separate checkbox, which starts unticked. You can change the
+  permission later on your Account page. That needs a browser session on the app origin; apps can't
+  do it.
 - **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
   own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
   audience, and number of dioramas of the spaces they can use. They can also see the number of
