@@ -1,7 +1,7 @@
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
-import defaultMdxComponents, { createRelativeLink } from "fumadocs-ui/mdx";
+import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { ComponentProps } from "react";
-import { requestNotFound } from "waku/router/server";
+import { requestNotFound, requestRedirect } from "waku/router/server";
 
 import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
@@ -12,6 +12,7 @@ import { PublicPageHead } from "../components/public-page-head.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { docsMarkdownPath } from "../shared/docs.ts";
 import { documentTitle } from "../shared/document-title.ts";
+import { projectSiteUrl } from "../shared/project-site.ts";
 
 import { appGuideHeadings, AppGuides, appGuidesParentId, ServerAddress } from "./app-guides.tsx";
 import { Example } from "./example.tsx";
@@ -22,7 +23,12 @@ import {
   ReaderMoveExample,
 } from "./reader-examples.tsx";
 import { Screenshot } from "./screenshot.tsx";
-import { getDocsPage, source } from "./source.ts";
+import {
+  type DocsAudience,
+  type DocsContentPage,
+  findDocsPage,
+  resolveDocsHref,
+} from "./source.ts";
 
 const styles = {
   header: flex({ align: "start", justify: "space-between", gap: "4" }),
@@ -34,13 +40,26 @@ const TableCell = ({ children, ...props }: ComponentProps<"td">) => (
   <td {...props}>{children === "No" ? <span className={styles.no}>{children}</span> : children}</td>
 );
 
+const docsLinkFor = (page: DocsContentPage, audience: DocsAudience) =>
+  function DocsContentLink({ href, ...props }: ComponentProps<"a">) {
+    return (
+      <defaultMdxComponents.a {...props} href={href && resolveDocsHref(href, page, audience)} />
+    );
+  };
+
 export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
-  const { appName, orgKind } = pageContext();
-  const page = getDocsPage(slugs, orgKind);
-  if (!page) {
+  const { appName, orgKind, selfHostingDocsEnabled } = pageContext();
+  const audience = { orgKind, selfHostingDocsEnabled };
+  const found = findDocsPage(slugs, audience);
+  if (found.type === "on-project-site") {
+    requestRedirect(new URL(found.path, projectSiteUrl));
+    return null;
+  }
+  if (found.type === "not-found") {
     requestNotFound();
     return null;
   }
+  const { page } = found;
   const { body: Content, toc } = await page.data.load();
   return (
     <DocsPage
@@ -71,7 +90,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
         <Content
           components={{
             ...defaultMdxComponents,
-            a: createRelativeLink(source, page),
+            a: docsLinkFor(page, audience),
             AccessExample: ReaderAccessExample,
             AppGuides,
             ConsentExample: ReaderConsentExample,

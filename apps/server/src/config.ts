@@ -10,6 +10,7 @@ import { z } from "zod";
 import { smtpEnvSchema } from "./email/smtp-config.ts";
 import { hostedModeEnvSchema } from "./modes/hosted/config.ts";
 import { singleModeEnvSchema } from "./modes/single/config.ts";
+import { isProjectSite } from "./shared/project-site.ts";
 import { repositoryUrl } from "./shared/repository.ts";
 
 const daysSchema = z.coerce
@@ -68,7 +69,7 @@ export const sharedEnvSchema = z.object({
     .stringbool()
     .default(false)
     .describe(
-      "List the self-hosting guides in `llms.txt` and the sidebar and search of `/docs`. In `hosted` mode, also list them in the sitemap and link to them from the home page. Their links work either way.",
+      "Serve the self-hosting guides in `/docs` and list them in `llms.txt`. In `hosted` mode, also list them in the sitemap and link to them from the home page. If `false`, links to them go to [diorama.town](https://diorama.town).",
     ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
@@ -97,7 +98,8 @@ export const parseConfig = (env: Record<string, unknown>) => {
     privacyUrl: parsed.PRIVACY_URL,
     termsUrl: parsed.TERMS_URL,
     legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
-    selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED,
+    // Other servers redirect to the project's site, so it must never redirect to itself.
+    selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED || isProjectSite(publicUrl),
     nodeEnv: parsed.NODE_ENV,
     publicUrl,
     issuer: publicUrl.origin,

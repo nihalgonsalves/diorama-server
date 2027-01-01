@@ -41,6 +41,28 @@ test("docs are HTML for browsers and for unknown pages", async ({ page, request 
   expect(missing.status()).toBe(404);
 });
 
+test("self-hosting guides open on the project's site", async ({ page, request }) => {
+  const guide = "/docs/explanation/self-hosting/security";
+  const guideOnProjectSite = `https://diorama.town${guide}`;
+  for (const [path, location] of [
+    [guide, guideOnProjectSite],
+    [`${guide}.md`, `${guideOnProjectSite}.md`],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one request at a time
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers()["location"]).toBe(location);
+  }
+
+  await page.goto("/docs/explanation/privacy");
+  await expect(page.getByRole("link", { name: "security model" })).toHaveAttribute(
+    "href",
+    guideOnProjectSite,
+  );
+  const markdown = await request.get("/docs/explanation/privacy.md");
+  expect(await markdown.text()).toContain(`(${guideOnProjectSite})`);
+});
+
 test("examples show the reader's own details only while they're signed in", async ({
   page,
   browser,

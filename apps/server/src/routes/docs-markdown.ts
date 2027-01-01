@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import type { Config } from "../config.ts";
 import { prefersMarkdown } from "../http/prefers-markdown.ts";
 import type { Mode } from "../modes/mode.ts";
-import { docsPagePath, docsPath } from "../shared/docs.ts";
+import { docsMarkdownPath, docsPagePath, docsPath } from "../shared/docs.ts";
+import { projectSiteUrl } from "../shared/project-site.ts";
 
 export const createDocsMarkdownRoute = ({
   config,
@@ -22,8 +23,15 @@ export const createDocsMarkdownRoute = ({
     // Lazy, because only Waku's build can compile the docs.
     const { docsMarkdown } = await import("../docs/docs-markdown.ts");
     const slugs = pagePath.slice(docsPath.length).split("/").filter(Boolean);
-    const page = await docsMarkdown(slugs, { orgKind, server });
+    const page = await docsMarkdown(slugs, {
+      orgKind,
+      selfHostingDocsEnabled: config.selfHostingDocsEnabled,
+      server,
+    });
     if (page.type === "not-found") return next();
+    if (page.type === "on-project-site") {
+      return c.redirect(new URL(docsMarkdownPath(page.path), projectSiteUrl), 307);
+    }
     return c.body(page.markdown, 200, {
       // Some browsers download text/markdown instead of showing it.
       "content-type": `${isNegotiated ? "text/markdown" : "text/plain"}; charset=utf-8`,

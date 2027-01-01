@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { docsPath } from "../shared/docs.ts";
 import { listFormat } from "../shared/locale.ts";
+import { projectSiteUrl } from "../shared/project-site.ts";
 import { supportedApps } from "../shared/supported-apps.ts";
 
 const docs = defineDocs({
@@ -28,27 +29,46 @@ const appsWithViews = listFormat.format(
   supportedApps.filter(({ shows }) => shows === "in-chat").map(({ name }) => name),
 );
 
-/** Pages read `props.orgKind` in `<show>`, to describe only the server that they are on. */
-export const getDocsPage = (slugs: string[], orgKind: OrgKind, components?: MDXComponents) =>
-  source.getPage(slugs, { props: { orgKind, appsWithViews, ...(components && { components }) } });
-
 export type DocsAudience = { orgKind: OrgKind; selfHostingDocsEnabled: boolean };
 
 const selfHostingFolder = "self-hosting";
 
-export const listedDocsSourceFor = ({
-  orgKind,
-  selfHostingDocsEnabled,
-}: DocsAudience): typeof source => {
-  const isListed = ({
-    slugs,
-    data,
-  }: {
-    slugs: string[];
-    data: { onlyForOrgs?: OrgKind | undefined };
-  }) =>
-    (data.onlyForOrgs === undefined || data.onlyForOrgs === orgKind) &&
-    (selfHostingDocsEnabled || !slugs.includes(selfHostingFolder));
+const isServedHere = ({ slugs }: { slugs: string[] }, { selfHostingDocsEnabled }: DocsAudience) =>
+  selfHostingDocsEnabled || !slugs.includes(selfHostingFolder);
+
+/** Pages read `props.orgKind` in `<show>`, to describe only the server that they are on. */
+export const getDocsPage = (slugs: string[], orgKind: OrgKind, components?: MDXComponents) =>
+  source.getPage(slugs, { props: { orgKind, appsWithViews, ...(components && { components }) } });
+
+export type DocsContentPage = NonNullable<ReturnType<typeof getDocsPage>>;
+
+export const findDocsPage = (
+  slugs: string[],
+  audience: DocsAudience,
+  components?: MDXComponents,
+):
+  | { type: "found"; page: DocsContentPage }
+  | { type: "on-project-site"; path: string }
+  | { type: "not-found" } => {
+  const page = getDocsPage(slugs, audience.orgKind, components);
+  if (!page) return { type: "not-found" };
+  return isServedHere(page, audience)
+    ? { type: "found", page }
+    : { type: "on-project-site", path: page.url };
+};
+
+export const resolveDocsHref = (href: string, page: DocsContentPage, audience: DocsAudience) => {
+  const resolved = source.resolveHref(href, page);
+  const target = source.getPageByHref(resolved)?.page;
+  return target && !isServedHere(target, audience)
+    ? new URL(resolved, projectSiteUrl).href
+    : resolved;
+};
+
+export const listedDocsSourceFor = (audience: DocsAudience): typeof source => {
+  const isListed = (page: { slugs: string[]; data: { onlyForOrgs?: OrgKind | undefined } }) =>
+    (page.data.onlyForOrgs === undefined || page.data.onlyForOrgs === audience.orgKind) &&
+    isServedHere(page, audience);
   const listedNodes = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (node.type === "folder") {

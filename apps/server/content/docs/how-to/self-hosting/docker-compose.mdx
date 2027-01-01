@@ -33,12 +33,14 @@ and a permanent organisation slug.
    cp dns.env.example dns.env
    ```
 
-2. Fill in `.env` with your hosts, organisation and OIDC settings. Run `openssl rand -hex 32`
-   separately for each of the four secrets at the end of the file. See the
+2. Fill in `.env`. `APP_HOST` and `CONTENT_DOMAIN` are your two separate domains, without
+   `https://`. Set exactly one [sign-in rule](./sign-in.mdx#single-organisation), such as
+   `ORG_EMAIL_DOMAINS`. Run `openssl rand -hex 32` separately for each of the four secrets at the end
+   of the file. See the
    [environment reference](../../reference/self-hosting/environment.mdx) for server settings.
 3. Set `DNS_PROVIDER` in `.env` and put its credentials in `dns.env`. Only Traefik needs
    these to get the wildcard certificate for the content domain. The example uses Cloudflare.
-   Find other providers' variables in [lego's list](https://go-acme.github.io/lego/dns/).
+   Find other providers' codes and variables in [lego's list](https://go-acme.github.io/lego/dns/).
 4. Build the image and start the services.
 
    ```sh
@@ -50,7 +52,8 @@ and a permanent organisation slug.
 Open your app host over HTTPS and sign in. If the provider rejects the callback, compare the
 registered URL with your app host and the path `/auth/callback`.
 
-[Connect an agent](../connect.mdx) and [publish a poll](../../tutorials/first-diorama.mdx).
+Open `/docs/how-to/connect` on your own server to connect an agent. The page shows the address of
+the server that it's on. Then [publish a poll](../../tutorials/first-diorama.mdx).
 Opening the poll tests the content domain too. If sign-in works but the poll won't open,
 check the wildcard DNS record and Traefik's certificate logs with `docker compose logs traefik`.
 

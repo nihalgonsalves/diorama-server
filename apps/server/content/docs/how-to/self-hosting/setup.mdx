@@ -59,7 +59,10 @@ Set up [Node with Docker Compose](./docker-compose.mdx) or
 
 ## Show self-hosting docs
 
-Set `SELF_HOSTING_DOCS_ENABLED=true` to include self-hosting pages in the sidebar, search, and
-`llms.txt`. A `hosted` server also lists them in its sitemap and shows a **Self-host** button on
-its home page. Direct links work either way. The guides for people using dioramas reflect the mode
-of the server they're reading them on.
+By default, links to the self-hosting guides go to the latest version on
+[diorama.town](https://diorama.town), which may be newer than your server. Set
+`SELF_HOSTING_DOCS_ENABLED=true` to serve the guides that match your server's version, and include
+them in the sidebar, search, and `llms.txt`. A `hosted` server also lists them in its sitemap and
+shows a **Self-host** button on its home page.
+
+The guides for people using dioramas reflect the mode of the server they're reading them on.

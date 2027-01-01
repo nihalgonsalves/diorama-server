@@ -9,7 +9,7 @@ import {
   supportedApps,
 } from "../shared/supported-apps.ts";
 
-import { type DocsAudience, getDocsPage, source } from "./source.ts";
+import { type DocsAudience, findDocsPage, resolveDocsHref } from "./source.ts";
 
 const codeBlock = (code: string) => `\`\`\`\n${code}\n\`\`\``;
 
@@ -78,10 +78,15 @@ const relativeLinkTarget = /(?<=\]\()\.{1,2}\/[^)\s]+(?=\))/g;
 
 export const docsMarkdown = async (
   slugs: string[],
-  { orgKind, server }: { orgKind: DocsAudience["orgKind"]; server: McpServerInfo },
-): Promise<{ type: "found"; path: string; markdown: string } | { type: "not-found" }> => {
-  const page = getDocsPage(slugs, orgKind, markdownComponents(server));
-  if (!page) return { type: "not-found" };
+  { server, ...audience }: DocsAudience & { server: McpServerInfo },
+): Promise<
+  | { type: "found"; path: string; markdown: string }
+  | { type: "on-project-site"; path: string }
+  | { type: "not-found" }
+> => {
+  const found = findDocsPage(slugs, audience, markdownComponents(server));
+  if (found.type !== "found") return found;
+  const { page } = found;
   const content = await page.data.getText("processed");
   return {
     type: "found",
@@ -89,7 +94,7 @@ export const docsMarkdown = async (
     markdown: paragraphs(
       `# ${page.data.title}`,
       page.data.description,
-      content.replaceAll(relativeLinkTarget, (href) => source.resolveHref(href, page)),
+      content.replaceAll(relativeLinkTarget, (href) => resolveDocsHref(href, page, audience)),
     ),
   };
 };
