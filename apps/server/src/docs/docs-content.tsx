@@ -1,5 +1,6 @@
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import defaultMdxComponents, { createRelativeLink } from "fumadocs-ui/mdx";
+import type { ComponentProps } from "react";
 import { requestNotFound } from "waku/router/server";
 
 import { css, cx } from "#styled-system/css";
@@ -26,7 +27,12 @@ import { getDocsPage, source } from "./source.ts";
 const styles = {
   header: flex({ align: "start", justify: "space-between", gap: "4" }),
   markdownLink: cx(button({ size: "icon", variant: "ghost" }), css({ flexShrink: "0" })),
+  no: css({ color: "text-tertiary" }),
 };
+
+const TableCell = ({ children, ...props }: ComponentProps<"td">) => (
+  <td {...props}>{children === "No" ? <span className={styles.no}>{children}</span> : children}</td>
+);
 
 export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
   const { appName, orgKind } = pageContext();
@@ -73,6 +79,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
             MoveExample: ReaderMoveExample,
             Screenshot,
             ServerAddress,
+            td: TableCell,
             VersionsExample,
           }}
         />
