@@ -381,6 +381,9 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.10
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
+      '@thesvg/react':
+        specifier: 4.1.12
+        version: 4.1.12(react@19.3.1)
       bowser:
         specifier: ^2.15.1
         version: 2.15.1
@@ -3151,6 +3154,12 @@ packages:
 
   '@testcontainers/postgresql@12.2.3':
     resolution: {integrity: sha512-Tv1Vu9zK5oagQ9oszzS2qrsNsdmNvPoyVWGbe95U3bqw8aM+hRW86k9nn00JOQi2dZ/BjRC4NoFW774kLLWgWg==}
+
+  '@thesvg/react@4.1.12':
+    resolution: {integrity: sha512-prUqFUfIa1eYvA2T7ol6593HzRQKoSn1hitBhZ7iRJUmiaSdSF1r/mdiX3a4i0lHVdGdMZpcm/4ngBr8O9RfOQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      react: '>=18'
 
   '@tsrs/darwin-arm64@7.1.0':
     resolution: {integrity: sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg==}
@@ -7691,6 +7700,10 @@ snapshots:
       - bare-buffer
       - react-native-b4a
       - supports-color
+
+  '@thesvg/react@4.1.12(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@tsrs/darwin-arm64@7.1.0':
     optional: true

@@ -1,15 +1,17 @@
-import { AppWindow, ArrowRight, type LucideIcon } from "lucide-react";
+import { ArrowRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { css } from "#styled-system/css";
 import { flex, hstack } from "#styled-system/patterns";
 
 import illustration from "../assets/diorama.svg?inline";
+import type { RecognisedClient } from "../oauth/recognised-clients.ts";
 import { type ClientName, clientLabel } from "../shared/connected-apps.ts";
 import { iconStyle } from "../shared/icon.ts";
 import { UnverifiedChip } from "../shared/unverified-chip.tsx";
 
 import { AppFrame } from "./app-page.tsx";
+import { ClientLogo } from "./client-logo.tsx";
 
 const styles = {
   card: flex({
@@ -65,10 +67,10 @@ export const ClientInHeading = ({ client }: { client: ClientName }) => (
   <bdi>{client.type === "unnamed" ? "an unnamed app" : clientLabel(client)}</bdi>
 );
 
-const ConnectionIllustration = () => (
+const ConnectionIllustration = ({ client }: { client: RecognisedClient }) => (
   <div className={styles.connection}>
     <span className={styles.party}>
-      <AppWindow size={32} strokeWidth={1.5} aria-hidden="true" />
+      <ClientLogo client={client} />
     </span>
     <ArrowRight className={iconStyle} aria-hidden="true" />
     <span className={styles.party}>
@@ -86,7 +88,7 @@ export const SignInCard = ({
   children,
 }: {
   title: string;
-  Icon: LucideIcon | "connection";
+  Icon: LucideIcon | RecognisedClient;
   heading: ReactNode;
   client?: ClientName | undefined;
   footnote?: ReactNode;
@@ -95,8 +97,8 @@ export const SignInCard = ({
   <AppFrame title={title} width="card">
     <div className={styles.card}>
       <div className={styles.header}>
-        {Icon === "connection" ? (
-          <ConnectionIllustration />
+        {typeof Icon === "string" ? (
+          <ConnectionIllustration client={Icon} />
         ) : (
           <span className={styles.icon}>
             <Icon className={iconStyle} aria-hidden="true" />

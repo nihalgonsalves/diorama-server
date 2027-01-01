@@ -18,6 +18,7 @@ import type { OptionalSessionEnv } from "../auth/session.ts";
 import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
 import type { Mode, SignUp } from "../modes/mode.ts";
+import type { RecognisedClient } from "../oauth/recognised-clients.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
 import type { ActivityData, FeedbackData, SpacesData } from "../routes/admin-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
@@ -38,6 +39,7 @@ export type ConsentBrowser =
 export type ConsentProps = {
   consentId: string;
   client: ClientName;
+  recognisedAs: RecognisedClient;
   returnsTo: { origin: string; isThisComputer: boolean };
   principal: OrgMember;
   provider: string | undefined;
