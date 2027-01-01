@@ -1,0 +1,96 @@
+---
+title: Privacy and safety
+description: Who can see your dioramas, what pages and agents can do, and when access ends.
+---
+
+This is the short version. The [security model](../self-hosting/security.mdx) has the details and
+the exceptions.
+
+## Who can see a diorama?
+
+<show when={props.orgKind === "team"}>
+
+A new diorama is private to you. After that, only the people you share it with can open it. If it's
+in a space, everyone who can use the space can open, change, move and delete it.
+
+Admins can't open your dioramas just because they're admins. But they can give themselves access to
+a space by changing who can use it.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+A new diorama is private to you. After that, only the people who accept your invitations can open
+it. Anyone with an invitation's link can accept it, so check who did.
+
+</show>
+
+Whoever operates this server can read everything stored on it.
+
+## What can a page do?
+
+A page runs code from the people who can publish it. **They can read anything you enter there**,
+even data that other viewers can't see. The browser limits where a page can send data, but can't
+stop every way out.
+
+<show when={props.orgKind === "team"}>
+
+Those people are the owner and any editors, or everyone who can use the diorama's space.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+On this server, only the owner can publish.
+
+</show>
+
+A page can read and change its own diorama's data as you. It can't act as you in the app, in another
+diorama or in your chat.
+
+## What can your agent do?
+
+Your agent acts as you, within your role on each diorama. What it reads can mislead it, including
+pages, data and comments that other people wrote. A misled agent could publish, comment, change page
+data, and delete or restore dioramas.
+
+You can go back to an earlier version, or restore a deleted diorama before it's deleted permanently.
+But people with access can still open the version you went back from, and changed page data and
+deleted comments don't come back.
+
+<show when={props.orgKind === "team"}>
+
+If you allowed the app to share and move from chat, a misled agent could also give members access to
+your dioramas, or move any diorama that you own or manage. A move ends all other sharing. Anyone in
+the space it joins can then take it over, which ends your access, and delete it permanently.
+Disconnecting the app doesn't undo any of this.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+If you allowed the app to invite people from chat, a misled agent could also email invitations to
+anyone in your name. Disconnecting the app doesn't undo that.
+
+</show>
+
+## When does access end?
+
+When you remove someone, disconnect an app or sign out, the next request fails. Signing out ends
+access only in that browser, so disconnect apps separately. Open pages stop working soon after.
+What's already on screen can stay there until the page is reloaded or closed.
+
+<show when={props.orgKind === "team"}>
+
+Someone who loses their account, a group or the admin role at your organisation's sign-in provider
+usually loses the access that came with it within about an hour. With some providers, it can take up
+to 30 days.
+
+</show>
+
+<show when={props.orgKind === "personal"}>
+
+Losing your Google or GitHub account doesn't end access here. Each browser stays signed in until you
+sign out there, and each app stays connected until you disconnect it, or until 30 days without use.
+
+</show>
