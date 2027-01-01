@@ -4,6 +4,8 @@ import gooseDrawing from "../assets/apps/goose.svg?inline";
 import grokBuildDrawing from "../assets/apps/grok-build.svg?inline";
 import vsCodeDrawing from "../assets/apps/vs-code.svg?inline";
 
+import { shortLine } from "./positioning.ts";
+
 export type McpServerInfo = { appName: string; mcpUrl: string };
 
 export type InstructionStep = {
@@ -232,7 +234,7 @@ export const supportedApps: readonly SupportedApp[] = [
           timeout: "300",
           id: serverIdOf(appName),
           name: appName,
-          description: "Publish web pages from a chat",
+          description: shortLine,
         })}`,
     },
     guide: {

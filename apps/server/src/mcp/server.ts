@@ -101,7 +101,7 @@ export const createMcpServer = async ({
   const { principal, grantId, sharesFromChat } = authFrom(authInfo);
   const server = new McpAppsServer(
     { name: "diorama", title: config.appName, version, icons: [appIcon] },
-    { instructions: serverInstructions, extensions: [pageGuide.skill] },
+    { instructions: serverInstructions(config.appName), extensions: [pageGuide.skill] },
   );
   const clientNameOr = async (fallback: string) => {
     // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras

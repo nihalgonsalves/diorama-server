@@ -56,6 +56,11 @@ test("search engines and agents find the public pages", async ({ page, request }
   expect(llmsTxt).toContain(new URL("/mcp", appUrl).href);
   expect(llmsTxt).toContain(`(${connectUrl}.md)`);
 
+  const home = await request.get("/", { headers: { accept: "text/markdown" } });
+  expect(home.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
+  expect(home.headers()["vary"]).toMatch(/\baccept\b(?!-)/i);
+  expect(await home.text()).toBe(llmsTxt);
+
   const markdownFile = await request.get(`${connectUrl}.md`);
   const negotiated = await request.get(`${connectUrl}/`, { headers: { accept: "text/markdown" } });
   for (const markdown of [markdownFile, negotiated]) {

@@ -39,8 +39,13 @@ Listings take the diorama's title, description and thumbnail from index.html:
 
 ### Install as an app
 
-People can install a diorama as an app from its own host, with its title as the name. To customise
-the app, add "app" to a diorama.json beside index.html, with any of these keys:
+People can add a diorama to their phone's home screen or their computer's apps. It opens in its own
+window, without the browser's address bar. They choose “Install as app…” in the diorama's menu, in a
+browser that supports it. If the user is likely to open a diorama often, such as a tracker or a
+game, tell them that they can install it.
+
+This works for every diorama, with its title as the app's name. To customise the app, add "app" to a
+diorama.json beside index.html, with any of these keys:
 
 ```json
 {
@@ -54,12 +59,15 @@ the app, add "app" to a diorama.json beside index.html, with any of these keys:
 }
 ```
 
-- **display** is standalone (the default) or minimal-ui.
+- **short_name** is for under the icon, where a long title is cut off.
+- **display** is standalone (the default), or minimal-ui to keep a few browser controls, such as
+  back and reload.
 - **icon** is a square PNG or SVG file of the diorama, at most 256 KiB and ideally at least 512×512
   (give an SVG width and height attributes). Fill it to the edges, and keep what matters in the
-  middle 80%, because devices crop it.
+  middle 80%, because devices crop it. Without one, the app has the same icon as every other
+  diorama, so add one if people are likely to install it.
 
-A web app manifest that the page links itself is ignored.
+The server writes the manifest from these settings, and ignores one that the page links itself.
 
 ## What a page may load
 

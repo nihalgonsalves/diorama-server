@@ -2,7 +2,7 @@
 
 # diorama-server
 
-**An open-source, self-hostable server for interactive pages, built for any AI agent.**
+**An open-source, self-hostable server for web apps and pages made with any AI agent.**
 
 Create a dashboard in Claude, update it from Codex, and share it with friends or colleagues who use
 ChatGPT or just a browser. Your pages live on your server, independent of the agent that created

@@ -37,12 +37,12 @@ a new version only when files differ. It skips archived pages.
 
 ## Check your changes
 
-| Command        | What it does                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`   | Regenerates files, checks formatting, runs lint and checks types                                                                            |
-| `pnpm format`  | Formats files with oxfmt                                                                                                                    |
-| `pnpm codegen` | Regenerates the [environment reference](apps/server/content/docs/reference/self-hosting/environment.mdx), database schemas and Panda styles |
-| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies.                                                                   |
+| Command        | What it does                                                                                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`   | Regenerates files, checks formatting, runs lint and checks types                                                                                                                                                                                               |
+| `pnpm format`  | Formats files with oxfmt                                                                                                                                                                                                                                       |
+| `pnpm codegen` | Regenerates the [environment reference](apps/server/content/docs/reference/self-hosting/environment.mdx), the project's description in the README and docs (from [`positioning.ts`](apps/server/src/shared/positioning.ts)), database schemas and Panda styles |
+| `pnpm test`    | Runs Vitest. Testcontainers needs Docker and starts its own dependencies.                                                                                                                                                                                      |
 
 ### End-to-end tests
 
