@@ -1,3 +1,4 @@
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { ComponentProps } from "react";
@@ -19,6 +20,7 @@ import {
   appGuideHeadings,
   AppGuides,
   connectPageAppsHeadingId,
+  FileTransferHosts,
   ServerAddress,
 } from "./app-guides.tsx";
 import { Example } from "./example.tsx";
@@ -97,10 +99,13 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
           components={{
             ...defaultMdxComponents,
             a: docsLinkFor(page, audience),
+            Accordion,
+            Accordions,
             AccessExample: ReaderAccessExample,
             AppGuides,
             ConsentExample: ReaderConsentExample,
             Example,
+            FileTransferHosts,
             InstallGuides,
             MoveExample: ReaderMoveExample,
             Screenshot,

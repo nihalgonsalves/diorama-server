@@ -11,9 +11,10 @@ test("docs are Markdown for clients that prefer it", async ({ request }) => {
   const markdown = await connect.text();
   expect(markdown).toMatch(/^# Connect an agent\n/);
   expect(markdown).toContain(new URL("/mcp", stacks.single.appUrl).href);
+  expect(markdown).toContain("```\n*.content.localhost\n```");
   expect(markdown).toContain("### Claude Code");
   expect(markdown).toContain("The link needs VS Code installed");
-  expect(markdown).not.toMatch(/<(ServerAddress|AppGuides)/);
+  expect(markdown).not.toMatch(/<(ServerAddress|AppGuides|FileTransferHosts|Accordion)/);
   expect(markdown).toContain("(/docs/tutorials/first-diorama)");
 
   const index = await request.get("/docs", { headers: { accept: "text/markdown" } });

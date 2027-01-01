@@ -1,4 +1,5 @@
 import { asMarkdown } from "fumadocs-core/server";
+import type { ReactNode } from "react";
 
 import { type InstallGuide, installGuides } from "../browser/docs/install-guide-steps.ts";
 import {
@@ -10,6 +11,7 @@ import {
 } from "../shared/supported-apps.ts";
 
 import { factLabels, factsFor } from "./app-facts.ts";
+import { fileTransferHosts } from "./file-transfer-hosts.ts";
 import { type DocsAudience, findDocsPage, resolveDocsHref } from "./source.ts";
 
 const codeBlock = (code: string) => `\`\`\`\n${code}\n\`\`\``;
@@ -63,9 +65,24 @@ const markdownComponent = (markdown: string) => () => {
   return markdown;
 };
 
-const markdownComponents = (server: McpServerInfo) => ({
+const AccordionsMarkdown = ({ children }: { children: ReactNode }) => {
+  asMarkdown();
+  return [children];
+};
+
+const AccordionMarkdown = ({ title, children }: { title: string; children: ReactNode }) => {
+  asMarkdown();
+  return [`### ${title}\n\n`, children];
+};
+
+type DocsServer = McpServerInfo & Parameters<typeof fileTransferHosts>[0];
+
+const markdownComponents = (server: DocsServer) => ({
+  Accordion: AccordionMarkdown,
+  Accordions: AccordionsMarkdown,
   Example: markdownComponent(""),
   Screenshot: markdownComponent(""),
+  FileTransferHosts: markdownComponent(paragraphs(...fileTransferHosts(server).map(stepMarkdown))),
   ServerAddress: markdownComponent(codeBlock(server.mcpUrl)),
   InstallGuides: markdownComponent(paragraphs(...installGuides.map(installGuideMarkdown))),
   AppGuides: markdownComponent(
@@ -77,7 +94,7 @@ const relativeLinkTarget = /(?<=\]\()\.{1,2}\/[^)\s]+(?=\))/g;
 
 export const docsMarkdown = async (
   slugs: string[],
-  { server, ...audience }: DocsAudience & { server: McpServerInfo },
+  { server, ...audience }: DocsAudience & { server: DocsServer },
 ): Promise<
   | { type: "found"; path: string; markdown: string }
   | { type: "on-project-site"; path: string }

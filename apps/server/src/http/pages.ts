@@ -62,6 +62,7 @@ export type PageContext = {
   nonce: string;
   appName: string;
   publicUrl: URL;
+  contentUrl: URL;
   mcpUrl: URL;
   sourceUrl: string;
   privacyUrl: string | undefined;
@@ -204,6 +205,7 @@ export const createPages = ({
       nonce,
       appName: config.appName,
       publicUrl: config.publicUrl,
+      contentUrl: config.contentUrl,
       mcpUrl: config.mcpUrl,
       sourceUrl: config.sourceUrl,
       privacyUrl: config.privacyUrl,

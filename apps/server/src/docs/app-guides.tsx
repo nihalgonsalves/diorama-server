@@ -18,6 +18,7 @@ import {
 } from "../shared/supported-apps.ts";
 
 import { type AppFact, factLabels, factsFor, needsInstalledApp } from "./app-facts.ts";
+import { fileTransferHosts } from "./file-transfer-hosts.ts";
 
 const styles = {
   guide: css({
@@ -66,6 +67,14 @@ const thisServer = (): McpServerInfo => {
 export const ServerAddress = () => (
   <div className="not-prose">
     <CopyField value={thisServer().mcpUrl} />
+  </div>
+);
+
+export const FileTransferHosts = () => (
+  <div className={styles.setup}>
+    {fileTransferHosts(pageContext()).map((host) => (
+      <StepContent key={host.heading} step={host} />
+    ))}
   </div>
 );
 

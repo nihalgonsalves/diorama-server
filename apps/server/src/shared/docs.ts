@@ -2,6 +2,8 @@ export const docsPath = "/docs";
 
 export const selfHostingDocsPath = `${docsPath}/explanation/self-hosting/teams`;
 
+export const fileTransferDocsPath = `${docsPath}/how-to/connect#let-your-agent-upload-files`;
+
 export const isDocsPath = (path: string) => path === docsPath || path.startsWith(`${docsPath}/`);
 
 const indexMarkdownPath = `${docsPath}/index.md`;

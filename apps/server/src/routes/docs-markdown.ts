@@ -13,7 +13,12 @@ export const createDocsMarkdownRoute = ({
   config: Config;
   mode: Pick<Mode, "orgKind" | "signUp">;
 }) => {
-  const server = { appName: config.appName, mcpUrl: config.mcpUrl.href };
+  const server = {
+    appName: config.appName,
+    mcpUrl: config.mcpUrl.href,
+    publicUrl: config.publicUrl,
+    contentUrl: config.contentUrl,
+  };
   return new Hono().get(`${docsPath}/*`, async (c, next) => {
     c.header("vary", "Accept", { append: true });
     if (signUp.type === "members-only") c.header("x-robots-tag", "noindex");
