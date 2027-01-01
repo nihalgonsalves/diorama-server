@@ -28,3 +28,9 @@
 .base-ui-disable-scrollbar {
   scrollbar-width: none;
 }
+
+.prose :not(pre) > code {
+  border: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
