@@ -102,6 +102,8 @@ const styles = {
   }),
 };
 
+const linkApps = supportedApps.filter(({ shows }) => shows.type === "as-link");
+
 export const ConnectAgents = (server: McpServerInfo) => (
   <>
     <ul className={styles.apps}>
@@ -141,17 +143,14 @@ export const ConnectAgents = (server: McpServerInfo) => (
         <p className={styles.label}>Using Claude Code, Codex or another agent?</p>
         <p className={styles.text}>
           Add this address
-          {supportedApps.map(
-            (app) =>
-              app.shows.type === "as-link" && (
-                <Fragment key={app.id}>
-                  , or follow the{" "}
-                  <ConnectButton app={app} server={server} className={styles.steps}>
-                    steps for {app.name}
-                  </ConnectButton>
-                </Fragment>
-              ),
-          )}
+          {linkApps.map((app, index) => (
+            <Fragment key={app.id}>
+              {index === 0 ? ", or follow the " : " or the "}
+              <ConnectButton app={app} server={server} className={styles.steps}>
+                steps for {app.name}
+              </ConnectButton>
+            </Fragment>
+          ))}
           .
         </p>
         <div className={styles.field}>

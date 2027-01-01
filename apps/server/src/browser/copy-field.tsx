@@ -23,7 +23,13 @@ const styles = {
     borderColor: "border-primary",
     borderRadius: "md",
   }),
-  value: css({ flex: "1", minWidth: "0", overflowWrap: "anywhere", userSelect: "all" }),
+  value: css({
+    flex: "1",
+    minWidth: "0",
+    overflowWrap: "anywhere",
+    whiteSpace: "pre-wrap",
+    userSelect: "all",
+  }),
   copy: cx(button({ variant: "ghost" }), css({ flexShrink: "0" })),
 };
 

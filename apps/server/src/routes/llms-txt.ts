@@ -4,6 +4,7 @@ import type { Config } from "../config.ts";
 import type { SignUp } from "../modes/mode.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
 import {
+  appLabel,
   type InstructionStep,
   type McpServerInfo,
   type SupportedApp,
@@ -26,8 +27,9 @@ const stepText = ({ heading, text, copy, open }: InstructionStep) =>
     .filter(Boolean)
     .join(" ");
 
-const connectText = ({ name, formerName, connect }: SupportedApp, server: McpServerInfo) => {
-  const label = formerName === undefined ? name : `${name} (formerly ${formerName})`;
+const connectText = (app: SupportedApp, server: McpServerInfo) => {
+  const { connect } = app;
+  const label = appLabel(app);
   return connect.type === "link"
     ? `- ${label}: the person opens <${connect.urlFor(server)}>`
     : `- ${label}: ${connect.stepsFor(server).map(stepText).join(" Then: ")}`;

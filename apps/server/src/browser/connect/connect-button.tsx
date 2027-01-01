@@ -2,7 +2,11 @@
 
 import { type ReactNode, useState } from "react";
 
-import type { McpServerInfo, SupportedApp } from "../../shared/supported-apps.ts";
+import {
+  type McpServerInfo,
+  opensInstalledApp,
+  type SupportedApp,
+} from "../../shared/supported-apps.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { StepsDialog } from "../steps-dialog.tsx";
 
@@ -22,7 +26,7 @@ export const ConnectButton = ({
   if (connect.type === "link") {
     const url = connect.urlFor(server);
     // A link that opens an app would leave an empty tab behind.
-    const target = url.startsWith("https:") ? "_blank" : undefined;
+    const target = opensInstalledApp(url) ? undefined : "_blank";
     return (
       <a className={className} href={url} target={target} rel="noopener noreferrer">
         {children}
