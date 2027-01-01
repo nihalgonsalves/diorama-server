@@ -75,6 +75,7 @@ export type PageContext = {
   orgKind: Mode["orgKind"];
   selfHostingDocsEnabled: boolean;
   feedbackEnabled: boolean;
+  inspectorUrl: string | undefined;
   data: {
     index: IndexData;
     spaceLibrary: SpaceLibraryData;
@@ -219,6 +220,7 @@ export const createPages = ({
       orgKind: mode.orgKind,
       selfHostingDocsEnabled: config.selfHostingDocsEnabled,
       feedbackEnabled: config.feedbackEnabled,
+      inspectorUrl: config.nodeEnv === "development" ? "http://localhost:6274" : undefined,
       data: loggableData,
       consent,
       signIn,

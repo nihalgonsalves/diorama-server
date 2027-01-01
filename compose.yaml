@@ -351,7 +351,7 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
-  # The MCP Inspector at http://localhost:6274; its URL with the API token is in its logs.
+  # The MCP Inspector at http://localhost:6274.
   # A read-only --config session refuses the writes OAuth makes, so each start copies the
   # repo's server list into a writable catalog.
   inspector:

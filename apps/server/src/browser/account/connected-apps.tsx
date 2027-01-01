@@ -69,12 +69,14 @@ export const ConnectedApps = ({
   offersFeedback,
   rendered,
   mcpUrl,
+  inspectorUrl,
 }: {
   appName: string;
   org: Pick<Org, "kind" | "name">;
   offersFeedback: boolean;
   rendered: Rendered<ConnectedApp[]>;
   mcpUrl: string;
+  inspectorUrl: string | undefined;
 }) => {
   const queryClient = useQueryClient();
   const { data: apps = rendered.data, now } = useLiveQuery(
@@ -168,7 +170,7 @@ export const ConnectedApps = ({
           ))}
         </CardRows>
       )}
-      <ConnectApp appName={appName} mcpUrl={mcpUrl} />
+      <ConnectApp appName={appName} mcpUrl={mcpUrl} inspectorUrl={inspectorUrl} />
       {managed && (
         <ManageAppDialog
           key={managed.client_id}

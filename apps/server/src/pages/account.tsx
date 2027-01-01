@@ -43,6 +43,7 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
     mcpUrl,
     accountDeletion,
     feedbackEnabled,
+    inspectorUrl,
   } = signedInPageContext();
   const { id, name, email, subject, groups } = principal;
   const [apps, browsers, org] = await Promise.all([
@@ -94,6 +95,7 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
         offersFeedback={feedbackEnabled}
         rendered={{ data: apps, at }}
         mcpUrl={mcpUrl.href}
+        inspectorUrl={inspectorUrl}
       />
       <SignedInBrowsers appName={appName} rendered={{ data: browsers, at }} />
       {accountDeletion === "offered" && (

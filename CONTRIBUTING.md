@@ -96,11 +96,11 @@ fictional. Real ones would look like access that they have.
 
 ## Inspect the local stack
 
-| Tool                             | Where to look                                                               |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| MCP Inspector                    | Run `docker compose logs inspector` for the local URL with its access token |
-| [Mailpit](http://localhost:8025) | Invitations and other email from the hosted app                             |
-| [Aspire](http://localhost:18888) | Traces and logs until the dashboard container stops                         |
+| Tool                                   | Where to look                                                    |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| [MCP Inspector](http://localhost:6274) | Tools and views of both local apps; also linked from **Account** |
+| [Mailpit](http://localhost:8025)       | Invitations and other email from the hosted app                  |
+| [Aspire](http://localhost:18888)       | Traces and logs until the dashboard container stops              |
 
 Both apps share Caddy for HTTPS, SeaweedFS for file storage, and Smokescreen for outbound requests.
 See [compose.yaml](compose.yaml) for the services and [Architecture](ARCHITECTURE.md) for how the
