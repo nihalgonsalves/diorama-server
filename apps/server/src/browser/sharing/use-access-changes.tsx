@@ -13,7 +13,6 @@ import { withVisibleCharacters } from "../visible-characters.ts";
 import {
   type GuestChange,
   type RoleChange,
-  roleOf,
   type SaveResult,
   saveChanges,
   saveGuestChange,
@@ -21,9 +20,8 @@ import {
   withChanges,
   withGuestChange,
 } from "./access-changes.ts";
+import { everyone, roleOf } from "./access-subjects.ts";
 import { Emails } from "./emails.tsx";
-
-export const everyone: AccessSubject = { kind: "everyone" };
 
 const slowSaveAfter = Temporal.Duration.from({ seconds: 1 });
 

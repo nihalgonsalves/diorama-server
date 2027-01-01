@@ -6,11 +6,16 @@ import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
+import { AccessExample } from "../browser/docs/access-example.tsx";
+import { MoveExample } from "../browser/docs/move-example.tsx";
+import { VersionsExample } from "../browser/docs/versions-example.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { docsMarkdownPath } from "../shared/docs.ts";
 import { documentTitle } from "../shared/document-title.ts";
 
 import { appGuideHeadings, AppGuides, appGuidesParentId, ServerAddress } from "./app-guides.tsx";
+import { ConsentExample } from "./consent-example.tsx";
+import { Example } from "./example.tsx";
 import { MarkdownMark } from "./markdown-mark.tsx";
 import { getDocsPage, source } from "./source.ts";
 
@@ -53,8 +58,13 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
           components={{
             ...defaultMdxComponents,
             a: createRelativeLink(source, page),
+            AccessExample,
             AppGuides,
+            ConsentExample,
+            Example,
+            MoveExample,
             ServerAddress,
+            VersionsExample,
           }}
         />
       </DocsBody>

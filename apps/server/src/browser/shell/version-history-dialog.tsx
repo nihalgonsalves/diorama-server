@@ -6,107 +6,24 @@ import { RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { css, cx } from "#styled-system/css";
-import { hstack, vstack } from "#styled-system/patterns";
+import { hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { dialogStyles } from "../../shared/dialog.ts";
 import type { VersionEntry } from "../../shared/diorama-tools.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
-import { focusRing } from "../../shared/focus-ring.ts";
 import { iconStyle } from "../../shared/icon.ts";
-import { timeAgo } from "../../shared/time-ago.ts";
 import { Tooltip } from "../../shared/tooltip.tsx";
 import { orpc } from "../api-client.ts";
 import { refusalReason } from "../refusal-reason.ts";
 import { notify } from "../toasts.tsx";
 
-const insetFocusRing = {
-  ...focusRing,
-  outlineOffset: "[calc(var(--border-width-thick) * -1)]",
-} as const;
+import { insetFocusRing, VersionItem, VersionList } from "./version-list.tsx";
 
 const styles = {
   ...dialogStyles,
   header: hstack({ gap: "4", justify: "space-between", flexShrink: "0" }),
   title: css({ fontSize: "heading-sm", lineHeight: "heading-sm", fontWeight: "semibold" }),
-  list: css({
-    flexShrink: "1",
-    minHeight: "[9rem]",
-    overflowY: "auto",
-    padding: "0",
-    margin: "0",
-    listStyle: "none",
-  }),
-  entry: css({
-    display: "grid",
-    gridTemplateColumns: "[auto minmax(0, 1fr)]",
-    columnGap: "2",
-  }),
-  rail: css({
-    position: "relative",
-    width: "3",
-    _before: {
-      content: "''",
-      position: "absolute",
-      insetBlock: "0",
-      insetInlineStart: "[calc(50% - var(--border-width-thick) / 2)]",
-      width: "[var(--border-width-thick)]",
-      background: "border-primary",
-    },
-    "li:first-child > &": { _before: { top: "4" } },
-    "li:last-child > &": { _before: { bottom: "[calc(100% - token(spacing.4))]" } },
-  }),
-  dot: css({
-    position: "absolute",
-    top: "3",
-    insetInline: "0",
-    boxSizing: "border-box",
-    width: "3",
-    height: "3",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "background-primary",
-    borderRadius: "full",
-    background: "text-disabled",
-    boxShadow: "[0 0 0 token(spacing.1) var(--color-background-primary)]",
-    "[data-viewing] > * > &": {
-      background:
-        "[color-mix(in oklch, var(--color-background-brand), var(--color-text-on-brand) 35%)]",
-    },
-  }),
-  card: css({
-    borderRadius: "lg",
-    _hover: { background: "background-secondary" },
-    "[data-confirming] > &": { background: "background-secondary" },
-  }),
-  row: hstack({ gap: "0", paddingInlineEnd: "1" }),
-  version: vstack({
-    flex: "1",
-    alignItems: "flex-start",
-    gap: "0",
-    minWidth: "0",
-    paddingBlock: "2",
-    paddingInline: "3",
-    borderStyle: "none",
-    borderRadius: "lg",
-    background: "background-ghost",
-    color: "text-primary",
-    font: "inherit",
-    fontWeight: "medium",
-    textAlign: "start",
-    cursor: "pointer",
-    _focusVisible: insetFocusRing,
-  }),
-  number: hstack({ gap: "2" }),
-  tag: css({
-    paddingInline: "2",
-    borderRadius: "full",
-    background: "background-tertiary",
-    color: "text-secondary",
-    fontSize: "text-xs",
-    lineHeight: "text-xs",
-    fontWeight: "normal",
-  }),
   restore: css({
     opacity: "[0]",
     _focusVisible: insetFocusRing,
@@ -121,14 +38,6 @@ const styles = {
     paddingInline: "3",
     paddingBlockEnd: "3",
     color: "text-secondary",
-  }),
-  detail: css({
-    maxWidth: "full",
-    color: "text-secondary",
-    fontSize: "text-xs",
-    lineHeight: "text-xs",
-    fontWeight: "normal",
-    overflowWrap: "anywhere",
   }),
   more: hstack({ justify: "center", paddingBlock: "2" }),
 };
@@ -221,109 +130,87 @@ export const VersionHistoryDialog = ({
             </Dialog.Close>
           </div>
           {versions ? (
-            <ul className={styles.list} aria-label="Versions">
+            <VersionList>
               {versions.map((version) => {
                 const isConfirming = confirming?.version.id === version.id;
                 return (
-                  <li
+                  <VersionItem
                     key={version.id}
-                    className={styles.entry}
-                    data-viewing={version.id === shownId ? "" : undefined}
-                    data-confirming={isConfirming ? "" : undefined}
+                    version={version}
+                    isLatest={version.id === current.id}
+                    isShown={version.id === shownId}
+                    isConfirming={isConfirming}
+                    disabled={restoring.isPending}
+                    now={now}
+                    onOpen={() => {
+                      onOpenVersion(version);
+                    }}
+                    action={
+                      mayRestore &&
+                      version.id !== current.id &&
+                      !isConfirming && (
+                        <Tooltip label="Restore">
+                          <button
+                            type="button"
+                            className={cx(
+                              button({ size: "icon", variant: "ghost" }),
+                              styles.restore,
+                            )}
+                            aria-label={`Restore version ${version.number}`}
+                            // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus returns here from the confirmation
+                            autoFocus={version.id === cancelledId}
+                            disabled={restoring.isPending}
+                            onClick={() => {
+                              restoring.reset();
+                              setConfirming({ version, base: current });
+                            }}
+                          >
+                            <RotateCcw className={iconStyle} />
+                          </button>
+                        </Tooltip>
+                      )
+                    }
                   >
-                    <div className={styles.rail}>
-                      <span className={styles.dot} />
-                    </div>
-                    <div className={styles.card}>
-                      <div className={styles.row}>
-                        <button
-                          type="button"
-                          className={styles.version}
-                          aria-current={version.id === shownId ? "true" : undefined}
-                          disabled={restoring.isPending}
-                          onClick={() => {
-                            onOpenVersion(version);
-                          }}
-                        >
-                          <span className={styles.number}>
-                            Version {version.number}{" "}
-                            {version.id === current.id && (
-                              <span className={styles.tag}>Latest</span>
-                            )}{" "}
-                            {version.id === shownId && <span className={styles.tag}>Viewing</span>}
-                          </span>{" "}
-                          <span className={styles.detail}>
-                            Published by {version.publisher}{" "}
-                            <time dateTime={version.created_at}>
-                              {timeAgo(version.created_at, now)}
-                            </time>
-                          </span>
-                        </button>
-                        {mayRestore && version.id !== current.id && !isConfirming && (
-                          <Tooltip label="Restore">
-                            <button
-                              type="button"
-                              className={cx(
-                                button({ size: "icon", variant: "ghost" }),
-                                styles.restore,
-                              )}
-                              aria-label={`Restore version ${version.number}`}
-                              // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus returns here from the confirmation
-                              autoFocus={version.id === cancelledId}
-                              disabled={restoring.isPending}
-                              onClick={() => {
-                                restoring.reset();
-                                setConfirming({ version, base: current });
-                              }}
-                            >
-                              <RotateCcw className={iconStyle} />
-                            </button>
-                          </Tooltip>
-                        )}
-                      </div>
-                      {isConfirming && (
-                        <fieldset
-                          aria-label={`Restore version ${version.number}?`}
-                          aria-describedby={explanationId}
-                          className={styles.confirmation}
-                        >
-                          <span id={explanationId}>
-                            This publishes version {version.number} and its data rules again as a
-                            new version. Page data stays as it is.
-                          </span>
-                          <ErrorMessage
-                            message={
-                              restoring.isError ? restoreFailure(restoring.error) : undefined
-                            }
-                          />
-                          <div className={styles.actions}>
-                            <button
-                              type="button"
-                              className={button({ variant: "ghost" })}
-                              // oxlint-disable-next-line jsx-a11y/no-autofocus -- replaces the focused Restore button
-                              autoFocus
-                              disabled={restoring.isPending}
-                              onClick={cancel}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              className={button({ variant: "primary" })}
-                              disabled={restoring.isPending}
-                              onClick={() => {
-                                restoring.mutate(confirming);
-                              }}
-                            >
-                              {restoring.isPending
-                                ? "Restoring…"
-                                : `Restore version ${version.number}`}
-                            </button>
-                          </div>
-                        </fieldset>
-                      )}
-                    </div>
-                  </li>
+                    {isConfirming && (
+                      <fieldset
+                        aria-label={`Restore version ${version.number}?`}
+                        aria-describedby={explanationId}
+                        className={styles.confirmation}
+                      >
+                        <span id={explanationId}>
+                          This publishes version {version.number} and its data rules again as a new
+                          version. Page data stays as it is.
+                        </span>
+                        <ErrorMessage
+                          message={restoring.isError ? restoreFailure(restoring.error) : undefined}
+                        />
+                        <div className={styles.actions}>
+                          <button
+                            type="button"
+                            className={button({ variant: "ghost" })}
+                            // oxlint-disable-next-line jsx-a11y/no-autofocus -- replaces the focused Restore button
+                            autoFocus
+                            disabled={restoring.isPending}
+                            onClick={cancel}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className={button({ variant: "primary" })}
+                            disabled={restoring.isPending}
+                            onClick={() => {
+                              restoring.mutate(confirming);
+                            }}
+                          >
+                            {restoring.isPending
+                              ? "Restoring…"
+                              : `Restore version ${version.number}`}
+                          </button>
+                        </div>
+                      </fieldset>
+                    )}
+                  </VersionItem>
                 );
               })}
               {history.hasNextPage && (
@@ -340,7 +227,7 @@ export const VersionHistoryDialog = ({
                   </button>
                 </li>
               )}
-            </ul>
+            </VersionList>
           ) : (
             history.isPending && <p className={styles.description}>Loading versions…</p>
           )}

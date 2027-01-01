@@ -65,6 +65,7 @@ const markdownComponent = (markdown: string) => () => {
 };
 
 const markdownComponents = (server: McpServerInfo) => ({
+  Example: markdownComponent(""),
   ServerAddress: markdownComponent(codeBlock(server.mcpUrl)),
   AppGuides: markdownComponent(
     paragraphs(...supportedApps.map((app) => appGuideMarkdown(app, server))),

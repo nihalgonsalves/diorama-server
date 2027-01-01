@@ -11,7 +11,8 @@ import type { AccessSubject, DioramaSharing, EmailMatch, Person } from "../../sh
 import { orpc } from "../api-client.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
-import { type RoleChange, roleOf, saveChanges, subjectOf } from "./access-changes.ts";
+import { type RoleChange, saveChanges, subjectOf } from "./access-changes.ts";
+import { everyone, roleOf } from "./access-subjects.ts";
 import { PersonChoice } from "./add-people.tsx";
 import { hintStyle } from "./dialog-styles.ts";
 import { Emails } from "./emails.tsx";
@@ -24,7 +25,7 @@ import {
   useReview,
 } from "./proposal-review.tsx";
 import { roleText } from "./role-text.ts";
-import { everyone, notMembersText } from "./use-access-changes.tsx";
+import { notMembersText } from "./use-access-changes.tsx";
 
 const styles = {
   name: css({ fontWeight: "medium" }),

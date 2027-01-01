@@ -1,104 +1,25 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { displayName, inQuotes } from "@diorama-server/core/auth/display-names";
-import { orgPath, spacePath } from "@diorama-server/core/orgs/org-paths";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Box, UserRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { css } from "#styled-system/css";
-import { flex, hstack } from "#styled-system/patterns";
+import { hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { dialogStyles } from "../../shared/dialog.ts";
 import { ErrorMessage } from "../../shared/error-message.tsx";
-import { countOf } from "../../shared/locale.ts";
-import type { MoveDestinations, MoveInput } from "../../shared/moving.ts";
-import { RadioList, type RadioOption } from "../../shared/radio-list.tsx";
 import type { ViewApi } from "../api-client.ts";
 import { hasErrorCode, refusalReason } from "../refusal-reason.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
-import { AudienceChip } from "./audience-chip.tsx";
-import { audienceOf, person } from "./audience.ts";
+import { type Destination, destinationsIn, MoveDestinationPicker } from "./move-destinations.tsx";
 
 const styles = {
   ...dialogStyles,
-  space: flex({ wrap: "wrap", align: "center", gap: "2" }),
   text: css({ margin: "0", color: "text-secondary" }),
-  effects: css({
-    margin: "0",
-    paddingBlock: "3",
-    paddingInlineStart: "6",
-    paddingInlineEnd: "3",
-    borderRadius: "md",
-    background: "background-secondary",
-    overflowWrap: "anywhere",
-  }),
   buttons: hstack({ gap: "2", justify: "flex-end" }),
-};
-
-export type MovedTo = { owner: string; inSpace: boolean };
-
-export type Destination = RadioOption<string> & {
-  to: MoveInput["to"];
-  name: string;
-  movedTo: MovedTo;
-  path: string;
-  effects: string[];
-};
-
-const destinationsIn = (list: MoveDestinations, orgSlug: string): Destination[] => {
-  const orgName = withVisibleCharacters(list.org_name);
-  const current = list.spaces.find(({ id }) => id === list.current_space_id);
-  const currentName = current && withVisibleCharacters(current.name);
-  const spaces = list.spaces
-    .filter((space) => space !== current)
-    .map((space): Destination => {
-      const name = withVisibleCharacters(space.name);
-      const audience = audienceOf(space.audience, list, orgName);
-      return {
-        value: space.id,
-        label: (
-          <span className={styles.space}>
-            <bdi>{name}</bdi>
-            <AudienceChip audience={audience} orgName={orgName} />
-          </span>
-        ),
-        Icon: Box,
-        to: { type: "space", space_id: space.id },
-        name,
-        movedTo: { owner: inQuotes(displayName(space.name) ?? name), inSpace: true },
-        path: spacePath(orgSlug, space.id),
-        effects: [
-          `${countOf(audience.people, person)} can open, edit, move and delete it.`,
-          ...(currentName === undefined
-            ? [
-                "They can read page data that only you can see now, such as survey answers.",
-                "Its sharing ends. People you shared it with lose access, unless they can use this space.",
-              ]
-            : [
-                `They can read page data that only people in ${currentName} can see now, such as survey answers.`,
-                `People in ${currentName} lose access, unless they can use this space.`,
-              ]),
-        ],
-      };
-    });
-  if (currentName === undefined) return spaces;
-  return [
-    ...spaces,
-    {
-      value: "own-library",
-      label: "Your library",
-      Icon: UserRound,
-      to: { type: "own-library" },
-      name: "your library",
-      movedTo: { owner: "you", inSpace: false },
-      path: orgPath(orgSlug),
-      effects: ["Only you can open it.", `Everyone else in ${currentName} loses access.`],
-    },
-  ];
 };
 
 const failureMessage = (error: Error) =>
@@ -122,14 +43,11 @@ const MoveForm = ({
   const destination = destinations.find(({ value }) => value === chosen);
   return (
     <>
-      <RadioList legend="Where to" options={destinations} value={chosen} onChange={setChosen} />
-      {destination && (
-        <ul className={styles.effects} aria-label="What changes">
-          {destination.effects.map((effect) => (
-            <li key={effect}>{effect}</li>
-          ))}
-        </ul>
-      )}
+      <MoveDestinationPicker
+        destinations={destinations}
+        destination={destination}
+        onChoose={setChosen}
+      />
       <ErrorMessage message={error} />
       <div className={styles.buttons}>
         <Dialog.Close className={button()} disabled={isMoving}>

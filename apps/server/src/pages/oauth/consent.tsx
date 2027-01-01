@@ -1,4 +1,4 @@
-import { Check, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { requestNotFound } from "waku/router/server";
 
@@ -8,7 +8,7 @@ import { button } from "#styled-system/recipes";
 
 import { accountName } from "../../auth/account-name.ts";
 import { ApproveButton } from "../../browser/approve-button.tsx";
-import { GuardedCheckbox } from "../../browser/guarded-checkbox.tsx";
+import { ConsentPermissions } from "../../components/consent-permissions.tsx";
 import { ClientInHeading, SignInCard } from "../../components/sign-in-card.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import { type ConsentBrowser, consentPath, otherAccountPath } from "../../http/pages.ts";
@@ -31,32 +31,16 @@ const styles = {
   accountName: css({ minWidth: "0", overflowWrap: "anywhere" }),
   label: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
   change: cx(button({ variant: "ghost" }), css({ flexShrink: "0", marginInlineEnd: "-3" })),
-  permission: hstack({ gap: "3", alignItems: "flex-start" }),
-  marker: grid({ flexShrink: "0", placeItems: "center", height: "[1lh]" }),
-  choice: css({ cursor: "pointer" }),
-  hint: css({ display: "block" }),
   actions: grid({ columns: 2, gap: "2", "& > *": { justifyContent: "center" } }),
 };
 
 const formId = "consent";
-const sharingId = "shares-from-chat";
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <p className={styles.notice}>
     <CircleAlert className={styles.noticeIcon} aria-hidden="true" />
     <span className={styles.noticeText}>{children}</span>
   </p>
-);
-
-const Permission = ({ children }: { children: ReactNode }) => (
-  <CardRow>
-    <div className={styles.permission}>
-      <span className={styles.marker}>
-        <Check className={iconStyle} aria-hidden="true" />
-      </span>
-      <span>{children}</span>
-    </div>
-  </CardRow>
 );
 
 const AccountLink = () => (
@@ -175,28 +159,7 @@ export default async function ConsentPage() {
             </a>
           </div>
         </CardRow>
-        <Permission>Read, create, change and delete dioramas and their data</Permission>
-        <Permission>Write, resolve and delete comments</Permission>
-        <CardRow>
-          <label className={cx(styles.permission, styles.choice)} htmlFor={sharingId}>
-            <span className={styles.marker}>
-              <GuardedCheckbox
-                id={sharingId}
-                name="shares_from_chat"
-                form={formId}
-                autoComplete="off"
-              />
-            </span>
-            <span>
-              {org.kind === "personal"
-                ? "Invite people by email"
-                : `Share and move dioramas within ${org.name}`}
-              <span className={cx(styles.label, styles.hint)}>
-                The app must ask you first. Allow only if you trust it to.
-              </span>
-            </span>
-          </label>
-        </CardRow>
+        <ConsentPermissions org={org} formId={formId} />
       </CardRows>
       <BrowserNotice
         appName={appName}

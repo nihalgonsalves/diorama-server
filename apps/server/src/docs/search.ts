@@ -9,6 +9,8 @@ import { type DocsAudience, getDocsPage, listedDocsSourceFor } from "./source.ts
 
 const appHeadings = supportedApps.map((app) => ({ id: app.id, content: guideTitle(app) }));
 
+const componentTag = /^<[A-Z]\w* \/>$/;
+
 const searchFor = (audience: DocsAudience) =>
   createFromSource(listedDocsSourceFor(audience), {
     buildIndex: async ({ url, slugs, data }) => {
@@ -23,7 +25,7 @@ const searchFor = (audience: DocsAudience) =>
         ...(data.description !== undefined && { description: data.description }),
         structuredData: {
           headings: hasAppGuides ? headings.concat(appHeadings) : headings,
-          contents,
+          contents: contents.filter(({ content }) => !componentTag.test(content)),
         },
       };
     },

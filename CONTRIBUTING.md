@@ -69,6 +69,13 @@ covers bugs, simplifications, security and comments. `pnpm install` links the sk
 except `simplify` and `code-review`, which are built into Claude Code. Other agents follow the
 skill's descriptions instead.
 
+### Examples in the docs
+
+Show the interface with an `<Example>` that renders the real components with fictional data, so that
+it stays current with the product. Use a screenshot only where components can't show it, such as a
+published page. Markdown output and screen readers leave out what's inside an example, so the text
+around it must work alone.
+
 ## Inspect the local stack
 
 | Tool                             | Where to look                                                               |
