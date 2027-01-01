@@ -10,6 +10,6 @@ export const definition = (appName: string) =>
 
 export const shortLine = "Make web apps and pages from a chat";
 
-/** Also the description of the GitHub repository, which is set by hand. */
+/** Also in the GitHub repository’s description and `.github/social-preview.png`, both updated by hand. */
 export const projectLine =
   "An open-source, self-hostable server for web apps and pages made with any AI agent.";
