@@ -105,7 +105,7 @@ export const supportedApps: readonly SupportedApp[] = [
         title: "Where you add it changes what Claude Code can do",
         points: [
           "Added as a Claude connector: the desktop app’s Code tab can show dioramas in the chat.",
-          "Added in Claude Code: dioramas open in your browser, but Claude Code can follow new comments with MCP Events. Claude’s support for these is experimental, and may come to connectors later.",
+          "Added in Claude Code: dioramas open in your browser. In a terminal, Claude Code can also follow new comments with MCP Events, which are experimental and need extra setup.",
           "Added in both: Claude Code uses its own. Chats in Claude aren’t affected.",
         ],
         link: {
@@ -132,12 +132,12 @@ export const supportedApps: readonly SupportedApp[] = [
         { heading: "Copy the server address", copy: mcpUrl },
         {
           heading: "Add it in ChatGPT",
-          text: "In Plugins, choose “Add”, then “Add custom MCP server”. Paste the address and keep OAuth selected.",
+          text: "In Plugins, choose “Add”, then “Add custom MCP server”. Enter a name, paste the address, and keep OAuth selected. Tick “I understand and want to continue”, then choose “Create as a plugin”.",
           open: { label: "Open ChatGPT Plugins", url: "https://chatgpt.com/plugins" },
         },
         {
           heading: "Connect and sign in",
-          text: "Create the plugin, choose “Connect”, and allow access.",
+          text: "Choose “Connect”, sign in, and allow access.",
         },
       ],
     },

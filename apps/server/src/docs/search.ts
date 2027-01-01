@@ -4,7 +4,7 @@ import { createFromSource } from "fumadocs-core/search/server";
 import { pageContext } from "../http/page-context.ts";
 import { guideTitle, supportedApps } from "../shared/supported-apps.ts";
 
-import { appGuidesParentId } from "./app-guides.tsx";
+import { connectPageAppsHeadingId } from "./app-guides.tsx";
 import { type DocsAudience, getDocsPage, listedDocsSourceFor } from "./source.ts";
 
 const appHeadings = supportedApps.map((app) => ({ id: app.id, content: guideTitle(app) }));
@@ -17,7 +17,7 @@ const searchFor = (audience: DocsAudience) =>
       const page = getDocsPage(slugs, audience.orgKind);
       if (!page) throw new Error(`No docs page at ${url}`);
       const { headings, contents } = await page.data.structuredData();
-      const hasAppGuides = headings.some(({ id }) => id === appGuidesParentId);
+      const hasAppGuides = headings.some(({ id }) => id === connectPageAppsHeadingId);
       return {
         id: url,
         url,

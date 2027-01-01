@@ -1,7 +1,6 @@
 import { Callout } from "fumadocs-ui/components/callout";
 import { Heading } from "fumadocs-ui/components/heading";
 import { Check, CircleAlert, ExternalLink, type LucideIcon, X } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
@@ -14,10 +13,11 @@ import { iconStyle } from "../shared/icon.ts";
 import {
   guideTitle,
   type McpServerInfo,
-  opensInstalledApp,
   type SupportedApp,
   supportedApps,
 } from "../shared/supported-apps.ts";
+
+import { type AppFact, factLabels, factsFor, needsInstalledApp } from "./app-facts.ts";
 
 const styles = {
   guide: css({
@@ -35,18 +35,22 @@ const styles = {
     flex({ direction: "column", gap: "2", padding: "0", marginBlock: "4", listStyle: "none" }),
   ),
   fact: flex({ align: "center", gap: "3" }),
+  goodIcon: css({ flexShrink: "0", color: "text-success" }),
+  plainIcon: css({ flexShrink: "0", color: "text-secondary" }),
+  attentionIcon: css({ flexShrink: "0", color: "text-warning" }),
   spokenLabel: css({ srOnly: true }),
   open: cx(button({ variant: "primary" }), css({ alignSelf: "flex-start" })),
 };
 
-const factIconStyles = {
-  yes: css({ flexShrink: "0", color: "text-success" }),
-  plain: css({ flexShrink: "0", color: "text-secondary" }),
-  attention: css({ flexShrink: "0", color: "text-warning" }),
+const factIcons: Record<AppFact["kind"], { Icon: LucideIcon; style: string }> = {
+  "opens-in-chat": { Icon: Check, style: styles.goodIcon },
+  "opens-in-browser": { Icon: ExternalLink, style: styles.plainIcon },
+  "works-in": { Icon: Check, style: styles.goodIcon },
+  "not-in": { Icon: X, style: styles.plainIcon },
+  before: { Icon: CircleAlert, style: styles.attentionIcon },
 };
 
-/** The id of the heading in connect.mdx that the guides are under. */
-export const appGuidesParentId = "choose-your-app";
+export const connectPageAppsHeadingId = "choose-your-app";
 
 export const appGuideHeadings = supportedApps.map((app) => ({
   title: guideTitle(app),
@@ -65,97 +69,44 @@ export const ServerAddress = () => (
   </div>
 );
 
-const Setup = ({
-  app: { name, connect },
-  server,
-}: {
-  app: SupportedApp;
-  server: McpServerInfo;
-}) => {
+const Setup = ({ app, server }: { app: SupportedApp; server: McpServerInfo }) => {
+  const { name, connect } = app;
   if (connect.type === "steps") return <StepList steps={connect.stepsFor(server)} />;
-  const url = connect.urlFor(server);
-  const needsInstalledApp = opensInstalledApp(url);
+  const opensApp = needsInstalledApp(app, server);
   return (
     <a
       className={styles.open}
-      href={url}
-      target={needsInstalledApp ? undefined : "_blank"}
+      href={connect.urlFor(server)}
+      target={opensApp ? undefined : "_blank"}
       rel="noopener noreferrer"
     >
-      {needsInstalledApp ? `Open in ${name}` : `Add to ${name}`}
+      {opensApp ? `Open in ${name}` : `Add to ${name}`}
       <ExternalLink className={iconStyle} aria-hidden="true" />
     </a>
   );
 };
 
-const Fact = ({
-  icon: Icon,
-  look,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  look: keyof typeof factIconStyles;
-  label?: string;
-  children: ReactNode;
-}) => (
-  <li className={styles.fact}>
-    <Icon className={cx(iconStyle, factIconStyles[look])} aria-hidden="true" />
-    <span>
-      {label !== undefined && <span className={styles.spokenLabel}>{label}: </span>}
-      {children}
-    </span>
-  </li>
-);
-
-const AppFacts = ({
-  app: { name, shows, connect, guide },
-  server,
-}: {
-  app: SupportedApp;
-  server: McpServerInfo;
-}) => {
-  const { worksIn, linkOnlyIn = [], notIn = [], before = [] } = guide;
-  const needsInstalledApp = connect.type === "link" && opensInstalledApp(connect.urlFor(server));
+const Fact = ({ fact: { kind, text } }: { fact: AppFact }) => {
+  const { Icon, style } = factIcons[kind];
+  const label = factLabels[kind];
   return (
-    <ul className={styles.facts}>
-      {shows === "in-chat" ? (
-        <Fact icon={Check} look="yes">
-          Dioramas open in the chat
-        </Fact>
-      ) : (
-        <Fact icon={ExternalLink} look="plain">
-          Dioramas open in your browser
-        </Fact>
-      )}
-      {linkOnlyIn.map((place) => (
-        <Fact key={place} icon={ExternalLink} look="plain">
-          {place}: dioramas open in your browser
-        </Fact>
-      ))}
-      {worksIn.map((place) => (
-        <Fact key={place} icon={Check} look="yes" label="Works in">
-          {place}
-        </Fact>
-      ))}
-      {notIn.map((place) => (
-        <Fact key={place} icon={X} look="plain" label="Doesn’t work in">
-          {place}
-        </Fact>
-      ))}
-      {before.map((step) => (
-        <Fact key={step} icon={CircleAlert} look="attention" label="Before you start">
-          {step}
-        </Fact>
-      ))}
-      {needsInstalledApp && (
-        <Fact icon={CircleAlert} look="attention" label="Before you start">
-          The button needs {name} installed
-        </Fact>
-      )}
-    </ul>
+    <li className={styles.fact}>
+      <Icon className={cx(iconStyle, style)} aria-hidden="true" />
+      <span>
+        {label !== undefined && <span className={styles.spokenLabel}>{label}: </span>}
+        {text}
+      </span>
+    </li>
   );
 };
+
+const AppFacts = ({ app, server }: { app: SupportedApp; server: McpServerInfo }) => (
+  <ul className={styles.facts}>
+    {factsFor(app, { server, connectsWith: "button" }).map((fact) => (
+      <Fact key={`${fact.kind} ${fact.text}`} fact={fact} />
+    ))}
+  </ul>
+);
 
 const AppGuide = ({ app, server }: { app: SupportedApp; server: McpServerInfo }) => {
   const { name, guide } = app;

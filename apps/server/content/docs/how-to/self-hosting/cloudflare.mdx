@@ -31,7 +31,7 @@ fits an existing TypeScript project with `@pulumi/cloudflare` and a dedicated co
 | Proxied wildcard DNS on the content zone | `contentUrl`, the HTTPS zone apex, and `contentZone`, the zone name       |
 
 Keep visitor IP headers on the app zone for OAuth rate limiting. On the content zone, also disable
-Web Analytics, JavaScript Detections and image transformations. They can inject scripts or let pages
+Web Analytics, JavaScript Detections, and image transformations. They can inject scripts or let pages
 fetch other sites through their own origin. Keep the
 [isolation headers](../../reference/self-hosting/network.mdx#page-isolation) intact. Cloudflare serves `/cdn-cgi/`
 before the Worker runs. In Firefox and Safari a click can still open that path in a pop-up and send
@@ -76,7 +76,7 @@ fix the problem in a new release.
 
 The [Worker
 definitions](https://github.com/nihalgonsalves/diorama-server/blob/main/apps/workers/src/workers.ts)
-own routes, bindings, schedules and the queue consumer. [Cloudflare
+own routes, bindings, schedules, and the queue consumer. [Cloudflare
 CLI](https://developers.cloudflare.com/cf/projects/) runs with `--no-provision`.
 
 ## Operational limits
@@ -90,7 +90,7 @@ CLI](https://developers.cloudflare.com/cf/projects/) runs with `--no-provision`.
 
 ## Recovery
 
-**Restoring D1 alone won't restore a diorama.** Its metadata, page data and files have separate
+**Restoring D1 alone won't restore a diorama.** Its metadata, page data, and files have separate
 recovery mechanisms.
 
 - **Metadata.** On Workers Paid,

@@ -2,7 +2,6 @@ import { defineConfig, devices } from "@playwright/test";
 
 import { stacks } from "./src/stack.ts";
 
-/** Takes the docs' screenshots, in the single stack. */
 export default defineConfig({
   forbidOnly: true,
   // The pictures share the same people.

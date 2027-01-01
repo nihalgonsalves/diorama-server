@@ -21,7 +21,7 @@ them.
   agents whenever you like.
 - **Work together.** Share pages, see changes in real time, and leave comments for your agent to act
   on.
-- **Private by default.** You decide who can view, comment or edit. Each page runs in its own
+- **Private by default.** You decide who can view, comment, or edit. Each page runs in its own
   sandbox on a separate domain.
 - **Self-hostable.** Run `diorama-server` on your own infrastructure with your team's existing
   identity provider (OIDC).
@@ -40,7 +40,7 @@ them.
 - **Events** let agents receive comments as they happen, in clients that support them.
 - **OAuth** lets you connect agents using your existing account.
 
-Pages are ordinary HTML, CSS and JavaScript, with a built-in runtime for persistent, shared data.
+Pages are ordinary HTML, CSS, and JavaScript, with a built-in runtime for persistent, shared data.
 You can restore any published version.
 
 ## Self-hosting
@@ -60,7 +60,7 @@ experimental
 ## Development
 
 With [mise](https://mise.jdx.dev) and Docker installed, run these commands from the repository root.
-Setup installs dependencies and Playwright browsers, generates files and trusts a local certificate
+Setup installs dependencies and Playwright browsers, generates files, and trusts a local certificate
 authority for HTTPS.
 
 ```sh

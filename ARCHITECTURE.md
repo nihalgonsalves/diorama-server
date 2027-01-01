@@ -22,14 +22,14 @@ An agent creates or edits a diorama through MCP. It can publish changes directly
 over several requests. Publishing creates a version with its own file list. Versions and drafts of
 the same diorama share unchanged files.
 
-The app server handles sign-in, OAuth, sharing and comments. Its browser UI frames each published
+The app server handles sign-in, OAuth, sharing, and comments. Its browser UI frames each published
 version on a distinct content origin, so versions have separate browser storage. A stable link opens
 the current version at the top level. Draft previews have their own origins and are visible only to
 their authors.
 
 The content server checks access on each request for a diorama's files or page data. It adds the
 page runtime and theme to the HTML and sets a sandbox and content security policy. The runtime lets
-pages read, write and watch data shared across versions of the same diorama.
+pages read, write, and watch data shared across versions of the same diorama.
 
 In a chat, the MCP Apps view runs inside the host's sandbox. It frames a relay on the content
 domain, which in turn frames the version. This gives the host one fixed origin to allow. See
@@ -53,9 +53,9 @@ out of URLs.
 ## Where code belongs
 
 - `packages/protocol` defines contracts that cross deployables or origins, including messages
-  between the page runtime, relay and app.
-- `packages/core` owns domain rules, authorisation and storage interfaces. Both servers use it.
-- `apps/server` serves MCP, the web app and its oRPC API. Server components read through services.
+  between the page runtime, relay, and app.
+- `packages/core` owns domain rules, authorisation, and storage interfaces. Both servers use it.
+- `apps/server` serves MCP, the web app, and its oRPC API. Server components read through services.
   Browser writes go through the API. Contracts shared only within the app live in `src/shared`.
 - `apps/content` serves diorama files and page data. Its `browser` directory contains the runtime
   and relay.

@@ -11,7 +11,11 @@ the whole server on one machine:
 - Smokescreen blocks requests to private addresses.
 
 This example runs in [single organisation mode](./setup.mdx#organisation-modes). You'll need
-Git, Docker with Compose, an OIDC provider and control of [two separate domains](../../reference/self-hosting/network.mdx#domains).
+Git, Docker with Compose, an OIDC provider, and control of [two separate domains](../../reference/self-hosting/network.mdx#domains).
+
+For `hosted` mode, edit the `server` service in `compose.yaml`: replace the `ORG_*` and `OIDC_*`
+settings with `ORG_MODE: hosted` and the
+[hosted settings](../../reference/self-hosting/environment.mdx#hosted-mode).
 
 ## Before you start
 
@@ -37,7 +41,8 @@ and a permanent organisation slug.
    `https://`. Set exactly one [sign-in rule](./sign-in.mdx#single-organisation), such as
    `ORG_EMAIL_DOMAINS`. Run `openssl rand -hex 32` separately for each of the four secrets at the end
    of the file. See the
-   [environment reference](../../reference/self-hosting/environment.mdx) for server settings.
+   [environment reference](../../reference/self-hosting/environment.mdx) for server settings. Compose
+   passes on only the ones that `compose.yaml` lists, so add any others there too.
 3. Set `DNS_PROVIDER` in `.env` and put its credentials in `dns.env`. Only Traefik needs
    these to get the wildcard certificate for the content domain. The example uses Cloudflare.
    Find other providers' codes and variables in [lego's list](https://go-acme.github.io/lego/dns/).
@@ -64,16 +69,29 @@ Get the new source and run the build and start command again from `deploy/compos
 ## Network notes
 
 - The app's certificate uses the TLS challenge, so Let's Encrypt must reach Traefik on port 443
-  directly. If another proxy ends TLS in front of Traefik, use the DNS challenge for the app too.
+  directly. If another proxy ends TLS in front of Traefik, [use the DNS challenge](#use-the-dns-challenge-for-the-app) for the app too.
   Then also change `TRUSTED_PROXY_HOPS`, and set Traefik's `forwardedHeaders.trustedIPs` to the
   addresses of that proxy.
-- If the server is only on a VPN, Let's Encrypt can't reach it, so use the DNS challenge for the app
-  too. ChatGPT on the web and Claude connectors
+- If the server is only on a VPN, Let's Encrypt can't reach it, so
+  [use the DNS challenge](#use-the-dns-challenge-for-the-app) for the app too. ChatGPT on the web and Claude connectors
   [won't work](../../explanation/self-hosting/teams.mdx#can-we-keep-it-behind-a-vpn).
 - If you publish `AAAA` records, set `enable_ipv6: true` on the default network. Without it, Docker
   can hide the addresses of IPv6 clients, and they then share one rate limit.
 
+### Use the DNS challenge for the app
+
+In `compose.yaml`, change `certResolver` to `content` for the `app` router. The credentials in `dns.env`
+must then cover the app's domain too.
+
 ## Backups
 
-Back up the `files` volume and the SQLite database in `data`. Follow the
-[SQLite backup instructions](./storage.mdx#back-up-the-database-and-files) before copying a live database.
+Back up the `files` volume, the SQLite database in `data`, and your `.env` and `dns.env` files, which
+hold secrets. Copying the database while the server runs can lose writes, so make a copy with SQLite first:
+
+```sh
+docker compose exec server /nodejs/bin/node -e "
+  require('node:fs').rmSync('/data/backup.db', { force: true });
+  new (require('node:sqlite').DatabaseSync)('/data/diorama.db').exec(\"VACUUM INTO '/data/backup.db'\");
+"
+docker compose cp server:/data/backup.db .
+```

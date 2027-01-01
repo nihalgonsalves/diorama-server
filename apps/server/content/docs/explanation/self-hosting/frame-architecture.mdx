@@ -48,7 +48,7 @@ exact order.
 3. The view accepts only the first response matching its latest nonce. It passes the hash to
    `bootstrap_diorama_view` for a single-use URL.
 4. The frame loads that URL. The content server verifies the secret against the hash, sets a
-   partitioned grant cookie and redirects to the page.
+   partitioned grant cookie, and redirects to the page.
 
 The secret ties the URL to the browser that started sign-in. The nonce matters because the page and
 `begin` share a frame and origin. A page can ask the view to sign in again when its grant expires,

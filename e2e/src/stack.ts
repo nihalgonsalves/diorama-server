@@ -90,7 +90,6 @@ export const emailFinders = Array.from(
   (_, index) => `finder-${String(index)}@example.com`,
 );
 
-/** The home page demo's people, for the docs' screenshots. */
 export const demoPeople = {
   maya: "maya@example.com",
   jo: "jo@example.com",

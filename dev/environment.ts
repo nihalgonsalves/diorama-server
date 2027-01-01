@@ -85,7 +85,7 @@ const table = (scope: Scope) => [
     .map((row) => row.line),
 ];
 const lines = [
-  "These settings apply to the Node servers. See [Domains and network](./network.mdx), [Sign-in](../../how-to/self-hosting/sign-in.mdx) and [Storage](../../how-to/self-hosting/storage.mdx) for requirements that span several settings.",
+  "These settings apply to the Node servers. See [Domains and network](./network.mdx), [Sign-in](../../how-to/self-hosting/sign-in.mdx), and [Storage](../../how-to/self-hosting/storage.mdx) for requirements that span several settings.",
   "",
   "## Common",
   "",

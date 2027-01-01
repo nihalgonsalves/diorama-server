@@ -35,7 +35,7 @@ const { emailsFromOnePerson, emailsToOneAddress } = invitationLimits;
 
 await writeDocsPage("reference/limits.mdx", {
   title: "Limits",
-  description: "How much a diorama, its data and an organisation can hold.",
+  description: "How much a diorama, its data, and an organisation can hold.",
   generator: "limits.ts",
   body: `These limits are fixed.
 

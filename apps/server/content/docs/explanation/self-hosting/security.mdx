@@ -8,7 +8,7 @@ A page runs code written by its editors with the rights of whoever opens it. We
 one diorama. **Editors can read anything you enter**, including data hidden from other viewers.
 
 We trust the server operator, the sign-in provider and its admins, and Cloudflare on Workers. We
-treat other sites, anonymous visitors, the next person using a shared browser and anyone with a
+treat other sites, anonymous visitors, the next person using a shared browser, and anyone with a
 stolen token as potential attackers. We trust members only within their roles and apps only within
 the access you grant. Even your own agent can be misled.
 
@@ -56,19 +56,19 @@ period.
   a separate checkbox, which starts unticked.
 - **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
   own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
-  audience and number of dioramas of the spaces they can use. They can also see the number of people
-  in the org, and the names and sizes of their own groups. Creating or changing a space needs a
-  browser session on the app origin; apps can't do it. Any app that you connect can see what you can
-  see about spaces, and can list the dioramas in the ones you can use.
+  audience, and number of dioramas of the spaces they can use. They can also see the number of
+  people in the org, and the names and sizes of their own groups. Creating or changing a space needs
+  a browser session on the app origin; apps can't do it. Any app that you connect can see what you
+  can see about spaces, and can list the dioramas in the ones you can use.
 - **Moving.** People can move a diorama that they own or manage to a space they can use, or to their
   own library. This needs a browser session on the app origin, with one exception: an app that you
   allowed to share and move from chat can make any move that you can. A move ends all other sharing,
   including invitations and pending proposals. Everyone in the new space can read its comments, old
-  versions and page data limited to owners. Whoever moves a diorama to their own library becomes its
-  owner, so they can share it or delete it permanently. The activity log doesn't record moves.
+  versions, and page data limited to owners. Whoever moves a diorama to their own library becomes
+  its owner, so they can share it or delete it permanently. The activity log doesn't record moves.
 - **Admins.** In a team org, admins can also create a space for any group, rename spaces, and choose
   who can use each one. Everyone they choose is a manager of the space's dioramas. Admins can see
-  every space's name, audience and number of dioramas, and the names and sizes of groups. Being an
+  every space's name, audience, and number of dioramas, and the names and sizes of groups. Being an
   admin doesn't let them open a space's dioramas, but they can give themselves access by changing
   the audience to one that they are in. Personal orgs have no admin pages.
 - **Activity log.** It records who created or renamed a space or changed its audience, and when.
@@ -112,7 +112,7 @@ one click. Other people's dioramas keep your shared page data without your name.
 
 ## When does access end?
 
-Once a session, app grant or role ends, the next request fails. Open pages stop within about a
+Once a session, app grant, or role ends, the next request fails. Open pages stop within about a
 minute. A page data write already underway can finish, with no fixed deadline.
 
 When an admin changes a space's audience, people who lose access through it can't open its dioramas
@@ -135,7 +135,7 @@ Losing access at the sign-in provider has different consequences.
   ID token, access can last up to 30 days. A page that is already open can keep using its page data
   for up to 12 hours if the app isn't open too.
 - **`hosted`.** We check Google or GitHub only at sign-in. Losing the account or revoking access
-  there leaves browsers and apps connected until 30 days of inactivity, sign-out or disconnection.
+  there leaves browsers and apps connected until 30 days of inactivity, sign-out, or disconnection.
 
 Comment webhooks can continue for up to 24 hours without a provider check.
 
@@ -147,8 +147,8 @@ exposure.
 
 ## What can a page reach?
 
-- **Isolation.** A page can't act as you in the app, another diorama or the chat.
-- **No leaks.** Pages can send data out only through approved CDNs, links and navigation, with two
+- **Isolation.** A page can't act as you in the app, another diorama, or the chat.
+- **No leaks.** Pages can send data out only through approved CDNs, links, and navigation, with two
   known browser exceptions. Safari allows arbitrary destinations via WebRTC and
   `<link rel="preconnect">`. Chromium before 152 also allows WebRTC.
 

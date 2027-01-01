@@ -1,7 +1,7 @@
 ## Every page
 
 Start with the doctype, or the page renders in quirks mode and can't shrink to fit in chats.
-Listings take the diorama's title, description and thumbnail from index.html:
+Listings take the diorama's title, description, and thumbnail from index.html:
 
 ```html
 <!doctype html>
@@ -12,12 +12,12 @@ Listings take the diorama's title, description and thumbnail from index.html:
 
 - **Title and description:** give every page both. The description is one sentence.
 - **Thumbnail:** without an og:image, it's a card with the title and description, cut to a few
-  lines, so say first what the page is for. Where a picture says more, such as for a chart, a game
+  lines, so say first what the page is for. Where a picture says more, such as for a chart, a game,
   or a visual design, add an og:image that shows the page's subject rather than repeating its title.
   It's a {{thumbnailFormats}} file of the diorama at a path relative to index.html, at
   most {{thumbnailMib}} MiB, ideally 1200×630, such as an SVG you write. Everyone who can open the
   diorama sees it, so keep out page data that only some of them may read.
-- **Reserved names:** _diorama, _headers and _redirects are reserved in the main folder. A publish
+- **Reserved names:** _diorama, _headers, and _redirects are reserved in the main folder. A publish
   with one fails.
 - **Folders:** a folder's index.html opens at /folder/. /folder redirects there.
 - **Missing pages:** a 404.html next to the main index.html shows for addresses with no file. It can
@@ -64,13 +64,13 @@ with no error on the page.
 - **Stylesheets:** inline, or its own files{{styleHosts}}. Inline one from any other host, or
   publish it as one of the diorama's files.
 - **Fonts:** its own files or data: URIs{{fontHosts}}.
-- **Images, audio and video:** its own files, data: or blob: URIs{{mediaHosts}}. Other remote images
-  don't load, even ones a library's stylesheet names.
-- **Files from another host:** a script, stylesheet, image, audio or video file loads only if the
+- **Images, audio, and video:** its own files, data: or blob: URIs{{mediaHosts}}. Other remote
+  images don't load, even ones a library's stylesheet names.
+- **Files from another host:** a script, stylesheet, image, audio, or video file loads only if the
   host sends `Cross-Origin-Resource-Policy: cross-origin`, or if the host allows CORS and the tag
   has `crossorigin`.{{hostTips}}
-- **fetch, XMLHttpRequest, EventSource and WebSocket:** its own files and page data{{connectHosts}}.
-  Libraries such as Pyodide can fetch their own files from these hosts.
+- **fetch, XMLHttpRequest, EventSource, and WebSocket:** its own files and page
+  data{{connectHosts}}. Libraries such as Pyodide can fetch their own files from these hosts.
 - **Workers:** from its own files or blob: URLs.
 - **iframes:** its own files only. Framed pages can use `diorama` too.
 - **Forms** submit only to the diorama's own files. To use a form's values, handle submit in script,
@@ -179,7 +179,7 @@ it, so handle a rejection, for example by showing the text to select.
 ### Full screen and pointer lock
 
 `element.requestFullscreen()` fills the whole screen with one element, such as a slide. A click must
-start it. For a slideshow, a game or a video, offer it with a button such as "Present". Show the
+start it. For a slideshow, a game, or a video, offer it with a button such as "Present". Show the
 button only if `document.fullscreenEnabled` is true, and handle a rejected promise. It works when
 the diorama is open in a browser. Some chats refuse it, including Claude's. A chat's own control to
 expand the diorama fills only the chat's window.
@@ -291,7 +291,7 @@ Failures reject with an error whose `code` says why:
 | forbidden      | The rules don't allow it                                            |
 | too-large      | The document is over {{documentKib}} KiB                            |
 | quota-exceeded | The data is full, as below                                          |
-| rate-limited   | Too many writes, requests or calls at once, as below                |
+| rate-limited   | Too many writes, requests, or calls at once, as below               |
 | invalid        | The call isn't valid                                                |
 | unavailable    | The server can't be reached, or the person's access ended           |
 
@@ -324,8 +324,8 @@ const { docs, size, empty, hasMore } = await db
 - **hasMore** is true if matching documents were left out: the page must then show that the list is
   incomplete. There is no paging: split data that could grow past it into several collections, such
   as one per board or month.
-- **Filters** are `==`, `!=`, `<`, `<=`, `>`, `>=`, `in` and `array-contains` on top-level fields,
-  at most {{filters}}, with texts of at most {{filterCharacters}} characters. `<`, `<=`, `>` and
+- **Filters** are `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, and `array-contains` on top-level fields,
+  at most {{filters}}, with texts of at most {{filterCharacters}} characters. `<`, `<=`, `>`, and
   `>=` only match values of the same type.
 - **Order:** `orderBy(field, "desc")` sorts in reverse. Ties sort by path.
 - **Times:** the names $createdAt and $updatedAt sort and filter by the server's times, such as
@@ -348,7 +348,7 @@ a code if it ends for good. Brief disconnects reconnect by themselves.
 
 `db.user` is the viewer: { id, name, role }.
 
-- **Roles** are viewer, commenter, editor and owner, each including the ones before it. A space can
+- **Roles** are viewer, commenter, editor, and owner, each including the ones before it. A space can
   own a diorama. Everyone who can use the space then has the role owner here, and what these rules
   say about the owner is true of each of them.
 - **Private data:** documents under "data/users/{db.user.id}/" are theirs alone, hidden even from
@@ -376,8 +376,8 @@ A publish with an invalid one fails with a message starting "diorama.json:", and
 published. It's served like the other files, so keep nothing secret in it. The rules of the
 diorama's latest version apply to all its versions.
 
-- Each rule sets read, write (set, update and delete) or both, naming the least role allowed at and
-  under its path. For each of read and write, the longest matching rule that sets it decides.
+- Each rule sets read, write (set, update, and delete) or both, naming the least role allowed at,
+  and under its path. For each of read and write, the longest matching rule that sets it decides.
 - Read rules go on collections and cover their documents, so a query's results are all readable or
   none.
 - A "{self}" segment matches every user's id but gives its access only to the user whose id it is;
@@ -399,7 +399,7 @@ Everyone reads, editors change:
 [{ "path": "posts", "read": "viewer", "write": "editor" }]
 ```
 
-One document per person, such as a vote, an RSVP or a profile, that everyone reads and only its
+One document per person, such as a vote, an RSVP, or a profile, that everyone reads and only its
 person writes. The page writes `db.doc("votes/" + db.user.id)` and counts votes with a query on
 "votes":
 
@@ -424,8 +424,8 @@ approval.
 
 - If there is a propose_sharing tool, it asks the owner to approve new viewers and commenters.
 - The owner can always change access in the browser: the diorama's share_url opens a dialog for it.
-  There they can give people in their organisation, or everyone in it, the role of viewer, commenter
-  or editor.
+  On a team's server, they can make members, or everyone in the organisation, viewers, commenters,
+  or editors. On other servers, they can invite people by email as viewers or commenters.
 - If the owner asks to share it, propose sharing or give them that link.
 - If a space owns the diorama, the space decides who can open it, and nobody can share it.
 

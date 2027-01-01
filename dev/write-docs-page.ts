@@ -2,7 +2,13 @@ import { writeFile } from "node:fs/promises";
 
 import { format } from "oxfmt";
 
-const docs = new URL("../apps/server/content/docs/", import.meta.url);
+export const docs = new URL("../apps/server/content/docs/", import.meta.url);
+
+export const writeFormattedDocs = async (path: string, content: string) => {
+  const result = await format(path, content, { proseWrap: "always" });
+  if (result.errors.length) throw new AggregateError(result.errors, `Could not format ${path}`);
+  await writeFile(new URL(path, docs), result.code);
+};
 
 export const writeDocsPage = async (
   path: string,
@@ -23,7 +29,5 @@ ${path.endsWith(".mdx") ? `{/* ${notice} */}` : `<!-- ${notice} -->`}
 
 ${body}
 `;
-  const result = await format(path, page, { proseWrap: "always" });
-  if (result.errors.length) throw new AggregateError(result.errors, `Could not format ${path}`);
-  await writeFile(new URL(path, docs), result.code);
+  await writeFormattedDocs(path, page);
 };

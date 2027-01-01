@@ -4,11 +4,11 @@ import {
   guideTitle,
   type InstructionStep,
   type McpServerInfo,
-  opensInstalledApp,
   type SupportedApp,
   supportedApps,
 } from "../shared/supported-apps.ts";
 
+import { factLabels, factsFor } from "./app-facts.ts";
 import { type DocsAudience, findDocsPage, resolveDocsHref } from "./source.ts";
 
 const codeBlock = (code: string) => `\`\`\`\n${code}\n\`\`\``;
@@ -24,18 +24,12 @@ const stepMarkdown = ({ heading, text, copy, open }: InstructionStep) =>
     open && `[${open.label}](${open.url})`,
   );
 
-const factsMarkdown = ({ name, shows, connect, guide }: SupportedApp, server: McpServerInfo) =>
-  [
-    shows === "in-chat" ? "Dioramas open in the chat" : "Dioramas open in your browser",
-    ...(guide.linkOnlyIn ?? []).map((place) => `${place}: dioramas open in your browser`),
-    ...guide.worksIn.map((place) => `Works in: ${place}`),
-    ...(guide.notIn ?? []).map((place) => `Doesn’t work in: ${place}`),
-    ...(guide.before ?? []).map((step) => `Before you start: ${step}`),
-    ...(connect.type === "link" && opensInstalledApp(connect.urlFor(server))
-      ? [`Before you start: The link needs ${name} installed`]
-      : []),
-  ]
-    .map((fact) => `- ${fact}`)
+const factsMarkdown = (app: SupportedApp, server: McpServerInfo) =>
+  factsFor(app, { server, connectsWith: "link" })
+    .map(({ kind, text }) => {
+      const label = factLabels[kind];
+      return label === undefined ? `- ${text}` : `- ${label}: ${text}`;
+    })
     .join("\n");
 
 const warningMarkdown = ({ title, points, link }: NonNullable<SupportedApp["guide"]["warning"]>) =>

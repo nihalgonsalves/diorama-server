@@ -25,10 +25,10 @@ In all Markdown files:
 
 Important: do not write verbose comments. They should only be used to explain truly confusing
 behaviour; anything better represented by more descriptive variable names, types, or function names
-(and similar) should be done that way instead. Delete comments that say what a field, limit or
+(and similar) should be done that way instead. Delete comments that say what a field, limit, or
 schema option means; don't reword them.
 
-Use “org” or “organisation” for the group that owns a diorama. Avoid “tenant” in code, UI and docs.
+Use “org” or “organisation” for the group that owns a diorama. Avoid “tenant” in code, UI, and docs.
 
 ## Code style
 
@@ -45,7 +45,7 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
   `Uint8Array` (`toBase64`/`fromBase64`) with `TextEncoder`/`TextDecoder` instead of `Buffer`, Web
   Crypto (`crypto.getRandomValues`, `crypto.randomUUID`), `fetch`/`Request`/`Response`,
   `AbortSignal.timeout`, `URL.canParse`, `Array.prototype.at`, `Object.groupBy`,
-  `Promise.withResolvers` and `using`/`await using`.
+  `Promise.withResolvers`, and `using`/`await using`.
 - No barrel files or `index.ts` re-exports. Packages export every module
   (`"exports": { "./*": "./src/*.ts" }`), so import from the file that defines a name, e.g.
   `@diorama-server/core/comments/comment-service`. Packages without TypeScript, such as
@@ -66,7 +66,7 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
 
 ## Security
 
-- Before you change an entry point, a trust boundary, or anything about sign-in, access or content
+- Before you change an entry point, a trust boundary, or anything about sign-in, access, or content
   isolation, read
   [the security model](apps/server/content/docs/explanation/self-hosting/security.mdx). However: the
   security model is not fixed. Simplicity is favoured over catching every single edge case.
@@ -86,7 +86,7 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
 
 - Target [Baseline widely available](https://web.dev/baseline) features plus browsers above about
   0.5% usage. In practice, that means the last two major iOS versions and evergreen Chrome, Edge,
-  Firefox and Safari on desktop and Android.
+  Firefox, and Safari on desktop and Android.
 - Security checks may rely on features in that set and fail closed in older browsers instead of
   falling back. For example, cookie-authenticated requests with unsafe methods need
   `Sec-Fetch-Site: same-origin`, and are refused without it.
@@ -100,9 +100,9 @@ Like `runtime.v1`, any further runtime additions (themes, etc) should use versio
 - Put several test files in one `vitest run` command, because each run starts its own containers.
 - Use the separate e2e stacks for Playwright. After testing, run
   `pnpm --filter @diorama-server/e2e stack:down`.
-- Run focused Chromium tests during development and one full e2e run at the end. After a small fix,
-  rerun only the affected tests. Include these limits when you brief subagents.
-- e2e tests check behaviour, not layout: no bounding box, overflow, height or position assertions.
+- Run focused Chromium tests during development. After a small fix, rerun only the affected tests.
+  Include these limits when you brief subagents.
+- e2e tests check behaviour, not layout: no bounding box, overflow, height, or position assertions.
   Check visual changes by looking, and take a screenshot only when you can't judge them otherwise.
 - No mocks unless strictly necessary: DBs are tested against the real thing. Use interfaces and
   fakes for external dependencies,
@@ -134,7 +134,7 @@ to CI.
 ### Cloudflare Local Explorer
 
 While the Workers e2e stacks run (`E2E_STORAGE=workers`), Wrangler's Explorer API gives access to
-their local Cloudflare services: D1, R2, Durable Objects and sent emails.
+their local Cloudflare services: D1, R2, Durable Objects, and sent emails.
 
 In the main checkout, it is at <http://localhost:4106/cdn-cgi/local/explorer/api> for the single
 stack and <http://localhost:4206/cdn-cgi/local/explorer/api> for the hosted one. Worktrees use other

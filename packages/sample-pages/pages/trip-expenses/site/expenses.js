@@ -98,7 +98,8 @@ const start = (db) => {
     byId("total").textContent = people.length
       ? `${show(total)} in all, ${show(total / people.length)} each`
       : "Add the people on the trip first.";
-    if (isIncomplete) byId("total").append(" (only the first 500 expenses are counted)");
+    if (isIncomplete)
+      byId("total").append(` (only the first ${expenses.length} expenses are counted)`);
 
     const payments = people.length ? paymentsFor(balances) : [];
     byId("payments").replaceChildren(
@@ -168,7 +169,9 @@ const start = (db) => {
   db.collection("expenses")
     .orderBy("$createdAt")
     .onSnapshot(({ docs, hasMore }) => {
-      expenses = docs.map(({ id, version, data }) => ({ ...data, id, version }));
+      expenses = docs
+        .filter(({ data }) => Number.isInteger(data.cents))
+        .map(({ id, version, data }) => ({ ...data, id, version }));
       isIncomplete = hasMore;
       render();
     }, stopped);

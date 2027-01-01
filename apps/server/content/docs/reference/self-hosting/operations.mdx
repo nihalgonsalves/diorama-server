@@ -1,13 +1,13 @@
 ---
 title: Operations
-description: Commands, secret rotation, health checks, telemetry and compatibility.
+description: Commands, secret rotation, health checks, telemetry, and compatibility.
 ---
 
 ## Image commands
 
 | Image command      | Responsibility                                       |
 | ------------------ | ---------------------------------------------------- |
-| `server` (default) | Web app, sign-in, API and MCP at `{APP_URL}/mcp`     |
+| `server` (default) | Web app, sign-in, API, and MCP at `{APP_URL}/mcp`    |
 | `content`          | Published pages and MCP Apps assets                  |
 | `migrate`          | Database migrations, run before either server starts |
 
@@ -36,5 +36,5 @@ at the collector because the servers export every trace.
 
 ## Compatibility
 
-Published pages and deployments can depend on `runtime.v1`, version 1 of `diorama.json`, URLs and
+Published pages and deployments can depend on `runtime.v1`, version 1 of `diorama.json`, URLs, and
 setting names. MCP tools can change between releases because clients read their definitions again.

@@ -14,7 +14,12 @@ import { docsMarkdownPath } from "../shared/docs.ts";
 import { documentTitle } from "../shared/document-title.ts";
 import { projectSiteUrl } from "../shared/project-site.ts";
 
-import { appGuideHeadings, AppGuides, appGuidesParentId, ServerAddress } from "./app-guides.tsx";
+import {
+  appGuideHeadings,
+  AppGuides,
+  connectPageAppsHeadingId,
+  ServerAddress,
+} from "./app-guides.tsx";
 import { Example } from "./example.tsx";
 import { MarkdownMark } from "./markdown-mark.tsx";
 import {
@@ -64,7 +69,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
   return (
     <DocsPage
       toc={toc.flatMap((item) =>
-        item.url === `#${appGuidesParentId}` ? [item].concat(appGuideHeadings) : item,
+        item.url === `#${connectPageAppsHeadingId}` ? [item].concat(appGuideHeadings) : item,
       )}
     >
       <PublicPageHead

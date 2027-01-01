@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Please report vulnerabilities privately. Don't open a public issue, discussion or pull request.
+Please report vulnerabilities privately. Don't open a public issue, discussion, or pull request.
 
 Please contact me using the email in my [GitHub profile](https://github.com/nihalgonsalves)
 

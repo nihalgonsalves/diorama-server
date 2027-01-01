@@ -27,7 +27,7 @@ export const sharedEnvSchema = z.object({
     .min(1)
     .max(64)
     .default("Diorama")
-    .describe("Name shown in the app, chats and MCP clients."),
+    .describe("Name shown in the app, chats, and MCP clients."),
   SERVER_SECRET: secretListSchema("SERVER_SECRET").describe("App secrets, newest first."),
   /** Exactly the reverse proxies in front of the server: too many lets clients choose their rate-limit address. */
   TRUSTED_PROXY_HOPS: z.coerce
@@ -48,7 +48,7 @@ export const sharedEnvSchema = z.object({
     .describe("Maximum days before an MCP client must sign in again (1–3650)."),
   DELETED_RETENTION_DAYS: daysSchema
     .prefault(30)
-    .describe("Days before permanent deletion of a page, versions, comments and data (1–3650)."),
+    .describe("Days before permanent deletion of a page, versions, comments, and data (1–3650)."),
   ...pageSourcesEnvSchema.shape,
   ...telemetryEnvSchema.shape,
   SOURCE_URL: httpUrlSchema()
@@ -57,7 +57,7 @@ export const sharedEnvSchema = z.object({
   PRIVACY_URL: httpUrlSchema()
     .optional()
     .describe(
-      "Link to your privacy policy, shown in the app, in invitation emails and before connecting an agent.",
+      "Link to your privacy policy, shown in the app, in invitation emails, and before connecting an agent.",
     ),
   TERMS_URL: httpUrlSchema()
     .optional()
