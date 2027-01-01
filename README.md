@@ -27,8 +27,8 @@ them.
   identity provider (OIDC).
 
 <picture>
-  <source srcset="apps/server/src/assets/screenshots/overview-dark.webp" media="(prefers-color-scheme: dark)">
-  <img src="apps/server/src/assets/screenshots/overview-light.webp" alt="The same page in a browser, with Goa in the lead and a plan for the weekend.">
+  <source srcset="apps/server/src/assets/screenshots/library-dark.webp" media="(prefers-color-scheme: dark)">
+  <img src="apps/server/src/assets/screenshots/library-light.webp" alt="A library with three pinned dioramas, the offsite vote, a party’s tasks, and a quarterly report, above trip expenses, a word game that Jo shared, and slides about tea.">
 </picture>
 
 ## Built on MCP

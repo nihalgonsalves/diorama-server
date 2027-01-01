@@ -1,10 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import type { Locator, Page } from "@playwright/test";
-import sharp from "sharp";
+import type { Locator } from "@playwright/test";
 
-import { appName } from "../src/app-name.ts";
 import { expect, test } from "../src/fixtures.ts";
 import { hostStyles, showInHost } from "../src/host.ts";
 import { publishSample } from "../src/sample-pages.ts";
@@ -12,19 +10,12 @@ import { shareDiorama } from "../src/sharing.ts";
 import { openSignedIn } from "../src/sign-in.ts";
 import { demoPeople } from "../src/stack.ts";
 
-const { maya, jo, zoe } = demoPeople;
+import { capture, showDefaultAppName } from "./capture.ts";
 
-const imagesDir = new URL("../../apps/server/src/assets/screenshots/", import.meta.url);
+const { maya, jo, zoe } = demoPeople;
 
 const offsiteDir = new URL("../../packages/sample-pages/pages/team-offsite/site/", import.meta.url);
 const themeFile = new URL("../../packages/design-tokens/styles/theme.css", import.meta.url);
-
-const showDefaultAppName = async (page: Page) => {
-  const shown = page.getByText(appName, { exact: true });
-  await shown.evaluate((element) => {
-    element.textContent = "Diorama";
-  });
-};
 
 const padding = 24;
 
@@ -41,25 +32,6 @@ const areaAround = async (...locators: Locator[]) => {
   const right = Math.max(...boxes.map((box) => box.x + box.width)) + padding;
   const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + padding;
   return { x, y, width: right - x, height: bottom - y };
-};
-
-const capture = async (
-  page: Page,
-  name: "chat" | "overview" | "comments",
-  clip?: Awaited<ReturnType<typeof areaAround>>,
-) => {
-  for (const colorScheme of ["light", "dark"] as const) {
-    /* oxlint-disable no-await-in-loop -- one page, in one colour scheme at a time */
-    await page.emulateMedia({ colorScheme });
-    const screenshot = await page.screenshot({
-      animations: "disabled",
-      ...(clip && { clip }),
-    });
-    await sharp(screenshot)
-      .webp({ lossless: true, effort: 6 })
-      .toFile(fileURLToPath(new URL(`${name}-${colorScheme}.webp`, imagesDir)));
-    /* oxlint-enable no-await-in-loop */
-  }
 };
 
 test("chat, overview and comments", async ({ page, browser, mcp }) => {

@@ -5,6 +5,8 @@ import { stacks } from "./src/stack.ts";
 /** Takes the docs' screenshots, in the single stack. */
 export default defineConfig({
   forbidOnly: true,
+  // The pictures share the same people.
+  workers: 1,
   use: { ignoreHTTPSErrors: true, baseURL: stacks.single.appUrl.href },
   reporter: "list",
   projects: [
