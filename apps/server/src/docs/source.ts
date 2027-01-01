@@ -1,11 +1,16 @@
-import type { Org } from "@diorama-server/core/orgs/org-store";
+import { type Org, orgKinds } from "@diorama-server/core/orgs/org-store";
 import type { Node, Root } from "fumadocs-core/page-tree";
 import { loader } from "fumadocs-core/source";
+import { pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
+import { z } from "zod";
 
 import { docsPath } from "../shared/docs.ts";
 
-const docs = defineDocs({ dir: "content/docs" });
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: { schema: pageSchema.extend({ onlyForOrgs: z.enum(orgKinds).optional() }) },
+});
 
 export const source = loader(docs.toFumadocsSource(), { baseUrl: docsPath });
 
@@ -19,9 +24,19 @@ export type DocsAudience = { orgKind: OrgKind; selfHostingDocsEnabled: boolean }
 
 const selfHostingFolder = "self-hosting";
 
-export const listedDocsSourceFor = ({ selfHostingDocsEnabled }: DocsAudience): typeof source => {
-  const isListed = ({ slugs }: { slugs: string[] }) =>
-    selfHostingDocsEnabled || slugs[0] !== selfHostingFolder;
+export const listedDocsSourceFor = ({
+  orgKind,
+  selfHostingDocsEnabled,
+}: DocsAudience): typeof source => {
+  const isListed = ({
+    slugs,
+    data,
+  }: {
+    slugs: string[];
+    data: { onlyForOrgs?: OrgKind | undefined };
+  }) =>
+    (data.onlyForOrgs === undefined || data.onlyForOrgs === orgKind) &&
+    (selfHostingDocsEnabled || slugs[0] !== selfHostingFolder);
   const listedNodes = (nodes: Node[]): Node[] =>
     nodes.flatMap((node) => {
       if (node.type === "folder") {

@@ -11,7 +11,7 @@
     "stack:up": "docker compose up --remove-orphans --detach --wait",
     "stack:down": "docker compose down",
     "check": "pnpm codegen && pnpm format:check && pnpm lint && tsc --build",
-    "codegen": "pnpm --recursive codegen && node dev/environment.ts && node dev/writing-pages.ts && node dev/limits.ts && node dev/database-schemas.ts",
+    "codegen": "pnpm --recursive codegen && node dev/environment.ts && node dev/writing-pages.ts && node dev/limits.ts && node dev/roles.ts && node dev/database-schemas.ts",
     "typecheck": "pnpm codegen && tsc --build",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "pnpm --filter @diorama-server/e2e test",

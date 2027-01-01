@@ -15,22 +15,22 @@ existing database**.
 - **`single`** (the default) is for one team that already has an identity provider.
 - **`hosted`** is for a public service where anyone can sign up.
 
-|                                  | `single`                                                                            | `hosted`                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Organisations                    | One, shared by all members                                                          | A personal one for each person                      |
-| Sign-in                          | Your OIDC provider                                                                  | Google, GitHub or both                              |
-| Who can join                     | A group, email domains, or everyone at your provider                                | Anyone with an account at an enabled provider       |
-| Share with                       | Members, or the whole organisation                                                  | Anyone, by email invitation                         |
-| Roles you can give               | Viewer, commenter, editor                                                           | Viewer, commenter                                   |
-| Spaces owned by a group          | Yes                                                                                 | No                                                  |
-| Guests from outside              | No                                                                                  | Up to 50 per diorama, including pending invitations |
-| Access checks at the provider    | About hourly, if the provider issues refresh tokens and returns ID tokens with them | Only at sign-in                                     |
-| File storage per organisation    | Unlimited                                                                           | 1 GiB                                               |
-| Page data per organisation       | Unlimited                                                                           | 256 MiB                                             |
-| Publishing per organisation      | Unlimited                                                                           | 500 attempts in 24 hours, including new drafts      |
-| Invitations each person can send | None                                                                                | 20 in 24 hours                                      |
-| Delete your own account          | No                                                                                  | Yes                                                 |
-| Sends email                      | No                                                                                  | Yes, for invitations and account notices            |
+|                                                | `single`                                                                            | `hosted`                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Organisations                                  | One, shared by all members                                                          | A personal one for each person                      |
+| Sign-in                                        | Your OIDC provider                                                                  | Google, GitHub or both                              |
+| Who can join                                   | A group, email domains, or everyone at your provider                                | Anyone with an account at an enabled provider       |
+| Share with                                     | Members, or the whole organisation                                                  | Anyone, by email invitation                         |
+| Roles you can give                             | Viewer, commenter, editor                                                           | Viewer, commenter                                   |
+| [Spaces](../using/spaces.mdx) owned by a group | Yes                                                                                 | No                                                  |
+| Guests from outside                            | No                                                                                  | Up to 50 per diorama, including pending invitations |
+| Access checks at the provider                  | About hourly, if the provider issues refresh tokens and returns ID tokens with them | Only at sign-in                                     |
+| File storage per organisation                  | Unlimited                                                                           | 1 GiB                                               |
+| Page data per organisation                     | Unlimited                                                                           | 256 MiB                                             |
+| Publishing per organisation                    | Unlimited                                                                           | 500 attempts in 24 hours, including new drafts      |
+| Invitations each person can send               | None                                                                                | 20 in 24 hours                                      |
+| Delete your own account                        | No                                                                                  | Yes                                                 |
+| Sends email                                    | No                                                                                  | Yes, for invitations and account notices            |
 
 [Limits](../using/limits.mdx) on the size of each diorama and its data apply in both modes.
 
