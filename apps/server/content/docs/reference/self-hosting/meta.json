@@ -1,5 +1,4 @@
 {
   "title": "Self-hosting",
-  "defaultOpen": true,
   "pages": ["environment", "network", "operations"]
 }
