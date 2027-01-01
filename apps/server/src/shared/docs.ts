@@ -1,3 +1,11 @@
 export const docsPath = "/docs";
 
 export const isDocsPath = (path: string) => path === docsPath || path.startsWith(`${docsPath}/`);
+
+const indexMarkdownPath = `${docsPath}/index.md`;
+
+export const docsMarkdownPath = (pagePath: string) =>
+  pagePath === docsPath ? indexMarkdownPath : `${pagePath}.md`;
+
+export const docsPagePath = (path: string) =>
+  path === indexMarkdownPath ? docsPath : path.replace(/\.md$/, "");

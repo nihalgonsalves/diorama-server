@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import type { Config } from "../config.ts";
 import type { SignUp } from "../modes/mode.ts";
+import { docsPath } from "../shared/docs.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
 import {
   appLabel,
@@ -54,6 +55,10 @@ ${supportedApps.map((app) => connectText(app, server)).join("\n")}
 
 - Call the tool \`page_guide\` before you write a page, then \`create_diorama\` to publish it.
 - A new diorama is private to the person. Only they can share it, or approve sharing it.
+
+## Documentation
+
+- [Documentation](${new URL(docsPath, config.publicUrl).href}): guides, reference and explanations. To get Markdown, request any page with \`Accept: text/markdown\`, or add \`.md\` to the address of a page below this one.
 `;
   return new Hono().get(llmsTxtPath, (c) =>
     c.text(body, 200, { "cache-control": "public, max-age=3600" }),

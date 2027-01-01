@@ -3,6 +3,7 @@ import type { Node, Root } from "fumadocs-core/page-tree";
 import { loader } from "fumadocs-core/source";
 import { pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
+import type { MDXComponents } from "mdx/types";
 import { z } from "zod";
 
 import { docsPath } from "../shared/docs.ts";
@@ -17,8 +18,8 @@ export const source = loader(docs.toFumadocsSource(), { baseUrl: docsPath });
 type OrgKind = Org["kind"];
 
 /** Pages read `props.orgKind` in `<show>`, to describe only the server that they are on. */
-export const getDocsPage = (slugs: string[], orgKind: OrgKind) =>
-  source.getPage(slugs, { props: { orgKind } });
+export const getDocsPage = (slugs: string[], orgKind: OrgKind, components?: MDXComponents) =>
+  source.getPage(slugs, { props: { orgKind, ...(components && { components }) } });
 
 export type DocsAudience = { orgKind: OrgKind; selfHostingDocsEnabled: boolean };
 

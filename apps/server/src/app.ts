@@ -53,6 +53,7 @@ import { createActivityData, createSpacesData } from "./routes/admin-page.ts";
 import { apiBodyLimit, apiErrorResponse, createApiHandler } from "./routes/api.ts";
 import { createAppIconRoutes } from "./routes/app-icons.ts";
 import { createDeletedData } from "./routes/deleted-page.ts";
+import { createDocsMarkdownRoute } from "./routes/docs-markdown.ts";
 import { createDownloadRoutes } from "./routes/downloads.ts";
 import { createDraftRoutes } from "./routes/drafts.ts";
 import { createIndexData, createSpaceLibraryData } from "./routes/index-page.ts";
@@ -343,6 +344,7 @@ export const createApp = ({
     createOpenRoutes({ config, requireSession: signInFirst, contentAccess, dioramasFor }),
   );
   app.route("/", createLlmsTxtRoute({ config, signUp: mode.signUp }));
+  app.route("/", createDocsMarkdownRoute({ config, orgKind: mode.orgKind }));
   app.get("/", browserSessions.loadSession, async (c) => {
     c.header("cache-control", "no-store");
     const { signedIn } = c.var;

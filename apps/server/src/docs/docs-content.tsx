@@ -2,11 +2,22 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import defaultMdxComponents, { createRelativeLink } from "fumadocs-ui/mdx";
 import { requestNotFound } from "waku/router/server";
 
+import { css, cx } from "#styled-system/css";
+import { flex } from "#styled-system/patterns";
+import { button } from "#styled-system/recipes";
+
 import { pageContext } from "../http/page-context.ts";
+import { docsMarkdownPath } from "../shared/docs.ts";
 import { documentTitle } from "../shared/document-title.ts";
 
 import { appGuideHeadings, AppGuides, appGuidesParentId, ServerAddress } from "./app-guides.tsx";
+import { MarkdownMark } from "./markdown-mark.tsx";
 import { getDocsPage, source } from "./source.ts";
+
+const styles = {
+  header: flex({ align: "start", justify: "space-between", gap: "4" }),
+  markdownLink: cx(button({ size: "icon", variant: "ghost" }), css({ flexShrink: "0" })),
+};
 
 export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
   const { appName, orgKind } = pageContext();
@@ -23,7 +34,19 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
       )}
     >
       <title>{documentTitle(page.data.title, appName)}</title>
-      <DocsTitle>{page.data.title}</DocsTitle>
+      <div className={styles.header}>
+        <DocsTitle>{page.data.title}</DocsTitle>
+        <a
+          className={styles.markdownLink}
+          href={docsMarkdownPath(page.url)}
+          target="_blank"
+          rel="noopener"
+          aria-label="View as Markdown"
+          title="View as Markdown"
+        >
+          <MarkdownMark />
+        </a>
+      </div>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
         <Content
