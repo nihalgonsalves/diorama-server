@@ -22,6 +22,7 @@
     "format:check": "oxfmt --check",
     "lint:oxlint": "oxlint",
     "lint:knip": "knip",
+    "lint:prose": "vale $(git ls-files '*.md' '*.mdx')",
     "lint:migrations": "pnpm --recursive db:check",
     "lint:foreign-keys": "node dev/foreign-key-indexes.ts"
   },

@@ -1,0 +1,7 @@
+extends: existence
+message: "Call the project 'diorama-server', not '%s'."
+level: error
+tokens:
+  - "[Dd]iorama [Ss]erver"
+  - "Diorama-[Ss]erver"
+  - "DioramaServer"
