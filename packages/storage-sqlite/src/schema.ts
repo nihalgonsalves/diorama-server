@@ -263,6 +263,7 @@ export const authorizationCodes = table(
     codeHash: text().primaryKey(),
     ...authorizationRequestColumns(),
     sharesFromChat: boolean().notNull().default(false),
+    sendsFeedback: boolean().notNull().default(true),
   },
   (row) => [
     membershipReference(row),
@@ -280,6 +281,7 @@ export const grants = table(
     clientId: text().notNull(),
     resource: text().notNull(),
     sharesFromChat: boolean().notNull().default(false),
+    sendsFeedback: boolean().notNull().default(true),
     connectionHash: text().notNull(),
     refreshTokenHash: text().notNull().unique(),
     previousRefreshTokenHash: text(),

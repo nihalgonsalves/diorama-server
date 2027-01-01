@@ -49,7 +49,7 @@ CREATE TABLE `authorization_codes` (
 	`code_challenge` text NOT NULL,
 	`state` text,
 	`resource` text NOT NULL,
-	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL, `sends_feedback` integer DEFAULT true NOT NULL,
 	CONSTRAINT `fk_authorization_codes_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_authorization_codes_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
@@ -415,7 +415,7 @@ CREATE TABLE `grants` (
 	`previous_refresh_token_hash` text,
 	`rotated_at` integer,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
-	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL, `sends_feedback` integer DEFAULT true NOT NULL,
 	CONSTRAINT `fk_grants_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_grants_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );

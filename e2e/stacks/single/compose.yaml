@@ -74,6 +74,7 @@ services:
       <<: *site
       PORT: 4101
       APP_NAME: Page & Stage
+      FEEDBACK_ENABLED: "true"
       ORG_NAME: Diorama E2E
       ORG_SLUG: e2e
       ORG_GROUP: staff

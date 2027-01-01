@@ -1,6 +1,6 @@
 import { css } from "#styled-system/css";
 
-export const pillStyle = css({
+export const pillStyles = css.raw({
   flexShrink: "0",
   paddingInline: "2",
   borderWidth: "regular",
@@ -11,3 +11,5 @@ export const pillStyle = css({
   fontSize: "text-xs",
   lineHeight: "text-xs",
 });
+
+export const pillStyle = css(pillStyles);

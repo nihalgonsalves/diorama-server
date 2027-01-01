@@ -90,7 +90,7 @@ const BrowserNotice = ({
 };
 
 export default async function ConsentPage() {
-  const { appName, privacyUrl, consent, data } = pageContext();
+  const { appName, privacyUrl, feedbackEnabled, consent, data } = pageContext();
   if (!consent) {
     requestNotFound();
     return null;
@@ -159,7 +159,12 @@ export default async function ConsentPage() {
             </a>
           </div>
         </CardRow>
-        <ConsentPermissions org={org} formId={formId} />
+        <ConsentPermissions
+          appName={appName}
+          org={org}
+          offersFeedback={feedbackEnabled}
+          formId={formId}
+        />
       </CardRows>
       <BrowserNotice
         appName={appName}

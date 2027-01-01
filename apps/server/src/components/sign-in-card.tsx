@@ -7,7 +7,7 @@ import { flex, hstack } from "#styled-system/patterns";
 import illustration from "../assets/diorama.svg?inline";
 import { type ClientName, clientLabel } from "../shared/connected-apps.ts";
 import { iconStyle } from "../shared/icon.ts";
-import { pillStyle } from "../shared/pill.ts";
+import { UnverifiedChip } from "../shared/unverified-chip.tsx";
 
 import { AppFrame } from "./app-page.tsx";
 
@@ -65,9 +65,6 @@ export const ClientInHeading = ({ client }: { client: ClientName }) => (
   <bdi>{client.type === "unnamed" ? "an unnamed app" : clientLabel(client)}</bdi>
 );
 
-export const UnverifiedPill = ({ client }: { client: ClientName }) =>
-  client.type === "verified-host" ? null : <span className={pillStyle}>Unverified</span>;
-
 const ConnectionIllustration = () => (
   <div className={styles.connection}>
     <span className={styles.party}>
@@ -106,7 +103,7 @@ export const SignInCard = ({
           </span>
         )}
         <h1 className={styles.heading}>{heading}</h1>
-        {client && <UnverifiedPill client={client} />}
+        {client && <UnverifiedChip client={client} />}
       </div>
       {children}
       {footnote !== undefined && <p className={styles.footnote}>{footnote}</p>}

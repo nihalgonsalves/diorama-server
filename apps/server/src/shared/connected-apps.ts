@@ -1,4 +1,3 @@
-import { inQuotes } from "@diorama-server/core/auth/display-names";
 import { z } from "zod";
 
 export const clientNameSchema = z.discriminatedUnion("type", [
@@ -12,9 +11,8 @@ export type ClientName = z.infer<typeof clientNameSchema>;
 export const clientLabel = (client: ClientName) => {
   switch (client.type) {
     case "verified-host":
-      return client.name;
     case "self-chosen":
-      return inQuotes(client.name);
+      return client.name;
     case "unnamed":
       return "Unnamed app";
     default:
@@ -27,9 +25,19 @@ export const connectedAppSchema = z.object({
   name: clientNameSchema,
   connections: z.int(),
   shares_from_chat: z.boolean(),
+  sends_feedback: z.boolean(),
   first_connected_at: z.string(),
   last_refreshed_at: z.string(),
 });
+
+export const changeAppPermissionsInputSchema = connectedAppSchema
+  .pick({ shares_from_chat: true, sends_feedback: true })
+  .partial()
+  .extend({ client_id: z.string().min(1) })
+  .refine(
+    (input) => input.shares_from_chat !== undefined || input.sends_feedback !== undefined,
+    "Give at least one permission",
+  );
 
 export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 

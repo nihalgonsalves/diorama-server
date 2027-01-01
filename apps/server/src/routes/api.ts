@@ -490,6 +490,17 @@ const createApiRouter = ({
           watch: (listener) => watchAccount(principal, listener),
         });
       }),
+      changePermissions: api.connectedApps.changePermissions.handler(
+        async ({ context, input, errors }) => {
+          if (input.sends_feedback !== undefined && !config.feedbackEnabled) {
+            throw errors.NOT_FOUND();
+          }
+          await oauthStore.changeClientPermissions(context.principal.id, input.client_id, {
+            ...(input.shares_from_chat !== undefined && { sharesFromChat: input.shares_from_chat }),
+            ...(input.sends_feedback !== undefined && { sendsFeedback: input.sends_feedback }),
+          });
+        },
+      ),
       disconnect: api.connectedApps.disconnect.handler(async ({ context, input }) =>
         oauthStore.disconnectClients(context.principal.id, { clientId: input.client_id }),
       ),

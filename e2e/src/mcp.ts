@@ -128,7 +128,7 @@ export const connectMcp = async (
     const page = await context.newPage();
     await page.goto(startAt.href);
     await target.signIn(page, login);
-    if (allowsSharing) await page.getByRole("checkbox").check();
+    if (allowsSharing) await page.getByRole("checkbox", { name: "Manage sharing" }).check();
     // Nothing listens on the redirect URL: the request only has to be seen, not answered.
     const callback = page.waitForRequest((request) => request.url().startsWith(defaultRedirectUrl));
     await page.getByRole("button", { name: "Allow" }).click();

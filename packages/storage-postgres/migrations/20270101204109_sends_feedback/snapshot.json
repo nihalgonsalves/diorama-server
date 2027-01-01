@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fb632d3d-e5e2-43f8-b427-5e6b19d948ea",
+  "prevIds": ["b580ae76-a037-486b-845f-495b581a1788"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "authorization_codes", "sends_feedback"],
+      "writes": [
+        "s|col|public.authorization_codes.sends_feedback",
+        "n|col|public.authorization_codes.sends_feedback",
+        "e|col|public.authorization_codes.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.authorization_codes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "grants", "sends_feedback"],
+      "writes": [
+        "s|col|public.grants.sends_feedback",
+        "n|col|public.grants.sends_feedback",
+        "e|col|public.grants.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.grants", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "grants",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

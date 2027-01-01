@@ -2,16 +2,20 @@
 
 import type { Org } from "@diorama-server/core/orgs/org-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plug } from "lucide-react";
+import { Check, Plug, X } from "lucide-react";
 import { useState } from "react";
 
+import { css, cx } from "#styled-system/css";
+import { hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { clientLabel, type ConnectedApp } from "../../shared/connected-apps.ts";
 import { emptyListStyle } from "../../shared/empty-list.tsx";
+import { iconStyle } from "../../shared/icon.ts";
 import { ItemRow } from "../../shared/item-row.tsx";
 import { pillStyle } from "../../shared/pill.ts";
 import { CardRows, Section } from "../../shared/section.tsx";
+import { UnverifiedChip } from "../../shared/unverified-chip.tsx";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
 import { ConfirmDialog } from "../confirm-dialog.tsx";
@@ -21,6 +25,31 @@ import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { notify } from "../toasts.tsx";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
+
+import { ManageAppDialog } from "./manage-app-dialog.tsx";
+
+const styles = {
+  permissions: css({
+    margin: "0",
+    marginTop: "1",
+    padding: "0",
+    listStyle: "none",
+  }),
+  permission: hstack({ gap: "1" }),
+  allowed: cx(iconStyle, css({ flexShrink: "0", color: "text-success" })),
+  refused: cx(iconStyle, css({ flexShrink: "0" })),
+};
+
+const Permission = ({ allowed, what }: { allowed: boolean; what: string }) => (
+  <li className={styles.permission}>
+    {allowed ? (
+      <Check className={styles.allowed} aria-hidden="true" />
+    ) : (
+      <X className={styles.refused} aria-hidden="true" />
+    )}
+    {allowed ? "Can" : "Can’t"} {what}
+  </li>
+);
 
 type Disconnecting = ConnectedApp | "all";
 
@@ -36,12 +65,14 @@ const activityOf = (app: ConnectedApp, now: Temporal.Instant, timeZone: string) 
 
 export const ConnectedApps = ({
   appName,
-  orgKind,
+  org,
+  offersFeedback,
   rendered,
   mcpUrl,
 }: {
   appName: string;
-  orgKind: Org["kind"];
+  org: Pick<Org, "kind" | "name">;
+  offersFeedback: boolean;
   rendered: Rendered<ConnectedApp[]>;
   mcpUrl: string;
 }) => {
@@ -54,6 +85,8 @@ export const ConnectedApps = ({
   const guard = useStolenClickGuard();
   const isHydrated = useIsHydrated();
   const [disconnecting, setDisconnecting] = useState<Disconnecting>();
+  const [managedId, setManagedId] = useState<string>();
+  const managed = apps.find(({ client_id }) => client_id === managedId);
   const disconnect = useMutation({
     mutationFn: async (which: Disconnecting) =>
       which === "all"
@@ -101,31 +134,34 @@ export const ConnectedApps = ({
               name={clientLabel(app.name)}
               tags={
                 <>
-                  {app.name.type === "self-chosen" && (
-                    <span className={pillStyle}>Unverified name</span>
-                  )}
+                  <UnverifiedChip client={app.name} />
                   {app.connections > 1 && (
                     <span className={pillStyle}>{app.connections} connections</span>
                   )}
-                  {app.shares_from_chat && (
-                    <span className={pillStyle}>
-                      {orgKind === "team" ? "Can share and move from chat" : "Can share from chat"}
-                    </span>
-                  )}
                 </>
               }
-              detail={activityOf(app, now, timeZone)}
+              detail={
+                <>
+                  {activityOf(app, now, timeZone)}
+                  <ul className={styles.permissions}>
+                    <Permission allowed={app.shares_from_chat} what="manage sharing" />
+                    {offersFeedback && (
+                      <Permission allowed={app.sends_feedback} what="send feedback" />
+                    )}
+                  </ul>
+                </>
+              }
               action={
                 <button
                   type="button"
                   className={button({ variant: "ghost" })}
-                  aria-label={`Disconnect ${clientLabel(app.name)}`}
+                  aria-label={`Manage ${clientLabel(app.name)}`}
                   disabled={!isHydrated}
                   onClick={() => {
-                    ask(app);
+                    setManagedId(app.client_id);
                   }}
                 >
-                  Disconnect
+                  Manage
                 </button>
               }
             />
@@ -133,6 +169,23 @@ export const ConnectedApps = ({
         </CardRows>
       )}
       <ConnectApp appName={appName} mcpUrl={mcpUrl} />
+      {managed && (
+        <ManageAppDialog
+          key={managed.client_id}
+          app={managed}
+          activity={activityOf(managed, now, timeZone)}
+          appName={appName}
+          org={org}
+          offersFeedback={offersFeedback}
+          onDisconnect={() => {
+            setManagedId(undefined);
+            ask(managed);
+          }}
+          onClose={() => {
+            setManagedId(undefined);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={disconnecting !== undefined}
         title={disconnecting !== undefined ? `Disconnect ${disconnectedLabel(disconnecting)}?` : ""}

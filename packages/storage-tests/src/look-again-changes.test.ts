@@ -337,6 +337,15 @@ const heardWrites: [write: string, hears: Heard[], prepare: Prepare][] = [
     },
   ],
   [
+    "changing an app's permissions",
+    ["owner account"],
+    async ({ owner }) => {
+      await Promise.all([connect(owner), connect(owner)]);
+      return async () =>
+        storage().oauth.changeClientPermissions(owner.id, "client", { sharesFromChat: true });
+    },
+  ],
+  [
     "disconnecting an app",
     ["owner account"],
     async ({ owner }) => {
@@ -441,6 +450,7 @@ const unheardWrites: [write: string, prepare: Prepare][] = [
         await storage().sessions.endSessions(owner.id, { allExceptIdHash: "none" });
         await storage().oauth.revokeGrant("client", { connectionHash: crypto.randomUUID() });
         await storage().oauth.disconnectClients(owner.id, "all");
+        await storage().oauth.changeClientPermissions(owner.id, "client", { sharesFromChat: true });
       },
   ],
   [

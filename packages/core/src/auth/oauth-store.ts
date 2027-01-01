@@ -10,7 +10,9 @@ export type AuthorizationRequest = {
 
 export type UserAuthorization = SignIn & { request: AuthorizationRequest };
 
-export type ApprovedAuthorization = UserAuthorization & { sharesFromChat: boolean };
+export type GrantPermissions = { sharesFromChat: boolean; sendsFeedback: boolean };
+
+export type ApprovedAuthorization = UserAuthorization & GrantPermissions;
 
 export type AccessTokenGrant = {
   grantId: string;
@@ -27,10 +29,9 @@ export type IssuedTokenHashes = {
   refreshTokenHash: string;
 };
 
-export type ConnectedClient = {
+export type ConnectedClient = GrantPermissions & {
   clientId: string;
   grants: number;
-  sharesFromChat: boolean;
   firstConnectedAt: Temporal.Instant;
   lastRefreshedAt: Temporal.Instant;
 };
@@ -61,14 +62,14 @@ export type OAuthStore = {
    * Evicts the user's oldest grants beyond `maxGrantsPerUser`.
    */
   createGrant: (
-    grant: SignIn & {
-      clientId: string;
-      resource: string;
-      connectionHash: string;
-      sharesFromChat: boolean;
-      limits: GrantLimits;
-      maxGrantsPerUser: number;
-    },
+    grant: SignIn &
+      GrantPermissions & {
+        clientId: string;
+        resource: string;
+        connectionHash: string;
+        limits: GrantLimits;
+        maxGrantsPerUser: number;
+      },
     tokens: IssuedTokenHashes,
   ) => Promise<
     | { type: "created"; accessTokenExpiresAt: Temporal.Instant }
@@ -94,6 +95,12 @@ export type OAuthStore = {
     of: { connectionHash: string } | { accessTokenHash: string },
   ) => Promise<void>;
   connectedClients: (userId: string) => Promise<ConnectedClient[]>;
+  /** Changes every grant of the client, and the codes it hasn't exchanged yet. */
+  changeClientPermissions: (
+    userId: string,
+    clientId: string,
+    permissions: Partial<GrantPermissions>,
+  ) => Promise<void>;
   disconnectClients: (userId: string, which: { clientId: string } | "all") => Promise<void>;
   getAccessToken: (tokenHash: string) => Promise<AccessTokenGrant | undefined>;
   /** For work that outlives a request, whose access token may have expired since. */

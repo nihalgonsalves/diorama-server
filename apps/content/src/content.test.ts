@@ -182,6 +182,7 @@ const signInToMcp = async (principal: OrgMember, maxGrantsPerUser = 10) => {
       connectionHash: hashSecret(generateSecret()),
       limits: { lifetime: ttl, startsAgainAt: "provider-confirmation" },
       sharesFromChat: false,
+      sendsFeedback: true,
       maxGrantsPerUser,
     },
     {

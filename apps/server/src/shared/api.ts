@@ -10,7 +10,7 @@ import {
   newCommentSchema,
   resolveCommentInputSchema,
 } from "./comments.ts";
-import { connectedAppSchema } from "./connected-apps.ts";
+import { changeAppPermissionsInputSchema, connectedAppSchema } from "./connected-apps.ts";
 import {
   dioramaIdInputSchema,
   dioramaSummarySchema,
@@ -394,12 +394,15 @@ export const apiContract = {
       .input(pagedInputSchema)
       .output(eventIterator(deletedListSchema)),
   },
-  /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
+  /** Not for views, whose procedures are MCP tools: only a person in their browser changes what apps may do. */
   connectedApps: {
     watch: procedure
       .route({ method: "GET", path: "/connected-apps/events" })
       .errors({ TOO_MANY_REQUESTS: {} })
       .output(eventIterator(z.array(connectedAppSchema))),
+    changePermissions: procedure
+      .route({ method: "PATCH", path: "/connected-apps/permissions", successStatus: 204 })
+      .input(changeAppPermissionsInputSchema),
     disconnect: procedure
       .route({ method: "POST", path: "/connected-apps/disconnect", successStatus: 204 })
       .input(z.object({ client_id: z.string().min(1) })),

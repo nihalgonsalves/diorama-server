@@ -74,6 +74,7 @@ export type PageContext = {
   accountDeletion: Mode["accountDeletion"];
   orgKind: Mode["orgKind"];
   selfHostingDocsEnabled: boolean;
+  feedbackEnabled: boolean;
   data: {
     index: IndexData;
     spaceLibrary: SpaceLibraryData;
@@ -217,6 +218,7 @@ export const createPages = ({
       accountDeletion: mode.accountDeletion,
       orgKind: mode.orgKind,
       selfHostingDocsEnabled: config.selfHostingDocsEnabled,
+      feedbackEnabled: config.feedbackEnabled,
       data: loggableData,
       consent,
       signIn,

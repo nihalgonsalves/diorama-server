@@ -89,6 +89,7 @@ services:
       TERMS_URL:
       LEGAL_NOTICE_URL:
       SELF_HOSTING_DOCS_ENABLED:
+      FEEDBACK_ENABLED:
       ORG_NAME:
       ORG_SLUG:
       ORG_EMAIL_DOMAINS:

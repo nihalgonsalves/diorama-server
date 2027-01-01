@@ -9,14 +9,16 @@ x-server-env: &server-env
   S3_ACCESS_KEY_ID: diorama-dev
   S3_SECRET_ACCESS_KEY: diorama-dev-secret
   OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry:18890
+  FEEDBACK_ENABLED: true
 
 x-hosted-site: &hosted-site
   APP_NAME: diorama.town
-  SELF_HOSTING_DOCS_ENABLED: "true"
+  SELF_HOSTING_DOCS_ENABLED: true
   APP_URL: https://hosted.localhost:4000
   CONTENT_URL: https://hosted-content.localhost:4002
   DATABASE_URL: &hosted-database file:///data/diorama.db
   S3_BUCKET: diorama-hosted
+  FEEDBACK_ENABLED: true
 
 services:
   postgres:

@@ -50,7 +50,8 @@ CREATE TABLE public.authorization_codes (
     state text,
     resource text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    shares_from_chat boolean DEFAULT false NOT NULL
+    shares_from_chat boolean DEFAULT false NOT NULL,
+    sends_feedback boolean DEFAULT true NOT NULL
 );
 
 CREATE TABLE public.browser_sessions (
@@ -247,7 +248,8 @@ CREATE TABLE public.grants (
     rotated_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    shares_from_chat boolean DEFAULT false NOT NULL
+    shares_from_chat boolean DEFAULT false NOT NULL,
+    sends_feedback boolean DEFAULT true NOT NULL
 );
 
 CREATE TABLE public.groups (
