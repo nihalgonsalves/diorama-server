@@ -1,4 +1,5 @@
-import { Pin } from "lucide-react";
+import { withoutQuotes } from "@diorama-server/core/auth/display-names";
+import { Box, Pin, UserRound } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 
@@ -6,7 +7,8 @@ import { css, cx } from "#styled-system/css";
 
 import type { dioramaSummarySchema } from "./diorama-tools.ts";
 import { focusRing } from "./focus-ring.ts";
-import { iconStyle } from "./icon.ts";
+import { iconStyle, inlineIconStyle } from "./icon.ts";
+import { pillStyle } from "./pill.ts";
 import { timeAgo } from "./time-ago.ts";
 import { TitleCard } from "./title-card.tsx";
 
@@ -157,15 +159,22 @@ const styles = {
     }),
   ),
   meta: css({
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: "2",
     color: "text-secondary",
     fontSize: "text-xs",
     lineHeight: "text-xs",
     "[data-layout=list] &": {
       gridArea: "meta",
+      flexWrap: "nowrap",
       whiteSpace: "nowrap",
       _narrow: { display: "none" },
     },
   }),
+  owner: cx(pillStyle, css({ maxWidth: "full", truncate: true })),
+  ownerKind: css({ srOnly: true }),
   pinned: css({ marginBottom: "6" }),
   heading: css({
     marginTop: "0",
@@ -175,6 +184,18 @@ const styles = {
     fontWeight: "semibold",
     color: "text-secondary",
   }),
+};
+
+const OwnerChip = ({ diorama }: { diorama: DioramaCard }) => {
+  const inSpace = diorama.space_id !== undefined;
+  const Icon = inSpace ? Box : UserRound;
+  return (
+    <span className={styles.owner}>
+      <Icon className={inlineIconStyle} aria-hidden="true" />
+      <span className={styles.ownerKind}>{inSpace ? "Space: " : "Owner: "}</span>
+      <bdi>{withoutQuotes(diorama.owner)}</bdi>
+    </span>
+  );
 };
 
 export const DioramaGrid = ({
@@ -230,9 +251,11 @@ export const DioramaGrid = ({
                   </span>
                   <span className={styles.description}>{diorama.description}</span>
                   <span className={styles.meta}>
-                    {showOwners && diorama.role !== "owner" && <>{diorama.owner} · </>}
-                    Version {diorama.current_version.number} · updated{" "}
-                    <time dateTime={diorama.updated_at}>{timeAgo(diorama.updated_at, now)}</time>
+                    {showOwners && diorama.role !== "owner" && <OwnerChip diorama={diorama} />}
+                    <span>
+                      Version {diorama.current_version.number} · updated{" "}
+                      <time dateTime={diorama.updated_at}>{timeAgo(diorama.updated_at, now)}</time>
+                    </span>
                   </span>
                 </span>
               </>
