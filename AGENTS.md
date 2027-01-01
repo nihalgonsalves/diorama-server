@@ -83,8 +83,8 @@ Use “org” or “organisation” for the group that owns a diorama. Avoid “
 ## Browser support
 
 - Target [Baseline widely available](https://web.dev/baseline) features plus browsers above about
-  0.5% usage: in practice the last two major iOS versions and evergreen Chrome, Edge, Firefox and
-  Safari on desktop and Android.
+  0.5% usage. In practice, that means the last two major iOS versions and evergreen Chrome, Edge,
+  Firefox and Safari on desktop and Android.
 - Security checks may rely on features in that set and fail closed in older browsers instead of
   falling back. For example, cookie-authenticated requests with unsafe methods need
   `Sec-Fetch-Site: same-origin`, and are refused without it.

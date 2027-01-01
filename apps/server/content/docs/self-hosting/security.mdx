@@ -56,10 +56,10 @@ period.
   a separate checkbox, which starts unticked.
 - **Spaces.** Anyone in a team org can create a space, for everyone in the org or for one of their
   own groups. Everyone who can use the space is a manager of its dioramas. People can see the name,
-  audience and number of dioramas of the spaces they can use, the number of people in the org, and
-  the names and sizes of their own groups. Creating or changing a space needs a browser session on
-  the app origin; apps can't do it. Any app that you connect can see what you can see about spaces,
-  and can list the dioramas in the ones you can use.
+  audience and number of dioramas of the spaces they can use. They can also see the number of people
+  in the org, and the names and sizes of their own groups. Creating or changing a space needs a
+  browser session on the app origin; apps can't do it. Any app that you connect can see what you can
+  see about spaces, and can list the dioramas in the ones you can use.
 - **Moving.** People can move a diorama that they own or manage to a space they can use, or to their
   own library. This needs a browser session on the app origin, with one exception: an app that you
   allowed to share and move from chat can make any move that you can. A move ends all other sharing,
@@ -116,9 +116,11 @@ Once a session, app grant or role ends, the next request fails. Open pages stop 
 minute. A page data write already underway can finish, with no fixed deadline.
 
 When an admin changes a space's audience, people who lose access through it can't open its dioramas
-or make new changes once the save finishes. Pages they have open stop within about a minute. Someone
-removed as an admin or from a group at the sign-in provider can keep the admin role or the group's
-access for as long as access can last in `single`, described below.
+or make new changes once the save finishes. Pages they have open stop within about a minute.
+
+Removal at the sign-in provider takes longer. Someone removed there as an admin, or from a group,
+can keep the admin role or the group's access for as long as access can last in `single`, described
+below.
 
 When someone moves a diorama, people who lose access can't open it or make new changes once the move
 finishes. Pages they have open stop within about a minute.

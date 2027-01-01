@@ -217,10 +217,9 @@ page shown and of what its policy blocks.
 
 ### New versions
 
-In the app and in chats, where the page is shown as the diorama rather than as one version, a newer
-version replaces it as soon as it's published, unless the page has unsaved data writes or a
-beforeunload handler that calls `event.preventDefault()`. The person is then offered the newer
-version instead.
+In the app and in chats, a page shown as the diorama, not as one version, is replaced by a newer
+version as soon as that's published. If the page has unsaved data writes, or a beforeunload handler
+that calls `event.preventDefault()`, the person is offered the newer version instead.
 
 Guard unsaved input that way, as on any site, and keep those handlers free of side effects: they
 also run when nothing is leaving. Opened on the diorama's own host instead, a page moves to the
@@ -279,8 +278,8 @@ await task.delete({ ifVersion });
 
 update needs a document that exists. Each call resolves to { version }.
 
-Versions count changes to all of the diorama's data, so a document's version can jump by more than
-one: never work it out.
+Versions count changes to all the diorama's data, so a document's version can jump by more than one:
+never work it out.
 
 A batch applies up to 50 writes all together or none:
 
@@ -361,7 +360,7 @@ a code if it ends for good. Brief disconnects reconnect by themselves.
 `db.user` is the viewer: { id, name, role }.
 
 - **Roles** are viewer, commenter, editor and owner, each including the ones before it. A space can
-  own a diorama: everyone who can use the space then has the role owner here, and what these rules
+  own a diorama. Everyone who can use the space then has the role owner here, and what these rules
   say about the owner is true of each of them.
 - **Private data:** documents under "data/users/{db.user.id}/" are theirs alone, hidden even from
   the owner, who can see only how much there is, and delete all of it.
@@ -435,9 +434,9 @@ A diorama starts private to its owner. No tool can change who can open it withou
 approval.
 
 - If there is a propose_sharing tool, it asks the owner to approve new viewers and commenters.
-- The owner can always change access in the browser, in a dialog that the diorama's share_url opens,
-  where they give people in their organisation, or everyone in it, the role of viewer, commenter or
-  editor.
+- The owner can always change access in the browser: the diorama's share_url opens a dialog for it.
+  There they can give people in their organisation, or everyone in it, the role of viewer, commenter
+  or editor.
 - If the owner asks to share it, propose sharing or give them that link.
 - If a space owns the diorama, the space decides who can open it, and nobody can share it.
 
