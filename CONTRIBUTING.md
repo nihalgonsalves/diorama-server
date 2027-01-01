@@ -83,7 +83,7 @@ Show the interface with an `<Example>` that renders the real components with fic
 it stays current with the product. Use a screenshot only where components can't show it, such as a
 published page.
 
-To add a screenshot, capture it in `e2e/screenshots/docs.screenshots.ts`, list it in
+To add a screenshot, capture it in `e2e/screenshots`, list it in
 `apps/server/src/docs/screenshot.tsx`, and use `<Screenshot>` with a `name` and `alt`.
 `pnpm docs:screenshots` retakes them all, in light and dark. It needs Docker, and leaves the single
 e2e stack running.

@@ -1,5 +1,6 @@
 import { asMarkdown } from "fumadocs-core/server";
 
+import { type InstallGuide, installGuides } from "../browser/docs/install-guide-steps.ts";
 import {
   guideTitle,
   type InstructionStep,
@@ -53,6 +54,9 @@ const appGuideMarkdown = (app: SupportedApp, server: McpServerInfo) => {
   );
 };
 
+const installGuideMarkdown = ({ title, steps }: InstallGuide) =>
+  paragraphs(`### ${title}`, ...steps.map(stepMarkdown));
+
 /** Fumadocs writes a component as JSX unless it calls `asMarkdown`. */
 const markdownComponent = (markdown: string) => () => {
   asMarkdown();
@@ -63,6 +67,7 @@ const markdownComponents = (server: McpServerInfo) => ({
   Example: markdownComponent(""),
   Screenshot: markdownComponent(""),
   ServerAddress: markdownComponent(codeBlock(server.mcpUrl)),
+  InstallGuides: markdownComponent(paragraphs(...installGuides.map(installGuideMarkdown))),
   AppGuides: markdownComponent(
     paragraphs(...supportedApps.map((app) => appGuideMarkdown(app, server))),
   ),

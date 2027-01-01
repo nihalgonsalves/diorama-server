@@ -1,0 +1,241 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Devices</title>
+<link rel="stylesheet" href="tokens.css" />
+<style>
+  /* The devices' proportions are from https://github.com/picturepan2/devices.css */
+  body {
+    --casing: light-dark(var(--color-paper-ink), var(--color-stage-shadow));
+    --glass: light-dark(
+      rgb(from var(--color-paper) r g b / 25%),
+      rgb(from var(--color-paper) r g b / 15%)
+    );
+
+    position: relative;
+    width: 1120px;
+    height: 640px;
+    margin: 0;
+    overflow: hidden;
+    background: var(--color-stage);
+    font-family: var(--font-sans);
+  }
+
+  img {
+    display: block;
+  }
+
+  #laptop {
+    position: absolute;
+    top: 50px;
+    left: 46px;
+    width: 918px;
+  }
+
+  .lid {
+    position: relative;
+    box-sizing: border-box;
+    width: 766px;
+    height: 500px;
+    margin-inline: auto;
+    padding: 11px 11px 0;
+    border-radius: 25px 25px 0 0;
+    background: var(--casing);
+  }
+
+  .lid::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 80px;
+    height: 16px;
+    border-radius: 0 0 6px 6px;
+    background: var(--casing);
+    translate: -50% 0;
+  }
+
+  .desktop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 467px;
+    padding: 34px 0 14px;
+    border-radius: 13px 13px 0 0;
+    background: light-dark(var(--color-paper-lilac), var(--color-stage-light));
+  }
+
+  .base {
+    height: 26px;
+    margin-top: -12px;
+    position: relative;
+    border-radius: 0 0 18px 18px;
+    background: var(--color-stage-wire);
+  }
+
+  .base::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 148px;
+    height: 11px;
+    border-radius: 0 0 11px 11px;
+    background: var(--color-stage-shadow);
+    translate: -50% 0;
+  }
+
+  .window {
+    width: 560px;
+    overflow: hidden;
+    border-radius: 13px;
+    color: light-dark(var(--color-paper-ink), var(--color-paper));
+    background: light-dark(var(--color-paper), var(--color-paper-ink));
+    box-shadow: var(--shadow-md);
+  }
+
+  .title-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 36px;
+    padding-inline: 16px;
+    font-size: 15px;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .window-buttons {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    color: var(--color-stage-wire);
+    background: currentcolor;
+    box-shadow:
+      17px 0,
+      34px 0;
+  }
+
+  .window img {
+    width: 560px;
+    height: 308px;
+  }
+
+  .dock {
+    display: flex;
+    gap: 14px;
+    padding: 8px 14px;
+    border-radius: 18px;
+    background: light-dark(rgb(from var(--color-paper) r g b / 85%), var(--glass));
+  }
+
+  .dock img {
+    width: 44px;
+    border-radius: 11px;
+  }
+
+  #phone {
+    position: absolute;
+    top: 146px;
+    right: 46px;
+    box-sizing: border-box;
+    width: 222px;
+    height: 450px;
+    padding: 10px;
+    border: 3px solid var(--color-stage-wire);
+    border-radius: 35px;
+    background: var(--casing);
+    box-shadow: 0 0 0 6px var(--color-stage);
+  }
+
+  #phone::before {
+    content: "";
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    width: 60px;
+    height: 17px;
+    border-radius: 9px;
+    background: var(--casing);
+    translate: -50% 0;
+  }
+
+  .home-screen {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 50px 8px 8px;
+    border-radius: 23px;
+    color: var(--color-paper);
+    background: light-dark(var(--color-paper-purple), var(--color-stage-light));
+  }
+
+  .apps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px 0;
+    justify-items: center;
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+    line-height: 20px;
+    text-align: center;
+  }
+
+  .apps img {
+    width: 48px;
+    margin-inline: auto;
+    border-radius: 12px;
+  }
+
+  .other-apps {
+    display: flex;
+    justify-content: space-evenly;
+    padding: 10px 6px;
+    border-radius: 18px;
+    background: var(--glass);
+  }
+
+  .other-apps span {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: light-dark(
+      rgb(from var(--color-paper) r g b / 60%),
+      rgb(from var(--color-paper) r g b / 30%)
+    );
+  }
+</style>
+<div id="laptop">
+  <div class="lid">
+    <div class="desktop">
+      <div class="window">
+        <div class="title-bar"><span class="window-buttons"></span>Team offsite</div>
+        <picture>
+          <source srcset="page-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="page-light.png" alt="" />
+        </picture>
+      </div>
+      <div class="dock">
+        <img src="team-offsite.svg" alt="" />
+        <img src="task-board.svg" alt="" />
+        <img src="trip-expenses.svg" alt="" />
+        <img src="word-ladder.svg" alt="" />
+        <img src="quarterly-report.svg" alt="" />
+      </div>
+    </div>
+  </div>
+  <div class="base"></div>
+</div>
+<div id="phone">
+  <div class="home-screen">
+    <div class="apps">
+      <div><img src="team-offsite.svg" alt="" />Offsite</div>
+      <div><img src="task-board.svg" alt="" />Party</div>
+      <div><img src="trip-expenses.svg" alt="" />Expenses</div>
+      <div><img src="word-ladder.svg" alt="" />Ladder</div>
+      <div><img src="quarterly-report.svg" alt="" />Q3 report</div>
+    </div>
+    <div class="other-apps"><span></span><span></span><span></span></div>
+  </div>
+</div>

@@ -1,7 +1,7 @@
 import type { InstructionStep } from "../../shared/supported-apps.ts";
 import type { ManualInstallMethod } from "../install-web-app.ts";
 
-const stepsAfterOpening: Record<ManualInstallMethod, InstructionStep[]> = {
+export const stepsAfterOpening: Record<ManualInstallMethod, InstructionStep[]> = {
   "ios-safari": [
     {
       heading: "Tap “Share”",

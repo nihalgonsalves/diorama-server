@@ -4,6 +4,8 @@ import chatDark from "../assets/screenshots/chat-dark.webp";
 import chatLight from "../assets/screenshots/chat-light.webp";
 import commentsDark from "../assets/screenshots/comments-dark.webp";
 import commentsLight from "../assets/screenshots/comments-light.webp";
+import devicesDark from "../assets/screenshots/devices-dark.webp";
+import devicesLight from "../assets/screenshots/devices-light.webp";
 import libraryDark from "../assets/screenshots/library-dark.webp";
 import libraryLight from "../assets/screenshots/library-light.webp";
 import overviewDark from "../assets/screenshots/overview-dark.webp";
@@ -14,6 +16,7 @@ const images = {
   overview: { light: overviewLight, dark: overviewDark },
   library: { light: libraryLight, dark: libraryDark },
   comments: { light: commentsLight, dark: commentsDark },
+  devices: { light: devicesLight, dark: devicesDark },
 };
 
 const imageStyle = css({

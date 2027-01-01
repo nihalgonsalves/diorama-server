@@ -7,6 +7,7 @@ import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
+import { InstallGuides } from "../browser/docs/install-guides.tsx";
 import { VersionsExample } from "../browser/docs/versions-example.tsx";
 import { PublicPageHead } from "../components/public-page-head.tsx";
 import { pageContext } from "../http/page-context.ts";
@@ -100,6 +101,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
             AppGuides,
             ConsentExample: ReaderConsentExample,
             Example,
+            InstallGuides,
             MoveExample: ReaderMoveExample,
             Screenshot,
             ServerAddress,
