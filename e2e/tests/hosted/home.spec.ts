@@ -76,7 +76,9 @@ test("search engines and agents find the public pages", async ({ page, request }
 test("the docs and the home page link to each other", async ({ page }) => {
   await page.goto(appUrl.href);
   await page.getByRole("link", { name: "Self-host" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Choose a setup" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Self-hosted AI apps and pages for teams" }),
+  ).toBeVisible();
 
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
   await crumbs.getByRole("link", { name: "Docs" }).click();

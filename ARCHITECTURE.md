@@ -33,7 +33,7 @@ pages read, write and watch data shared across versions of the same diorama.
 
 In a chat, the MCP Apps view runs inside the host's sandbox. It frames a relay on the content
 domain, which in turn frames the version. This gives the host one fixed origin to allow. See
-[how MCP Apps display dioramas](apps/server/content/docs/explanation/self-hosting/frame-architecture.mdx)
+[why chats show dioramas in nested frames](apps/server/content/docs/explanation/self-hosting/frame-architecture.mdx)
 and the [security model](apps/server/content/docs/explanation/self-hosting/security.mdx).
 
 ## Organisations

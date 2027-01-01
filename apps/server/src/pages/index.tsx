@@ -133,7 +133,7 @@ const features: { icon: LucideIcon; text: string }[] = [
   { icon: MonitorDown, text: "Install it like any other app" },
   { icon: Lock, text: "Private until you invite people" },
   { icon: Shield, text: "Every page runs in its own sandbox" },
-  { icon: Server, text: "Self-host with your own SSO (OIDC)" },
+  { icon: Server, text: "Open source and self-hostable, with SSO" },
 ];
 
 const Band = ({
