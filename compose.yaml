@@ -12,6 +12,7 @@ x-server-env: &server-env
 
 x-hosted-site: &hosted-site
   APP_NAME: diorama.town
+  SELF_HOSTING_DOCS_ENABLED: "true"
   APP_URL: https://hosted.localhost:4000
   CONTENT_URL: https://hosted-content.localhost:4002
   DATABASE_URL: &hosted-database file:///data/diorama.db

@@ -1,4 +1,3 @@
-import type { Org } from "@diorama-server/core/orgs/org-store";
 import type { SortedResult } from "fumadocs-core/search";
 import { createFromSource } from "fumadocs-core/search/server";
 
@@ -6,14 +5,14 @@ import { pageContext } from "../http/page-context.ts";
 import { guideTitle, supportedApps } from "../shared/supported-apps.ts";
 
 import { appGuidesParentId } from "./app-guides.tsx";
-import { getDocsPage, source } from "./source.ts";
+import { type DocsAudience, getDocsPage, listedDocsSourceFor } from "./source.ts";
 
 const appHeadings = supportedApps.map((app) => ({ id: app.id, content: guideTitle(app) }));
 
-const searchFor = (orgKind: Org["kind"]) =>
-  createFromSource(source, {
+const searchFor = (audience: DocsAudience) =>
+  createFromSource(listedDocsSourceFor(audience), {
     buildIndex: async ({ url, slugs, data }) => {
-      const page = getDocsPage(slugs, orgKind);
+      const page = getDocsPage(slugs, audience.orgKind);
       if (!page) throw new Error(`No docs page at ${url}`);
       const { headings, contents } = await page.data.structuredData();
       const hasAppGuides = headings.some(({ id }) => id === appGuidesParentId);
@@ -30,7 +29,15 @@ const searchFor = (orgKind: Org["kind"]) =>
     },
   });
 
-const searches = { team: searchFor("team"), personal: searchFor("personal") };
+const searchesFor = (orgKind: DocsAudience["orgKind"]) => ({
+  withSelfHosting: searchFor({ orgKind, selfHostingDocsEnabled: true }),
+  withoutSelfHosting: searchFor({ orgKind, selfHostingDocsEnabled: false }),
+});
 
-export const searchDocs = async (query: string): Promise<SortedResult[]> =>
-  searches[pageContext().orgKind].search(query);
+const searches = { team: searchesFor("team"), personal: searchesFor("personal") };
+
+export const searchDocs = async (query: string): Promise<SortedResult[]> => {
+  const { orgKind, selfHostingDocsEnabled } = pageContext();
+  const { withSelfHosting, withoutSelfHosting } = searches[orgKind];
+  return (selfHostingDocsEnabled ? withSelfHosting : withoutSelfHosting).search(query);
+};

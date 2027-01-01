@@ -64,6 +64,12 @@ export const sharedEnvSchema = z.object({
   LEGAL_NOTICE_URL: httpUrlSchema()
     .optional()
     .describe("Link to your legal notice (Impressum), shown in the app."),
+  SELF_HOSTING_DOCS_ENABLED: z
+    .stringbool()
+    .default(false)
+    .describe(
+      "List the self-hosting guides in the sidebar and search of `/docs`. Their links work either way.",
+    ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
     .union([z.literal("none"), httpUrlSchema()], {
@@ -91,6 +97,7 @@ export const parseConfig = (env: Record<string, unknown>) => {
     privacyUrl: parsed.PRIVACY_URL,
     termsUrl: parsed.TERMS_URL,
     legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
+    selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED,
     nodeEnv: parsed.NODE_ENV,
     publicUrl,
     issuer: publicUrl.origin,
