@@ -155,7 +155,7 @@ export const ConnectAgents = (server: McpServerInfo) => (
         <p className={styles.label}>Then ask for a page</p>
         <p className={styles.text}>In a terminal, you get a link to open in your browser.</p>
         <div className={styles.field}>
-          <CopyField value="Make a diorama to plan my week." />
+          <CopyField kind="prompt" value="Make a diorama to plan my week." />
         </div>
       </div>
     </div>

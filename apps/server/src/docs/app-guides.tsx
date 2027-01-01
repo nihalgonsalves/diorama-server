@@ -1,5 +1,5 @@
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { Callout } from "fumadocs-ui/components/callout";
-import { Heading } from "fumadocs-ui/components/heading";
 import { Check, CircleAlert, ExternalLink, type LucideIcon, X } from "lucide-react";
 
 import { css, cx } from "#styled-system/css";
@@ -10,6 +10,7 @@ import { CopyField } from "../browser/copy-field.tsx";
 import { StepContent, StepList } from "../browser/step-list.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { iconStyle } from "../shared/icon.ts";
+import { setupPrompt } from "../shared/setup-prompt.ts";
 import {
   guideTitle,
   type McpServerInfo,
@@ -19,17 +20,10 @@ import {
 
 import { type AppFact, factLabels, factsFor, needsInstalledApp } from "./app-facts.ts";
 import { fileTransferHosts } from "./file-transfer-hosts.ts";
+import { Prompt } from "./prompt.tsx";
 
 const styles = {
-  guide: css({
-    // The same as the space that the heading's own margin leaves below the line.
-    marginTop: "8",
-    borderTopWidth: "regular",
-    borderTopStyle: "solid",
-    borderTopColor: "border-primary",
-  }),
-  header: flex({ wrap: "wrap", align: "baseline", justify: "space-between", columnGap: "4" }),
-  docsLink: css({ fontSize: "text-sm", lineHeight: "text-sm" }),
+  docsLink: css({ marginBlock: "4", fontSize: "text-sm", lineHeight: "text-sm" }),
   setup: cx("not-prose", flex({ direction: "column", gap: "6" })),
   facts: cx(
     "not-prose",
@@ -68,6 +62,10 @@ export const ServerAddress = () => (
   <div className="not-prose">
     <CopyField value={thisServer().mcpUrl} />
   </div>
+);
+
+export const SetupPrompt = ({ firstRequest }: { firstRequest: string }) => (
+  <Prompt>{setupPrompt(thisServer(), firstRequest)}</Prompt>
 );
 
 export const FileTransferHosts = () => (
@@ -120,20 +118,7 @@ const AppFacts = ({ app, server }: { app: SupportedApp; server: McpServerInfo })
 const AppGuide = ({ app, server }: { app: SupportedApp; server: McpServerInfo }) => {
   const { name, guide } = app;
   return (
-    <section className={styles.guide} aria-labelledby={app.id}>
-      <div className={styles.header}>
-        <Heading as="h3" id={app.id}>
-          {guideTitle(app)}
-        </Heading>
-        <a
-          className={styles.docsLink}
-          href={guide.docsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {name}’s documentation
-        </a>
-      </div>
+    <Accordion title={guideTitle(app)} id={app.id}>
       <AppFacts app={app} server={server} />
       {guide.warning && (
         <Callout type="warn" title={guide.warning.title}>
@@ -151,11 +136,22 @@ const AppGuide = ({ app, server }: { app: SupportedApp; server: McpServerInfo })
         <Setup app={app} server={server} />
         {guide.alternative && <StepContent step={guide.alternative(server)} />}
       </div>
-    </section>
+      <p className={styles.docsLink}>
+        <a href={guide.docsUrl} target="_blank" rel="noopener noreferrer">
+          {name}’s documentation
+        </a>
+      </p>
+    </Accordion>
   );
 };
 
 export const AppGuides = () => {
   const server = thisServer();
-  return supportedApps.map((app) => <AppGuide key={app.id} app={app} server={server} />);
+  return (
+    <Accordions>
+      {supportedApps.map((app) => (
+        <AppGuide key={app.id} app={app} server={server} />
+      ))}
+    </Accordions>
+  );
 };

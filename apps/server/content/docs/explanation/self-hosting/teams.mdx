@@ -31,7 +31,9 @@ computers, such as Claude Code, Codex, and VS Code.
 
 Apps that connect from their provider's cloud can't reach the server:
 
-- **ChatGPT on the web** can't use it.
+- **ChatGPT plugins** can't use it, in any ChatGPT app. ChatGPT
+  [needs a public HTTPS address](https://developers.openai.com/plugins/deploy/connect-chatgpt). You can
+  [add the server in Codex](../../how-to/connect.mdx#codex) instead.
 - **Claude connectors** can't use it, in any Claude app. Claude
   [connects from Anthropic's cloud](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
   even on the desktop. You can [add the server in Claude Code](../../how-to/connect.mdx#claude-code)

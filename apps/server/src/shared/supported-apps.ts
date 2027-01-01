@@ -76,8 +76,8 @@ export const supportedApps: readonly SupportedApp[] = [
         })}`,
     },
     guide: {
-      title: "Claude connector",
-      worksIn: ["Web, desktop and mobile", "Claude Code, with the same account"],
+      title: "Claude connector (web, desktop, and mobile)",
+      worksIn: ["Claude Code, with the same account"],
       linkOnlyIn: ["Claude Code in a terminal"],
       before: ["Team and Enterprise: an owner adds it first"],
       docsUrl:
@@ -142,8 +142,9 @@ export const supportedApps: readonly SupportedApp[] = [
       ],
     },
     guide: {
-      worksIn: ["ChatGPT on the web"],
-      notIn: ["Codex: add it there too"],
+      title: "ChatGPT (web, desktop, and mobile)",
+      worksIn: [],
+      notIn: ["Codex CLI and IDE extension: add it there too"],
       docsUrl: "https://developers.openai.com/api/docs/guides/custom-mcp-server",
     },
   },
@@ -167,7 +168,7 @@ export const supportedApps: readonly SupportedApp[] = [
     guide: {
       worksIn: ["CLI, IDE extension and ChatGPT desktop app"],
       linkOnlyIn: ["Codex CLI"],
-      notIn: ["ChatGPT on the web: add it there too"],
+      notIn: ["ChatGPT on the web and mobile: add it there too"],
       alternative: ({ appName, mcpUrl }) => ({
         heading: "Or edit the settings file",
         text: "Put this in ~/.codex/config.toml, then sign in as above.",

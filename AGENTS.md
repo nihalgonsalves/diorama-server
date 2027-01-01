@@ -23,6 +23,10 @@ In all Markdown files:
   setup changes.
 - Use oxford commas.
 
+In the docs and the app, make text that people will paste elsewhere, such as prompts, commands, and
+addresses, easy to copy. In the docs, a blockquote is a prompt and gets a copy button, so don't use
+one for anything else.
+
 Important: do not write verbose comments. They should only be used to explain truly confusing
 behaviour; anything better represented by more descriptive variable names, types, or function names
 (and similar) should be done that way instead. Delete comments that say what a field, limit, or

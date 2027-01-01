@@ -2,6 +2,7 @@ import { asMarkdown } from "fumadocs-core/server";
 import type { ReactNode } from "react";
 
 import { type InstallGuide, installGuides } from "../browser/docs/install-guide-steps.ts";
+import { setupPrompt } from "../shared/setup-prompt.ts";
 import {
   guideTitle,
   type InstructionStep,
@@ -75,6 +76,13 @@ const AccordionMarkdown = ({ title, children }: { title: string; children: React
   return [`### ${title}\n\n`, children];
 };
 
+const setupPromptMarkdown =
+  (server: McpServerInfo) =>
+  ({ firstRequest }: { firstRequest: string }) => {
+    asMarkdown();
+    return `> ${setupPrompt(server, firstRequest)}`;
+  };
+
 type DocsServer = McpServerInfo & Parameters<typeof fileTransferHosts>[0];
 
 const markdownComponents = (server: DocsServer) => ({
@@ -84,6 +92,7 @@ const markdownComponents = (server: DocsServer) => ({
   Screenshot: markdownComponent(""),
   FileTransferHosts: markdownComponent(paragraphs(...fileTransferHosts(server).map(stepMarkdown))),
   ServerAddress: markdownComponent(codeBlock(server.mcpUrl)),
+  SetupPrompt: setupPromptMarkdown(server),
   InstallGuides: markdownComponent(paragraphs(...installGuides.map(installGuideMarkdown))),
   AppGuides: markdownComponent(
     paragraphs(...supportedApps.map((app) => appGuideMarkdown(app, server))),

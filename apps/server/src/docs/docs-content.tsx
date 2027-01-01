@@ -22,9 +22,11 @@ import {
   connectPageAppsHeadingId,
   FileTransferHosts,
   ServerAddress,
+  SetupPrompt,
 } from "./app-guides.tsx";
 import { Example } from "./example.tsx";
 import { MarkdownMark } from "./markdown-mark.tsx";
+import { Prompt } from "./prompt.tsx";
 import {
   ReaderAccessExample,
   ReaderConsentExample,
@@ -103,6 +105,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
             Accordions,
             AccessExample: ReaderAccessExample,
             AppGuides,
+            blockquote: Prompt,
             ConsentExample: ReaderConsentExample,
             Example,
             FileTransferHosts,
@@ -110,6 +113,7 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
             MoveExample: ReaderMoveExample,
             Screenshot,
             ServerAddress,
+            SetupPrompt,
             td: TableCell,
             VersionsExample,
           }}

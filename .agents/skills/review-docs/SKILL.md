@@ -56,6 +56,9 @@ understand the consequences? Screen readers skip the interface inside `<Example>
 caption. For pages with custom components, check **View as Markdown** too. It omits examples and
 screenshots.
 
+Check that readers can copy what they need to paste elsewhere, such as prompts, commands, and
+addresses. Flag ones that are only quoted in a sentence or list.
+
 Where readers might struggle to recognise a control or result, consider showing it. Prefer
 [examples using real components](../../../CONTRIBUTING.md#examples-in-the-docs). Suggest a
 screenshot when the surrounding context matters and the components alone can't show it. Check that

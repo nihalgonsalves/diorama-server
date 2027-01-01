@@ -8,9 +8,11 @@ import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { type ConnectedApp, connectedAppNames } from "../../shared/connected-apps.ts";
+import { chooseAppDocsPath } from "../../shared/docs.ts";
 import { iconStyle } from "../../shared/icon.ts";
 import { listFormat } from "../../shared/locale.ts";
 import { cardRowsStyle, cardRowStyle, Section } from "../../shared/section.tsx";
+import { setupPrompt } from "../../shared/setup-prompt.ts";
 import { type McpServerInfo, supportedApps } from "../../shared/supported-apps.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
@@ -125,7 +127,21 @@ export const FirstDiorama = ({
                   </ConnectButton>
                 ))}
               </div>
-              <p className={styles.text}>Using another agent? Add this address.</p>
+              <p className={styles.text}>
+                Not sure which to choose?{" "}
+                <a href={chooseAppDocsPath} target="_blank" rel="noopener noreferrer">
+                  See where each one works
+                </a>
+                .
+              </p>
+              <p className={styles.text}>
+                Using a coding agent, such as Claude Code or Codex? Paste this to set it up.
+              </p>
+              <CopyField
+                kind="prompt"
+                value={setupPrompt(server, "Then ask me what to make first.")}
+              />
+              <p className={styles.text}>Using another app? Add this address.</p>
               <CopyField value={server.mcpUrl} />
             </div>
           </div>
@@ -140,7 +156,7 @@ export const FirstDiorama = ({
               </p>
               <div className={styles.prompts}>
                 {prompts.map((prompt) => (
-                  <CopyField key={prompt} value={prompt} />
+                  <CopyField key={prompt} kind="prompt" value={prompt} />
                 ))}
               </div>
             </>

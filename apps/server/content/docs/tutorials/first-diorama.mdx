@@ -3,12 +3,24 @@ title: Your first diorama
 description: Make a poll, vote in it, and undo a design change.
 ---
 
-[Connect an agent](../how-to/connect.mdx) if you haven't already. You'll use the same chat for
-each step. Your new diorama is private until you share it.
+You'll use the same chat for each step. Your new diorama is private until you share it.
+
+## Connect your agent
+
+If your agent is already connected, skip to [Make a poll](#make-a-poll).
+
+If you use a coding agent that can run commands, such as Claude Code or Codex, paste this prompt. It
+adds the server, tells you when to sign in, and then makes the poll in the next section. If you need
+to restart the agent, continue with [Make a poll](#make-a-poll) in a new chat.
+
+<SetupPrompt firstRequest="Then make a diorama called Friday lunch. Give me two blue buttons, Pizza and Tacos, and show a count beside each. Each click adds one vote. Save the counts in page data. Publish it and send me the link." />
+
+Chat apps, such as Claude and ChatGPT, can't add a server to themselves. For those and any other app,
+[connect it yourself](../how-to/connect.mdx), then continue here.
 
 ## Make a poll
 
-Ask your agent to publish a page.
+Ask your agent to publish a page, unless the prompt above already did.
 
 > Make a diorama called Friday lunch. Give me two blue buttons, Pizza and Tacos, and show a count
 > beside each. Each click adds one vote. Save the counts in page data. Publish it and send me the link.
