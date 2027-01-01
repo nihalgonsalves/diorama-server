@@ -469,9 +469,7 @@ const CommentCard = ({ comment }: { comment: CommentPhase }) => {
           <span key={phase}>
             <RevealedText
               text={
-                phase === "sent"
-                  ? "Claude is editing the page…"
-                  : "Claude: Done, it’s Copenhagen now."
+                phase === "sent" ? "Claude is editing the page…" : "Claude: Done, it’s Goa now."
               }
               by="word"
             />

@@ -232,7 +232,7 @@ const styles = {
 
 const replyTo = (comment: DemoState["comment"]) => {
   if (comment === "sent") return "Reading your comment…";
-  if (comment === "answered") return "Done, it’s Copenhagen now.";
+  if (comment === "answered") return "Done, it’s Goa now.";
   return undefined;
 };
 

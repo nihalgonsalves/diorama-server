@@ -34,10 +34,10 @@ test("a visitor votes on a page in the box, and someone else's vote follows", as
   const offsite = page.getByRole("region", { name: "Offsite" });
   await expect(offsite).toContainText("Maya, in Claude");
 
-  await offsite.getByRole("button", { name: "Lisbon" }).click();
-  await expect(offsite.getByRole("button", { name: "Lisbon" })).toHaveAttribute(
+  await offsite.getByRole("button", { name: "Berlin" }).click();
+  await expect(offsite.getByRole("button", { name: "Berlin" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(offsite.getByRole("button", { name: "Copenhagen" })).toContainText("2 votes");
+  await expect(offsite.getByRole("button", { name: "Goa" })).toContainText("2 votes");
 });

@@ -5,10 +5,10 @@ import { ArrowDown } from "lucide-react";
 import { css, cva, cx } from "#styled-system/css";
 import { hstack } from "#styled-system/patterns";
 
-import copenhagenHouses from "../../assets/offsite/copenhagen-houses.svg?inline";
-import copenhagenSky from "../../assets/offsite/copenhagen-sky.svg?inline";
-import lisbonHouses from "../../assets/offsite/lisbon-houses.svg?inline";
-import lisbonSky from "../../assets/offsite/lisbon-sky.svg?inline";
+import berlinHouses from "../../assets/offsite/berlin-houses.svg?inline";
+import berlinSky from "../../assets/offsite/berlin-sky.svg?inline";
+import goaHouses from "../../assets/offsite/goa-houses.svg?inline";
+import goaSky from "../../assets/offsite/goa-sky.svg?inline";
 
 import { CursorAim } from "./cursor-aim.tsx";
 import { useDemo } from "./demo-context.tsx";
@@ -18,16 +18,16 @@ import { personFill } from "./person-colors.ts";
 import { raising } from "./turning.ts";
 
 const places: { id: PlaceId; name: string }[] = [
-  { id: "lisbon", name: "Lisbon" },
-  { id: "copenhagen", name: "Copenhagen" },
-  { id: "lake-bled", name: "Lake Bled" },
+  { id: "berlin", name: "Berlin" },
+  { id: "goa", name: "Goa" },
+  { id: "new-york", name: "New York" },
 ];
 
 const layers = [
-  { image: lisbonSky, shows: "lisbon", isHouses: false },
-  { image: copenhagenSky, shows: "copenhagen", isHouses: false },
-  { image: lisbonHouses, shows: "lisbon", isHouses: true },
-  { image: copenhagenHouses, shows: "copenhagen", isHouses: true },
+  { image: berlinSky, shows: "berlin", isHouses: false },
+  { image: goaSky, shows: "goa", isHouses: false },
+  { image: berlinHouses, shows: "berlin", isHouses: true },
+  { image: goaHouses, shows: "goa", isHouses: true },
 ] as const;
 
 const voters: Voter[] = ["zoe", "ali", "sam", "kim", "jo", "maya", "you"];
