@@ -3,8 +3,7 @@
 import type { MoveDestinations } from "../../shared/moving.ts";
 import { destinationsIn, MoveDestinationPicker } from "../spaces/move-destinations.tsx";
 
-const moveDestinations: MoveDestinations = {
-  org_name: "Acme",
+const spacesToMoveTo: Omit<MoveDestinations, "org_name"> = {
   people: 24,
   groups: [{ id: "grp_design", name: "Design", people: 6, includes_you: true }],
   spaces: [
@@ -18,14 +17,15 @@ const moveDestinations: MoveDestinations = {
   ],
 };
 
-const destinations = destinationsIn(moveDestinations, "acme");
-
 const ignoreChoice = () => undefined;
 
-export const MoveExample = () => (
-  <MoveDestinationPicker
-    destinations={destinations}
-    destination={destinations.at(0)}
-    onChoose={ignoreChoice}
-  />
-);
+export const MoveExample = ({ orgName }: { orgName: string }) => {
+  const destinations = destinationsIn({ org_name: orgName, ...spacesToMoveTo }, "example");
+  return (
+    <MoveDestinationPicker
+      destinations={destinations}
+      destination={destinations.at(0)}
+      onChoose={ignoreChoice}
+    />
+  );
+};

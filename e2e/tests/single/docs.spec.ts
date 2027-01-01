@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-
+import { alice, expect, test } from "../../src/fixtures.ts";
+import { signIn } from "../../src/sign-in.ts";
 import { stacks } from "../../src/stack.ts";
 
 test("docs are Markdown for clients that prefer it", async ({ request }) => {
@@ -38,4 +38,22 @@ test("docs are HTML for browsers and for unknown pages", async ({ page, request 
 
   const missing = await request.get("/docs/missing", { headers: { accept: "text/markdown" } });
   expect(missing.status()).toBe(404);
+});
+
+test("examples show the reader's own details only while they're signed in", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await signIn(page, alice);
+  await page.goto("/docs/how-to/sharing");
+  const example = page.getByRole("figure");
+  await expect(example).toContainText("Everyone at Diorama E2E");
+  await expect(example).toContainText(alice);
+  await expect(example).toContainText("Jo");
+
+  await using visitor = await browser.newContext();
+  const visitorPage = await visitor.newPage();
+  await visitorPage.goto("/docs/how-to/sharing");
+  await expect(visitorPage.getByRole("figure")).toContainText("Everyone at Acme");
 });

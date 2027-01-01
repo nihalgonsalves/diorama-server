@@ -76,6 +76,9 @@ it stays current with the product. Use a screenshot only where components can't 
 published page. Markdown output and screen readers leave out what's inside an example, so the text
 around it must work alone.
 
+For signed-in readers, use their own name and organisation, but keep other people and spaces
+fictional. Real ones would look like access that they have.
+
 ## Inspect the local stack
 
 | Tool                             | Where to look                                                               |
