@@ -7,7 +7,7 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { expiresIn, isExpired, isLive } from "./columns.ts";
 import type { Database } from "./database.ts";
-import { valueFor } from "./expressions.ts";
+import { jsonText, valueFor } from "./expressions.ts";
 import { feedbackDetails, feedbackReports, users } from "./schema.ts";
 
 export const createPostgresFeedbackStore = (db: Database): FeedbackStore => ({
@@ -44,7 +44,7 @@ export const createPostgresFeedbackStore = (db: Database): FeedbackStore => ({
       : "report-missing";
   },
 
-  list: async ({ limit, offset }) => {
+  list: async ({ type, limit, offset }) => {
     const rows = await db
       .select({
         id: feedbackReports.id,
@@ -67,6 +67,7 @@ export const createPostgresFeedbackStore = (db: Database): FeedbackStore => ({
         and(eq(feedbackDetails.reportId, feedbackReports.id), isLive(feedbackDetails.expiresAt)),
       )
       .leftJoin(users, eq(users.id, feedbackDetails.userId))
+      .where(type && eq(jsonText(feedbackReports.report, "type"), type))
       .orderBy(desc(feedbackReports.createdAt), desc(feedbackReports.id))
       .limit(limit)
       .offset(offset);

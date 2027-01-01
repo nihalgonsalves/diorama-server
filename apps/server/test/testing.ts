@@ -332,6 +332,15 @@ export const callTool = async (client: Client, name: string, args: Record<string
 export const firstText = (result: Awaited<ReturnType<typeof callTool>>) =>
   z.array(z.object({ text: z.string() })).parse(result.content)[0]?.text;
 
+const viewErrorSchema = jsonCodec(z.object({ defined: z.boolean(), code: z.string() }));
+
+export const viewErrorIn = (result: Awaited<ReturnType<typeof callTool>>) => {
+  if (result.isError !== true || result.structuredContent !== undefined) {
+    throw new Error("Not an error for the view");
+  }
+  return viewErrorSchema.parse(firstText(result));
+};
+
 export const structured = async <T extends z.ZodType>(
   schema: T,
   client: Client,

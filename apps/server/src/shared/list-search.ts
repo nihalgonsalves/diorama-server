@@ -1,7 +1,9 @@
 import { type ListScope, listScopes } from "@diorama-server/core/dioramas/diorama-store";
-import { orgPath, spacePath } from "@diorama-server/core/orgs/org-paths";
+import { adminFeedbackPath, orgPath, spacePath } from "@diorama-server/core/orgs/org-paths";
 import type { Org } from "@diorama-server/core/orgs/org-store";
 import type { TypeId } from "@diorama-server/core/type-ids";
+
+import type { FeedbackSource } from "./feedback.ts";
 
 export type ListSearch = { query: string | undefined; scope: ListScope; archived: boolean };
 
@@ -32,21 +34,29 @@ export const scopeName = (scope: ListScope, orgName: string | undefined) => {
   return joined(label, detail);
 };
 
-const withSearch = <Path extends string>(
+export const pagedPath = <Path extends string>(
   path: Path,
-  { query, scope, archived }: ListSearch,
   page: number,
+  filters: Record<string, string> = {},
 ) => {
-  const params = new URLSearchParams();
-  if (query !== undefined) params.set("q", query);
-  if (scope !== "direct") params.set("scope", scope);
-  if (archived) params.set("archived", "true");
+  const params = new URLSearchParams(filters);
   if (page > 1) params.set("page", String(page));
   return params.size > 0 ? (`${path}?${params}` as const) : path;
 };
 
-export const pagedPath = <Path extends string>(path: Path, page: number) =>
-  page > 1 ? (`${path}?page=${page}` as const) : path;
+const withSearch = <Path extends string>(
+  path: Path,
+  { query, scope, archived }: ListSearch,
+  page: number,
+) =>
+  pagedPath(path, page, {
+    ...(query !== undefined && { q: query }),
+    ...(scope !== "direct" && { scope }),
+    ...(archived && { archived: "true" }),
+  });
+
+export const feedbackListPath = (orgSlug: string, from: FeedbackSource | undefined, page: number) =>
+  pagedPath(adminFeedbackPath(orgSlug), page, from && { from });
 
 export const listPath = (orgSlug: string, search: ListSearch, page = 1) =>
   withSearch(orgPath(orgSlug), search, page);

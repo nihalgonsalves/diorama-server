@@ -1,6 +1,8 @@
+import type { ViewErrorCode } from "@diorama-server/core/feedback/feedback-store";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { pageFrameAllow } from "@diorama-server/protocol/frame";
 import { frameAncestorsSchema } from "@diorama-server/protocol/frame-ancestors";
+import { isORPCErrorJson, ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import type { createStore } from "jotai";
 import { z } from "zod";
@@ -18,7 +20,7 @@ import type { RuntimeHost } from "../../runtime-host.ts";
 import { callServerTool, callTool } from "../app.ts";
 import { hostCapabilitiesAtom, pageHostContextAtom, pageRuntimeAtom, themeAtom } from "../state.ts";
 
-import type { Notice } from "./notice.tsx";
+import type { FailedNotice, Notice } from "./notice.ts";
 import { createPageHandlers, type PageEvents } from "./page-handlers.ts";
 import { versionsQuery } from "./versions-query.ts";
 
@@ -31,8 +33,29 @@ const viewAncestors =
         .data
     : undefined;
 
-const cantBeShown =
-  "This can't be shown: it may have been deleted, or you may no longer have access.";
+const bootstrapTool = "bootstrap_diorama_view";
+
+const noAccess: Notice = { type: "no-access" };
+
+const notFoundCode = "NOT_FOUND";
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** No error text: it can repeat the path, which the page chose, to the model. */
+const mintFailure = (error: unknown): Notice => {
+  if (error instanceof ORPCError && error.code === notFoundCode) return noAccess;
+  return error instanceof z.ZodError
+    ? {
+        type: "failed",
+        code: "view-result-unusable",
+        problem: `the answer from ${bootstrapTool} couldn’t be used`,
+      }
+    : {
+        type: "failed",
+        code: "view-call-failed",
+        problem: `calling ${bootstrapTool} failed`,
+      };
+};
 
 const textIn = ({ content }: Awaited<ReturnType<typeof callServerTool>>) =>
   content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(" ") || "no text";
@@ -52,6 +75,7 @@ type ShowOptions = {
   versionId: TypeId<"ver">;
   startPath: string | undefined;
   startHash: string;
+  appLimit: FailedNotice | undefined;
   store: Store;
   queryClient: QueryClient;
   comments: Comments;
@@ -91,6 +115,7 @@ const loadAndConnect = async ({
   versionId,
   startPath,
   startHash,
+  appLimit,
   store,
   queryClient,
   comments,
@@ -107,21 +132,17 @@ const loadAndConnect = async ({
     showTimeout.cancel();
     events.revealed();
   };
-  const cantShowInline = (problem: string) => {
-    fail({ message: "This can't be shown inside this chat.", offerBrowser: true, problem });
+  const failWith = (code: ViewErrorCode, problem: string) => {
+    fail({ type: "failed", code, problem });
   };
 
-  // The page comes from a tool call: hosts that don't proxy them can't show it.
-  const capabilities = store.get(hostCapabilitiesAtom);
-  if (!capabilities?.serverTools) {
-    cantShowInline("serverTools isn't among its capabilities");
-    return;
-  }
+  if (appLimit?.code === "server-tools-missing") return;
   if (viewAncestors === undefined) {
-    cantShowInline(
+    failWith(
+      "frame-origins-unsupported",
       "ancestorOrigins" in window.location
         ? `unsupported frame origins: ${[window.location.origin, ...window.location.ancestorOrigins].join(" ← ")}`
-        : "the browser doesn't report the pages above the view",
+        : "the browser doesn’t report the pages above the view",
     );
     return;
   }
@@ -137,22 +158,27 @@ const loadAndConnect = async ({
   } catch (error) {
     if (stale()) return;
     console.error(error);
-    cantShowInline(
-      `calling ${viewTool} failed (${error instanceof Error ? error.message : String(error)})`,
-    );
+    failWith("view-call-failed", `calling ${viewTool} failed (${messageOf(error)})`);
     return;
   }
   if (stale()) return;
   if (called.isError === true) {
-    fail({
-      message: cantBeShown,
-      problem: `${viewTool} answered with an error (${textIn(called)})`,
-    });
+    const error = called.structuredContent;
+    fail(
+      isORPCErrorJson(error) && error.code === notFoundCode
+        ? noAccess
+        : {
+            type: "failed",
+            code: "view-call-failed",
+            problem: `${viewTool} answered with an error (${textIn(called)})`,
+          },
+    );
     return;
   }
   const view = dioramaViewSchema.safeParse(called.structuredContent);
   if (!view.success) {
-    cantShowInline(
+    failWith(
+      "view-result-unusable",
       called.structuredContent === undefined
         ? `the answer from ${viewTool} reached the view without structuredContent or a JSON copy of it, only ${Object.keys(called).join(", ")}`
         : `structuredContent from ${viewTool} was changed on its way to the view (${z.prettifyError(view.error)})`,
@@ -162,20 +188,22 @@ const loadAndConnect = async ({
   const { role, versions, version_number: number } = view.data;
   events.listed({ number, newest: versions[0] });
   queryClient.setQueryData(versionsQuery(id).queryKey, { role, versions });
+  if (appLimit) return;
   const { frame_url: frameUrl, begin_url: beginUrl } = view.data;
   const frameOrigin = new URL(frameUrl).origin;
-  const frameDomains = capabilities.sandbox?.csp?.frameDomains;
+  const frameDomains = store.get(hostCapabilitiesAtom)?.sandbox?.csp?.frameDomains;
   if (frameDomains?.includes(frameOrigin) === false) {
-    cantShowInline(
-      `it doesn't let the view frame ${frameOrigin}, only ${frameDomains.join(", ") || "nothing"}`,
+    failWith(
+      "frame-origin-refused",
+      `the app doesn’t let the view frame ${frameOrigin}, only ${frameDomains.join(", ")}`,
     );
     return;
   }
   showTimeout.start(() => {
     events.failed({
-      message: "This diorama's page hasn't shown up.",
-      offerBrowser: true,
-      problem: `framed through ${frameOrigin}; view ${viewAncestors.join(" ← ")}`,
+      type: "failed",
+      code: "page-not-shown",
+      problem: `the page hasn’t shown up; framed through ${frameOrigin}; view ${viewAncestors.join(" ← ")}`,
     });
   });
 
@@ -185,8 +213,9 @@ const loadAndConnect = async ({
   const channel = await connecting;
   if (stale()) return;
   if (!channel) {
-    cantShowInline(
-      `the page at ${frameOrigin} didn't answer the view at ${window.location.origin}`,
+    failWith(
+      "page-no-answer",
+      `the page at ${frameOrigin} didn’t answer the view at ${window.location.origin}`,
     );
     return;
   }
@@ -207,7 +236,7 @@ const loadAndConnect = async ({
     comments,
     mint: async (bindingHash, path) => {
       const bootstrap = dioramaBootstrapSchema.parse(
-        await callTool("bootstrap_diorama_view", {
+        await callTool(bootstrapTool, {
           diorama_id: id,
           version_id: versionId,
           binding_hash: bindingHash,
@@ -219,14 +248,13 @@ const loadAndConnect = async ({
     },
     onSignedInLoad: reveal,
     onCookiesRefused: () => {
-      fail({
-        message:
-          "This page couldn't be signed in here: the browser may block cookies in embedded pages.",
-        offerBrowser: true,
-      });
+      failWith(
+        "cookies-refused",
+        "the page kept asking to sign in: the browser may block cookies in embedded pages",
+      );
     },
-    onMintFailed: () => {
-      fail({ message: cantBeShown });
+    onMintFailed: (error) => {
+      fail(mintFailure(error));
     },
     checkHostAccess: async () =>
       queryClient.query({ ...versionsQuery(id), staleTime: 0 }).then(
@@ -242,15 +270,20 @@ const loadAndConnect = async ({
 };
 
 export const showDiorama = (options: ShowOptions) => {
-  const { events, signal } = options;
+  const { appLimit, events, signal } = options;
   const showTimeout = createPageShowTimeout(signal);
   const fail = (notice: Notice) => {
     showTimeout.cancel();
-    events.failed(notice);
+    // A limit of the app stays on screen. Only a lack of access replaces it.
+    if (!appLimit || notice.type === "no-access") events.failed(notice);
   };
   loadAndConnect({ ...options, showTimeout, fail }).catch((error: unknown) => {
     if (signal.aborted) return;
     console.error(error);
-    fail({ message: "This page couldn't be loaded." });
+    fail({
+      type: "failed",
+      code: "page-load-failed",
+      problem: `loading the page failed (${messageOf(error)})`,
+    });
   });
 };

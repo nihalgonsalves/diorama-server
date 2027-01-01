@@ -25,7 +25,7 @@ import { registerCommentTools } from "./comment-tools.ts";
 import { registerDataTools } from "./data-tools.ts";
 import { registerDioramaResources } from "./diorama-resources.ts";
 import { registerDioramaTools } from "./diorama-tools.ts";
-import { registerFeedbackTool } from "./feedback-tool.ts";
+import { registerFeedbackTools } from "./feedback-tool.ts";
 import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
@@ -174,7 +174,7 @@ export const createMcpServer = async ({
   }
 
   if (config.feedbackEnabled) {
-    registerFeedbackTool(server, {
+    registerFeedbackTools(server, {
       appName: config.appName,
       org,
       sendsFeedback,

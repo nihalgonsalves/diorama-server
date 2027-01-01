@@ -2,6 +2,7 @@ import { authorLabel, displayName, onOneLine } from "@diorama-server/core/auth/d
 import {
   type ClientCapability,
   clientCapabilityNames,
+  type FeedbackReport,
   keepFeedbackDetailsFor,
 } from "@diorama-server/core/feedback/feedback-store";
 import type { Org } from "@diorama-server/core/orgs/org-store";
@@ -9,24 +10,27 @@ import type { Services } from "@diorama-server/core/services";
 import { typeId, uuidFromTypeIdSchema } from "@diorama-server/core/type-ids";
 import { getUiCapability } from "@modelcontextprotocol/ext-apps/server";
 import { inputRequired, inputResponse, type ServerContext } from "@modelcontextprotocol/server";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { splitLongBlanks, withVisibleCharacters } from "../browser/visible-characters.ts";
 import {
   feedbackAnswerSchema,
   maxNoteLength,
+  maxUserAgentLength,
   submitFeedbackInputSchema,
   submitFeedbackOutputSchema,
+  submitViewFeedbackInputSchema,
+  submitViewFeedbackOutputSchema,
+  viewFeedbackStatusSchema,
 } from "../shared/feedback.ts";
 import { daysOf } from "../shared/locale.ts";
 import { version } from "../shared/version.ts";
 
 import type { McpAppsServer } from "./mcp-apps-server.ts";
-import { guarded, modelOnly, succeeded, supportedPrompts } from "./tool-results.ts";
+import { appOnly, guarded, modelOnly, succeeded, supportedPrompts } from "./tool-results.ts";
 
 const toolName = "submit_server_feedback";
 const shareDetailsKey = "share-details";
-const maxUserAgentLength = 300;
 
 const messages = {
   sent: "The report was sent. Carry on with the user's task.",
@@ -101,7 +105,7 @@ const shareForm = (readers: Readers) => ({
   },
 });
 
-export const registerFeedbackTool = (
+export const registerFeedbackTools = (
   server: McpAppsServer,
   {
     appName,
@@ -120,6 +124,13 @@ export const registerFeedbackTool = (
   },
 ) => {
   const readers = readersIn(org, appName);
+  const submit = async (report: FeedbackReport) =>
+    feedback.submit({
+      serverVersion: version,
+      clientName: await clientName(),
+      ...clientDetailsOf(server),
+      report,
+    });
 
   server.registerTool(
     toolName,
@@ -188,11 +199,12 @@ export const registerFeedbackTool = (
             : resultOf("sent-with-details");
         }
 
-        const submitted = await feedback.submit({
-          serverVersion: version,
-          clientName: await clientName(),
-          ...clientDetailsOf(server),
-          report: { type: "agent", kind, summary, impact, ...(tool !== undefined && { tool }) },
+        const submitted = await submit({
+          type: "agent",
+          kind,
+          summary,
+          impact,
+          ...(tool !== undefined && { tool }),
         });
         if (submitted.outcome === "rate-limited") {
           return notSent("Too many reports were sent in the last hour. Don't send this one again.");
@@ -210,5 +222,52 @@ export const registerFeedbackTool = (
         });
       },
     ),
+  );
+
+  server.registerTool(
+    "view_feedback_status",
+    {
+      title: "Get feedback status",
+      description:
+        "For the diorama viewer only: whether the person can report a problem from the view, and who would read it.",
+      inputSchema: z.object({}),
+      outputSchema: viewFeedbackStatusSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: { ui: appOnly },
+    },
+    guarded("view_feedback_status", async () =>
+      succeeded(viewFeedbackStatusSchema, { available: sendsFeedback, read_by: readers.name }),
+    ),
+  );
+
+  server.registerTool(
+    "view_feedback_submit",
+    {
+      title: "Send a report from the view",
+      description:
+        "For the diorama viewer only: sends the report that the person confirmed in the view.",
+      inputSchema: submitViewFeedbackInputSchema,
+      outputSchema: submitViewFeedbackOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      _meta: { ui: appOnly },
+    },
+    guarded("view_feedback_submit", async ({ view_error, note = "", diagnostics }) => {
+      const submitted = sendsFeedback
+        ? await submit({
+            type: "view",
+            view_error,
+            ...(note !== "" && { note }),
+            diagnostics,
+          })
+        : undefined;
+      return succeeded(submitViewFeedbackOutputSchema, {
+        status: submitted?.outcome === "stored" ? "sent" : "not-sent",
+      });
+    }),
   );
 };

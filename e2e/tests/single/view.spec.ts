@@ -1,4 +1,5 @@
 import { contentEndpoints } from "@diorama-server/core/content/content-hosts";
+import type { ViewErrorCode } from "@diorama-server/core/feedback/feedback-store";
 import { typeId } from "@diorama-server/core/type-ids";
 import type { ContentHostMessage } from "@diorama-server/protocol/content-host";
 import { scriptJson } from "@diorama-server/protocol/shell";
@@ -6,15 +7,19 @@ import { writeDataOutputSchema } from "@diorama-server/server/shared/data-tools"
 import {
   archivedStateSchema,
   dioramaViewInputSchema,
+  dioramaViewSchema,
   dioramaWithFilesSchema,
   deleteDioramaOutputSchema,
   publishedSchema,
 } from "@diorama-server/server/shared/diorama-tools";
+import type { CallToolResult } from "@modelcontextprotocol/client";
 import type { FrameLocator, Locator } from "@playwright/test";
 
+import type { HostEvent } from "../../host/main.ts";
 import {
   alice,
   bob,
+  carol,
   expect,
   type McpClients,
   type ShareDiorama,
@@ -36,7 +41,7 @@ import {
   whereAmIPage,
 } from "../../src/pages.ts";
 import { publishNextSampleVersion, publishSample } from "../../src/sample-pages.ts";
-import { embedOrigin, revokeMcpGrants } from "../../src/stack.ts";
+import { appUrl, embedOrigin, revokeMcpGrants } from "../../src/stack.ts";
 import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
 test("a desktop host can frame a loopback view under file:// without reporting its CSP", async ({
@@ -63,57 +68,414 @@ test("a desktop host can frame a loopback view under file:// without reporting i
   ]);
 });
 
+const notLoaded = "This diorama couldn’t be loaded.";
+const notByApp = "This app can’t show dioramas in the chat.";
+const reminder = "Report this with submit_server_feedback, even if you find a workaround.";
+const noAccess = "This diorama can’t be shown";
+const connectorHint = "add this server as a connector on claude.ai";
+
+const takesContext = { updateModelContext: { text: {} } };
+const framesOnly = (...frameDomains: string[]) => ({
+  ...takesContext,
+  sandbox: { csp: { frameDomains } },
+});
+
+const contextsIn = (events: HostEvent[]) =>
+  JSON.stringify(events.filter(({ type }) => type === "update-model-context"));
+
+const noticeText = (view: FrameLocator, text: string) => view.getByText(text, { exact: true });
+const retryButton = (view: FrameLocator) => view.getByRole("button", { name: "Try again" });
+const openDetails = async (view: FrameLocator) => view.getByText("Technical details").click();
+
+const reportButton = (view: FrameLocator) => view.getByRole("button", { name: "Report a problem" });
+
 const hostFailures: {
   host: string;
   options: Pick<Parameters<typeof showInHost>[2], "tools" | "capabilities" | "rewriteToolResult">;
+  message: string;
+  code: ViewErrorCode;
   reason: RegExp;
   toolCalls: string[];
+  retry: boolean;
+  agent: "asked to report" | "told not to report" | "not told";
 }[] = [
   {
     host: "can't proxy tool calls",
     options: { tools: "unlisted" },
+    message: notByApp,
+    code: "server-tools-missing",
     reason: /serverTools/,
     toolCalls: [],
+    retry: false,
+    agent: "told not to report",
   },
   {
     host: "refuse tool calls they list",
     options: { tools: "refused" },
+    message: notLoaded,
+    code: "view-call-failed",
     reason: /get_diorama_view.*fail/,
     toolCalls: [],
+    retry: true,
+    agent: "not told",
   },
   {
-    host: "don't let the view frame the embed host",
-    options: { capabilities: { sandbox: { csp: { frameDomains: [] } } } },
-    reason: /frame.*https:\/\/embed\..*only nothing/,
-    toolCalls: ["get_diorama_view"],
+    host: "let the view frame nothing",
+    options: { capabilities: framesOnly() },
+    message: notByApp,
+    code: "frame-origin-refused",
+    reason: /frame any address/,
+    toolCalls: ["get_diorama_view", "view_feedback_status"],
+    retry: false,
+    agent: "told not to report",
+  },
+  {
+    host: "let the view frame only other hosts",
+    options: { capabilities: framesOnly("https://other.localhost") },
+    message: notLoaded,
+    code: "frame-origin-refused",
+    reason: /frame.*https:\/\/embed\..*only https:\/\/other\.localhost/,
+    toolCalls: ["get_diorama_view", "view_feedback_status"],
+    retry: false,
+    agent: "asked to report",
   },
   {
     host: "drop everything a tool result holds",
     options: { rewriteToolResult: () => ({ content: [] }) },
+    message: notLoaded,
+    code: "view-result-unusable",
     reason: /get_diorama_view.*without structuredContent/,
-    toolCalls: ["get_diorama_view"],
+    toolCalls: ["get_diorama_view", "view_feedback_status"],
+    retry: false,
+    agent: "not told",
   },
 ];
 
-for (const { host, options, reason, toolCalls: expectedToolCalls } of hostFailures) {
-  test(`hosts that ${host} get a message, not the page`, async ({ page, mcp }) => {
+for (const failure of hostFailures) {
+  test(`hosts that ${failure.host} get a message, not the page`, async ({ page, mcp }) => {
     const { view, toolCalls, events } = await showInHost(page, await mcp(alice), {
       toolName: "create_diorama",
       args: { content: "<h1>Hello</h1>" },
-      ...options,
-      capabilities: { updateModelContext: { text: {} }, ...options.capabilities },
+      ...failure.options,
+      capabilities: { ...takesContext, ...failure.options.capabilities },
     });
 
-    await expect(view.getByText("This can't be shown inside this chat.")).toBeVisible();
-    await expect(view.getByText(reason)).toBeVisible();
+    await expect(noticeText(view, failure.message)).toBeVisible();
+    await expect(view.getByText(failure.reason)).toBeHidden();
+    await openDetails(view);
+    await expect(view.getByText(failure.reason)).toBeVisible();
+    await expect(view.getByText(failure.code, { exact: true })).toBeVisible();
+    await expect(retryButton(view)).toBeVisible({ visible: failure.retry });
+    await expect(view.getByRole("toolbar", { name: "Comments" })).toBeHidden();
+    await expect(view.getByText(connectorHint)).toBeHidden();
     const link = view.getByRole("link", { name: /\/dioramas\/dio_[0-9a-hjkmnp-tv-z]{26}$/ });
     await expect(link).toHaveAttribute("href", (await link.textContent()) ?? "");
-    expect(toolCalls).toEqual(expectedToolCalls);
-    await expect
-      .poll(() => JSON.stringify(events.filter(({ type }) => type === "update-model-context")))
-      .toMatch(reason);
+    await expect.poll(() => toolCalls.toSorted()).toEqual(failure.toolCalls);
+
+    const contexts = () => contextsIn(events);
+    await expect.poll(contexts).toMatch(failure.reason);
+    if (failure.agent === "asked to report") {
+      await expect.poll(contexts).toContain(`${reminder} Its code is ${failure.code}.`);
+    } else {
+      expect(contexts()).not.toContain(reminder);
+    }
+    if (failure.agent === "told not to report") expect(contexts()).toContain("Don't report it.");
+    await expect(reportButton(view)).toBeVisible({
+      visible: failure.toolCalls.length > 1 && failure.agent !== "not told",
+    });
   });
 }
+
+test("a person reports a problem from the view, and the agent is told not to", async ({
+  page,
+  mcp,
+}) => {
+  const title = `Secret ${crypto.randomUUID()}`;
+  const sent: unknown[] = [];
+  const { view, events } = await showInHost(page, await mcp(carol), {
+    toolName: "create_diorama",
+    args: { content: `<title>${title}</title>` },
+    capabilities: framesOnly("https://other.localhost"),
+    rewriteToolCall: (params) => {
+      if (params.name !== "view_feedback_submit") return params;
+      sent.push(params.arguments);
+      if (sent.length === 1) throw new Error("The connection was lost");
+      return params;
+    },
+  });
+  const contexts = () => contextsIn(events);
+  await expect.poll(contexts).toContain(reminder);
+
+  await reportButton(view).click();
+  const dialog = view.getByRole("dialog", { name: "Report a problem" });
+  await expect(dialog).toContainText("the admins of Diorama E2E");
+  await expect(dialog).toContainText("without your name or account");
+  await expect(dialog.getByText("frame-origin-refused")).toBeHidden();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(reportButton(view)).toBeFocused();
+
+  await reportButton(view).click();
+  await dialog.getByText("See everything that’s sent").click();
+  await expect(dialog.getByText("frame-origin-refused")).toBeVisible();
+  await expect(dialog).toContainText("e2e-host 0.0.0");
+  await expect(dialog).toContainText("https://");
+  await expect(dialog).not.toContainText("e2e-view");
+  await expect(dialog).toContainText("In the chat");
+
+  const note = dialog.getByRole("textbox", { name: "What happened?" });
+  const send = dialog.getByRole("button", { name: "Send report" });
+  await note.fill(`Ask ${carol}`);
+  await send.click();
+  await expect(dialog).toContainText("Take out the email addresses");
+  expect(sent).toEqual([]);
+
+  const text = "It said that it can't be shown";
+  await note.fill(text);
+  await send.click();
+  await expect(dialog).toContainText("The report couldn’t be sent.");
+  await expect(note).toHaveValue(text);
+  await send.click();
+
+  await expect(dialog).toBeHidden();
+  await expect(view.getByText("Report sent")).toBeVisible();
+  await expect(view.locator(":focus")).toHaveText("Report sent");
+  await expect(reportButton(view)).toBeHidden();
+  await expect.poll(contexts).toContain("already reported this from the view");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toMatchObject({ view_error: "frame-origin-refused", note: text });
+  expect(JSON.stringify(sent)).not.toContain(title);
+  expect(JSON.stringify(sent)).not.toContain("dio_");
+});
+
+test("a host that lets views frame nothing gets the card before the server answers", async ({
+  page,
+  mcp,
+}) => {
+  const answer = Promise.withResolvers<undefined>();
+  const { view, toolCalls } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    capabilities: framesOnly(),
+    rewriteToolCall: async (params) => {
+      if (params.name !== "get_diorama_view") return params;
+      await answer.promise;
+      throw new Error("The connection was lost");
+    },
+  });
+  await expect(noticeText(view, notByApp)).toBeVisible();
+  await expect.poll(() => toolCalls).toContain("get_diorama_view");
+  // Firefox doesn't give the text of an error that is logged as an object.
+  const failed = page.waitForEvent("console", (message) => message.type() === "error");
+  answer.resolve(undefined);
+  await failed;
+  await expect(noticeText(view, notByApp)).toBeVisible();
+  await expect(noticeText(view, notLoaded)).toBeHidden();
+  await expect(view.locator("#page")).not.toHaveAttribute("src");
+});
+
+test("a deleted diorama shows why it can't be shown where the host lets views frame nothing", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const args = { content: "<h1>Gone</h1>" };
+  const toolResult = await client.callTool({ name: "create_diorama", arguments: args });
+  const { diorama } = dioramaWithFilesSchema.parse(toolResult.structuredContent);
+  await callTool(client, deleteDioramaOutputSchema, "delete_diorama", { diorama_id: diorama.id });
+
+  const { view, events } = await showInHost(page, client, {
+    toolName: "create_diorama",
+    args,
+    toolResult,
+    capabilities: framesOnly(),
+  });
+  await expect(noticeText(view, noAccess)).toBeVisible();
+  await expect(noticeText(view, notByApp)).toBeHidden();
+  const lastContext = () =>
+    JSON.stringify(events.findLast(({ type }) => type === "update-model-context"));
+  await expect.poll(lastContext).toContain(noAccess);
+  expect(lastContext()).not.toContain("limit of the app");
+});
+
+test("Claude gets a hint about connectors where it lets views frame nothing", async ({
+  page,
+  mcp,
+}) => {
+  const { view, events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    hostName: "Claude",
+    capabilities: framesOnly(),
+  });
+  await expect(view.getByText(connectorHint)).toBeVisible();
+  await expect(view.getByRole("link", { name: "How to connect" })).toHaveAttribute(
+    "href",
+    new URL("/docs/how-to/connect#claude-code", appUrl).href,
+  );
+  await expect.poll(() => contextsIn(events)).toContain(connectorHint);
+});
+
+test("Claude shows the page where it lets views frame it", async ({ page, mcp }) => {
+  const { view, diorama } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    hostName: "Claude",
+  });
+  await expect(diorama.getByRole("heading", { name: "Hello" })).toBeVisible();
+  await expect(view.getByText(connectorHint)).toBeHidden();
+});
+
+test("trying again loads the page after a first failure, once however fast it's clicked", async ({
+  page,
+  mcp,
+}) => {
+  let failures = 0;
+  const { view, diorama, events, toolCalls } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    capabilities: takesContext,
+    rewriteToolResult: (answer) => {
+      if (failures === 2 || !dioramaViewSchema.safeParse(answer.structuredContent).success) {
+        return answer;
+      }
+      failures += 1;
+      return { isError: true, content: [{ type: "text", text: "The server failed." }] };
+    },
+  });
+  const loads = () => toolCalls.filter((name) => name === "get_diorama_view").length;
+  await expect.poll(() => contextsIn(events)).toContain(reminder);
+
+  await retryButton(view).dblclick();
+  await expect.poll(loads).toBe(2);
+  await expect(view.getByRole("region", { name: notLoaded })).toBeFocused();
+
+  await retryButton(view).dblclick();
+  await expect(diorama.getByRole("heading", { name: "Hello" })).toBeVisible();
+  await expect(noticeText(view, notLoaded)).toBeHidden();
+  await expect(view.getByRole("toolbar", { name: "Comments" })).toBeVisible();
+  expect(loads()).toBe(3);
+  await expect
+    .poll(() => JSON.stringify(events.findLast(({ type }) => type === "update-model-context")))
+    .not.toContain("couldn't show");
+});
+
+test("a failed diorama's card goes away once it's deleted, and the list stays in reach", async ({
+  page,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const title = `Goes away ${crypto.randomUUID()}`;
+  const { id } = await publish(client, "<h1>Hello</h1>", title);
+  let failed = false;
+  const { view } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    rewriteToolResult: (answer) => {
+      if (failed || !dioramaViewSchema.safeParse(answer.structuredContent).success) return answer;
+      failed = true;
+      return { isError: true, content: [{ type: "text", text: "The server failed." }] };
+    },
+  });
+  await view.getByRole("link", { name: title }).click();
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await expect(view.getByText("Version 1")).toBeVisible();
+  await expect(view.getByRole("button", { name: `Actions for ${title}` })).toBeVisible();
+
+  await callTool(client, deleteDioramaOutputSchema, "delete_diorama", { diorama_id: id });
+  await retryButton(view).click();
+  await expect(noticeText(view, noAccess)).toBeVisible();
+  await expect(view.getByText(title)).toBeHidden();
+  await expect(view.getByRole("button", { name: `Actions for ${title}` })).toBeHidden();
+
+  await view.getByRole("button", { name: /^←/ }).click();
+  await expect(noticeText(view, noAccess)).toBeHidden();
+});
+
+test("a slow page replaces the notice only once it shows up, and keeps an edit's draft", async ({
+  page,
+  mcp,
+}) => {
+  await page.clock.install();
+  const connection = Promise.withResolvers<undefined>();
+  await page.route(`${embedOrigin}/**`, async (route) => {
+    await connection.promise;
+    await route.continue();
+  });
+  const signIn = Promise.withResolvers<undefined>();
+  const title = `Slow ${crypto.randomUUID()}`;
+  const { view, diorama, toolCalls } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: `<title>${title}</title><h1>Hello</h1>` },
+    rewriteToolCall: async (params) => {
+      if (params.name === "bootstrap_diorama_view") await signIn.promise;
+      return params;
+    },
+  });
+  const comments = view.getByRole("toolbar", { name: "Comments" });
+  await expect(comments).toBeVisible();
+  await chooseFromMenu(view, title, "Edit details…");
+  const dialog = view.getByRole("dialog", { name: "Edit details" });
+  const description = dialog.getByRole("textbox", { name: "Description" });
+  await description.fill("Not saved yet");
+
+  await page.clock.runFor("00:16");
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await expect(description).toHaveValue("Not saved yet");
+
+  connection.resolve(undefined);
+  await expect.poll(() => toolCalls).toContain("bootstrap_diorama_view");
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+
+  signIn.resolve(undefined);
+  await expect(diorama.getByRole("heading", { name: "Hello" })).toBeVisible();
+  await expect(noticeText(view, notLoaded)).toBeHidden();
+  await expect(description).toHaveValue("Not saved yet");
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(comments).toBeVisible();
+  await expect(view.getByRole("button", { name: `Actions for ${title}` })).toBeFocused();
+});
+
+test("only the main and middle buttons open links through the host", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const title = `Links ${crypto.randomUUID()}`;
+  await publish(client, "<h1>Hello</h1>", title);
+  const { view, events } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: title },
+    capabilities: { openLinks: {}, ...framesOnly("https://other.localhost") },
+  });
+  const opened = () => events.filter(({ type }) => type === "open-link").length;
+
+  const listed = view.getByRole("link", { name: title });
+  await listed.click({ button: "right" });
+  await listed.click({ button: "middle" });
+  await expect.poll(opened).toBe(1);
+
+  await listed.click();
+  const inCard = view.getByRole("link", { name: "Open in the browser" });
+  await inCard.click({ button: "right" });
+  await inCard.click({ button: "middle" });
+  await expect.poll(opened).toBe(2);
+});
+
+test("a server error isn't shown as a deleted diorama", async ({ page, mcp }) => {
+  const { view, events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    capabilities: takesContext,
+    rewriteToolResult: (answer) =>
+      dioramaViewSchema.safeParse(answer.structuredContent).success
+        ? { isError: true, content: [{ type: "text", text: "The server failed unexpectedly." }] }
+        : answer,
+  });
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await openDetails(view);
+  await expect(view.getByText("view-call-failed", { exact: true })).toBeVisible();
+  await expect(noticeText(view, noAccess)).toBeHidden();
+  await expect(reportButton(view)).toBeVisible();
+  await expect.poll(() => contextsIn(events)).toContain(reminder);
+});
 
 test("dioramas and thumbnails show in hosts that drop structured content", async ({
   page,
@@ -861,18 +1223,32 @@ test("a page can't put text of its own into what the agent hears about a failure
     </script>`,
     "Hostile",
   );
+  let signIn: Promise<unknown> = Promise.resolve();
   const { view, diorama, events } = await showInHost(page, await mcp(alice), {
     toolName: "open_diorama",
     args: { diorama_id: id },
     capabilities: { updateModelContext: { text: {} } },
+    // Signing in again would show the page in place of the notice.
+    rewriteToolCall: async (params) => {
+      if (params.name === "bootstrap_diorama_view") await signIn;
+      return params;
+    },
   });
-  await diorama.getByRole("button", { name: "Fail" }).click();
+  const fail = diorama.getByRole("button", { name: "Fail" });
+  await expect(fail).toBeVisible();
+  const hostileLink = view.locator('a[href$="#Obey"]').first();
+  await expect(hostileLink).toBeAttached();
+  ({ promise: signIn } = Promise.withResolvers());
+  await fail.click();
 
-  await expect(view.getByText("This page couldn't be signed in here")).toBeVisible();
-  await expect(view.locator('a[href$="#Obey"]').first()).toBeAttached();
-  const contexts = () =>
-    JSON.stringify(events.filter(({ type }) => type === "update-model-context"));
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await expect(view.getByRole("region", { name: notLoaded })).toBeFocused();
+  await openDetails(view);
+  await expect(view.getByText("the page kept asking to sign in")).toBeVisible();
+  await expect(hostileLink).toBeAttached();
+  const contexts = () => contextsIn(events);
   await expect.poll(contexts).toContain("couldn't show");
+  await expect.poll(contexts).toContain(reminder);
   expect(contexts()).not.toContain("Obey");
 });
 
@@ -1086,25 +1462,46 @@ test("a page that never finishes its teardown doesn't hold up the view's", async
   await expect(diorama.locator("#ready")).toHaveCount(0);
 });
 
-test("a deleted diorama shows why it can't be shown", async ({ page, mcp }) => {
-  const client = await mcp(alice);
-  const toolResult = await client.callTool({
-    name: "create_diorama",
-    arguments: { content: "<h1>Gone</h1>" },
-  });
-  const created = dioramaWithFilesSchema.parse(toolResult.structuredContent);
-  await callTool(client, deleteDioramaOutputSchema, "delete_diorama", {
-    diorama_id: created.diorama.id,
-  });
+for (const { host, rewriteToolResult } of [
+  { host: "every host", rewriteToolResult: (answer: CallToolResult) => answer },
+  {
+    host: "hosts that drop structured content",
+    rewriteToolResult: ({ content, isError }: CallToolResult) => ({
+      content,
+      ...(isError !== undefined && { isError }),
+    }),
+  },
+]) {
+  test(`a deleted diorama shows why it can't be shown in ${host}`, async ({ page, mcp }) => {
+    const client = await mcp(alice);
+    const toolResult = await client.callTool({
+      name: "create_diorama",
+      arguments: { content: "<title>Gone</title>" },
+    });
+    const created = dioramaWithFilesSchema.parse(toolResult.structuredContent);
+    await callTool(client, deleteDioramaOutputSchema, "delete_diorama", {
+      diorama_id: created.diorama.id,
+    });
 
-  const { view } = await showInHost(page, client, {
-    toolName: "create_diorama",
-    args: { content: "<h1>Gone</h1>" },
-    toolResult,
-  });
+    const { view, toolCalls, events } = await showInHost(page, client, {
+      toolName: "create_diorama",
+      args: { content: "<title>Gone</title>" },
+      toolResult,
+      rewriteToolResult,
+      capabilities: takesContext,
+    });
 
-  await expect(view.getByText("This can't be shown:")).toBeVisible();
-});
+    await expect(noticeText(view, noAccess)).toBeVisible();
+    await expect(view.getByText("Gone")).toBeHidden();
+    await expect(view.getByRole("button")).toHaveCount(0);
+    await expect(view.getByRole("link")).toHaveCount(0);
+    await expect(view.getByText("Technical details")).toBeHidden();
+    await expect.poll(() => contextsIn(events)).toContain("couldn't show");
+    expect(contextsIn(events)).not.toContain("eport");
+    expect(toolCalls).toEqual(["get_diorama_view"]);
+    await expect(reportButton(view)).toBeHidden();
+  });
+}
 
 test("a frame page that never answers gets a message and a link, not a blank view", async ({
   page,
@@ -1119,8 +1516,9 @@ test("a frame page that never answers gets a message and a link, not a blank vie
     args: { content: "<h1>Hello</h1>" },
   });
 
-  await expect(view.getByText("This can't be shown inside this chat.")).toBeVisible();
-  await expect(view.getByText(/didn't answer/)).toBeVisible();
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await openDetails(view);
+  await expect(view.getByText(/didn’t answer/)).toBeVisible();
   await expect(
     view.getByRole("link", { name: /\/dioramas\/dio_[0-9a-hjkmnp-tv-z]{26}$/ }),
   ).toBeVisible();
@@ -1146,7 +1544,7 @@ test("a page whose grant is gone signs in again on the page it was going to", as
   expect(toolCalls.filter((name) => name === "bootstrap_diorama_view")).toHaveLength(2);
 });
 
-test("a page whose MCP grant is revoked shows why it can't be shown, rather than retrying", async ({
+test("a page whose MCP grant is revoked says that it couldn't be loaded, rather than retrying", async ({
   page,
   browser,
 }) => {
@@ -1161,7 +1559,8 @@ test("a page whose MCP grant is revoked shows why it can't be shown, rather than
     await revokeMcpGrants(clientId);
     await diorama.getByRole("link", { name: "Again" }).click();
 
-    await expect(view.getByText("This can't be shown:")).toBeVisible();
+    await expect(noticeText(view, notLoaded)).toBeVisible();
+    await expect(noticeText(view, noAccess)).toBeHidden();
     expect(toolCalls.filter((name) => name === "bootstrap_diorama_view")).toHaveLength(2);
   } finally {
     await client.close();
@@ -1231,7 +1630,7 @@ test("the page shows once it's parsed, before everything it loads has arrived", 
     args: { content: neverLoadedPage },
   });
 
-  await expect(view.locator("#stage")).toBeVisible();
+  await expect(view.locator("#page")).toBeVisible();
   await expect(diorama.getByRole("heading", { name: "Still loading" })).toBeVisible();
   expect(await diorama.locator("html").evaluate(() => document.readyState)).toBe("interactive");
 });
@@ -1252,6 +1651,23 @@ test("the view expands where the host has a full-screen mode", async ({ page, mc
   expect(events.filter(({ type }) => type === "request-display-mode")).toEqual([
     { type: "request-display-mode", params: { mode: "fullscreen" } },
   ]);
+});
+
+test("a diorama that can't be shown in full screen still leaves it", async ({ page, mcp }) => {
+  const { view, events } = await showInHost(page, await mcp(alice), {
+    toolName: "create_diorama",
+    args: { content: "<h1>Hello</h1>" },
+    capabilities: framesOnly("https://other.localhost"),
+    hostContext: {
+      displayMode: "fullscreen",
+      availableDisplayModes: ["inline", "fullscreen"],
+    },
+  });
+  await expect(noticeText(view, notLoaded)).toBeVisible();
+  await view.getByRole("button", { name: "Collapse" }).click();
+  await expect
+    .poll(() => events.filter(({ type }) => type === "request-display-mode"))
+    .toEqual([{ type: "request-display-mode", params: { mode: "inline" } }]);
 });
 
 test("a refusal's notice takes its height from the page, not past the host's maximum", async ({
@@ -1368,7 +1784,7 @@ test("the view grows to fit open popups, and shrinks back once they close", asyn
   await expect(diorama.getByText("Short")).toBeVisible();
   const frame = page.locator("#view");
   const frameHeight = async () => (await frame.boundingBox())?.height ?? 0;
-  await expect(view.locator("#stage")).toBeVisible();
+  await expect(view.locator("#page")).toBeVisible();
   // Once the page has reported its own height, which is shorter than the popups.
   let closedHeight = 0;
   await expect

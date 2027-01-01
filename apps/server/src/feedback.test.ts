@@ -8,6 +8,7 @@ import { type TypeId, typeId } from "@diorama-server/core/type-ids";
 import { captureLogs } from "@diorama-server/logging/testing";
 import { createPostgresStores } from "@diorama-server/storage-postgres/stores";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
+import { EXTENSION_ID, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { beforeEach, describe, expect, inject, it } from "vitest";
 import { z } from "zod";
 
@@ -27,7 +28,12 @@ import {
 
 import { parseConfig } from "./config.ts";
 import { createFeedbackData } from "./routes/admin-page.ts";
-import { maxNoteLength, submitFeedbackOutputSchema } from "./shared/feedback.ts";
+import {
+  maxNoteLength,
+  submitFeedbackOutputSchema,
+  submitViewFeedbackOutputSchema,
+  viewFeedbackStatusSchema,
+} from "./shared/feedback.ts";
 
 const getDb = useTestDatabase();
 const logs = captureLogs();
@@ -57,6 +63,24 @@ const basic = {
 const details = "The page is called Tea\u200B plans";
 const withDetails = { ...basic, personal_details: details };
 
+const diagnostics = {
+  host_name: "Claude",
+  host_version: "1.0.0",
+  host_capabilities: ["serverTools", "openLinks"],
+  display_mode: "inline",
+  theme: "dark",
+  view_width: 600,
+  view_height: 400,
+  user_agent: "Mozilla/5.0",
+  framed_in: ["https://claudemcpcontent.com", "https://claude.ai"],
+};
+const fromView = { view_error: "frame-origin-refused", note: "It stayed blank", diagnostics };
+
+const withDiagnostics = (changes: Record<string, unknown>) => ({
+  ...fromView,
+  diagnostics: { ...diagnostics, ...changes },
+});
+
 type Answer = "accept" | "decline" | "cancel";
 
 const connectAs = async (
@@ -65,11 +89,13 @@ const connectAs = async (
     answer,
     content = {},
     allowed = true,
+    mcpApps = false,
     serverFetch = appFetch,
   }: {
     answer?: Answer;
     content?: Record<string, string>;
     allowed?: boolean;
+    mcpApps?: boolean;
     serverFetch?: typeof fetch;
   } = {},
 ) => {
@@ -82,7 +108,10 @@ const connectAs = async (
     allowed ? { sends_feedback: "on" } : {},
   );
   const client = await connect(oauthClient, serverFetch, {
-    capabilities: answer ? { elicitation: { form: {} } } : {},
+    capabilities: {
+      ...(answer && { elicitation: { form: {} } }),
+      ...(mcpApps && { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } }),
+    },
     versionNegotiation: { mode: "auto" },
   });
   const prompts: string[] = [];
@@ -95,6 +124,17 @@ const connectAs = async (
   const submit = async (args: Record<string, unknown>) =>
     structured(submitFeedbackOutputSchema, client, toolName, args);
   return { client, oauthClient, prompts, submit };
+};
+
+const connectView = async (login: string, options: Parameters<typeof connectAs>[1] = {}) => {
+  const connected = await connectAs(login, { mcpApps: true, ...options });
+  const { client } = connected;
+  return {
+    ...connected,
+    status: async () => structured(viewFeedbackStatusSchema, client, "view_feedback_status", {}),
+    send: async (report: Record<string, unknown> = fromView) =>
+      structured(submitViewFeedbackOutputSchema, client, "view_feedback_submit", report),
+  };
 };
 
 const storedReports = async () =>
@@ -423,6 +463,135 @@ describe("an agent that reports a problem", () => {
     const other = await connectAs(bob);
     await expect(other.submit(basic)).resolves.toMatchObject({ status: "sent" });
     await expect(storedReports()).resolves.toHaveLength(feedbackRateLimit.count + 1);
+  });
+});
+
+describe("a person who reports a problem from the view", () => {
+  it("sends a report that holds nothing about them", async () => {
+    const { status, send } = await connectView(alice);
+    const { available, read_by: readBy } = await status();
+    expect(available).toBe(true);
+    expect(readBy).toMatch(/^the admins of ./);
+    logs.splice(0);
+    await expect(send()).resolves.toStrictEqual({ status: "sent" });
+
+    const [report, ...others] = await storedReports();
+    expect(others).toStrictEqual([]);
+    expect(report).toMatchObject({
+      client_name: "integration-test",
+      client_capabilities: ["mcp-apps"],
+    });
+    expect(report?.["report"]).toStrictEqual({ type: "view", ...fromView });
+    await expect(storedDetails()).resolves.toStrictEqual([]);
+    expect(JSON.stringify(report).toLowerCase()).not.toContain("alice");
+
+    const logged = logs.join("");
+    expect(logged).toContain("Request answered");
+    expect(logged).not.toContain(report?.id);
+    expect(logged).not.toContain(fromView.note);
+    expect(logged).not.toContain(fromView.view_error);
+  });
+
+  it("can leave out the note and unknown details, and its user agent can hold a URL", async () => {
+    const { send } = await connectView(alice);
+    const unknown = {
+      host_name: null,
+      host_version: null,
+      theme: null,
+      framed_in: null,
+      user_agent: "Mozilla/5.0 (compatible; Agent/1; +https://agent.example/about)",
+    };
+    await send({ ...fromView, note: "  ", diagnostics: { ...diagnostics, ...unknown } });
+    const [report] = await storedReports();
+    expect(report?.["report"]).toStrictEqual({
+      type: "view",
+      view_error: fromView.view_error,
+      diagnostics: { ...diagnostics, ...unknown },
+    });
+  });
+
+  it("can't while they have turned feedback off, and the app lists the same tools", async () => {
+    const off = await connectView(alice, { allowed: false });
+    const on = await connectView(bob);
+    await expect(off.status()).resolves.toMatchObject({ available: false });
+    await expect(off.send()).resolves.toStrictEqual({ status: "not-sent" });
+    await expect(storedReports()).resolves.toStrictEqual([]);
+
+    const toolsOf = async ({ client }: typeof on) =>
+      (await client.listTools()).tools.filter(({ name }) => name.startsWith("view_feedback_"));
+    const tools = await toolsOf(on);
+    expect(tools).toMatchObject([
+      { name: "view_feedback_status", _meta: { ui: { visibility: ["app"] } } },
+      { name: "view_feedback_submit", _meta: { ui: { visibility: ["app"] } } },
+    ]);
+    await expect(toolsOf(off)).resolves.toStrictEqual(tools);
+  });
+
+  it("finds no such tools on a server that doesn't collect feedback", async () => {
+    const { client } = await connectView(alice, {
+      serverFetch: await startServer(getDb, defaultConfig),
+    });
+    const { tools } = await client.listTools();
+    expect(tools.filter(({ name }) => name.includes("feedback"))).toStrictEqual([]);
+  });
+
+  it("shares the hourly limit with their agents", async () => {
+    const { submit, send } = await connectView(alice);
+    for (let sent = 1; sent < feedbackRateLimit.count; sent += 1) await submit(basic);
+    await expect(send()).resolves.toStrictEqual({ status: "sent" });
+    await expect(send()).resolves.toStrictEqual({ status: "not-sent" });
+    await expect(submit(basic)).resolves.toMatchObject({ status: "not-sent" });
+    await expect(storedReports()).resolves.toHaveLength(feedbackRateLimit.count);
+  });
+
+  it.each([
+    ["an email address", "Ask bob@example.com", "Take out the email addresses"],
+    ["a link", "See https://app.example/x", "Take out the links"],
+    ["an id", `It was ${typeId("dio", crypto.randomUUID())}`, "Take out the ids"],
+  ])("is told to take %s out of the note", async (_, note, advice) => {
+    const { client } = await connectView(alice);
+    const refused = await callTool(client, "view_feedback_submit", { ...fromView, note });
+    expect(refused.isError).toBe(true);
+    expect(firstText(refused)).toContain(advice);
+    await expect(storedReports()).resolves.toStrictEqual([]);
+  });
+
+  it.each([
+    ["an origin that wasn't shortened", { framed_in: ["https://a1b2.claudemcpcontent.com"] }],
+    ["an origin with a path", { framed_in: ["https://claude.ai/chat"] }],
+    ["an IP address", { framed_in: ["http://192.168.1.20"] }],
+    ["an app name with an email address", { host_name: "Chat for bob@example.com" }],
+    ["an app version with an id", { host_version: typeId("dio", crypto.randomUUID()) }],
+    ["a user agent with an email address", { user_agent: "Agent/1 (bob@example.com)" }],
+    ["a capability that we don't know", { host_capabilities: ["other"] }],
+    ["an unknown display mode", { display_mode: "other" }],
+  ])("is refused a report with %s", async (_, changes) => {
+    const { client } = await connectView(alice);
+    const refused = await callTool(client, "view_feedback_submit", withDiagnostics(changes));
+    expect(refused.isError).toBe(true);
+    await expect(storedReports()).resolves.toStrictEqual([]);
+  });
+
+  it("is refused huge fields before anything else reads them", async () => {
+    const { client } = await connectView(alice);
+    const huge = "a@".repeat(500_000);
+    const many = Array.from({ length: 100_000 }, () => "a@");
+    for (const report of [
+      { ...fromView, note: huge },
+      withDiagnostics({ host_name: huge }),
+      withDiagnostics({ host_version: huge }),
+      withDiagnostics({ user_agent: huge }),
+      withDiagnostics({ framed_in: [huge] }),
+      withDiagnostics({ framed_in: many }),
+      withDiagnostics({ host_capabilities: many }),
+    ]) {
+      const startedAt = performance.now();
+      const refused = await callTool(client, "view_feedback_submit", report);
+      expect(performance.now() - startedAt).toBeLessThan(5000);
+      expect(refused.isError).toBe(true);
+      expect(firstText(refused)).toContain("Too big");
+      expect(firstText(refused)?.length).toBeLessThan(1000);
+    }
   });
 });
 

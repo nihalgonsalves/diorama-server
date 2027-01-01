@@ -1,5 +1,8 @@
 import { adminPath } from "@diorama-server/core/orgs/org-paths";
-import { submitFeedbackOutputSchema } from "@diorama-server/server/shared/feedback";
+import {
+  submitFeedbackOutputSchema,
+  submitViewFeedbackOutputSchema,
+} from "@diorama-server/server/shared/feedback";
 import type { Page } from "@playwright/test";
 
 import { alice, bob, carol, expect, test } from "../../src/fixtures.ts";
@@ -120,8 +123,73 @@ test("an admin reads what an app reported, and deletes it", async ({ page, brows
   await expect(confirming).toBeHidden();
   await expect(report).toBeHidden();
   await page.reload();
-  await expect(page.getByText("What connected apps reported about")).toBeVisible();
+  await expect(page.getByText("What agents and people reported about")).toBeVisible();
   await expect(report).toBeHidden();
+});
+
+test("an admin reads reports from views, and filters by who sent them", async ({
+  page,
+  browser,
+}) => {
+  const { client } = await connectMcp(browser, bob);
+  const id = crypto.randomUUID();
+  const note = `It stayed <b>blank</b> ${id}`;
+  const summary = `A tool failed ${id}`;
+  await callTool(client, submitViewFeedbackOutputSchema, "view_feedback_submit", {
+    view_error: "page-not-shown",
+    note,
+    diagnostics: {
+      host_name: "Chat\u200B app",
+      host_version: "1.2.3",
+      host_capabilities: ["openLinks"],
+      display_mode: "fullscreen",
+      theme: "dark",
+      view_width: 600,
+      view_height: 400,
+      user_agent: "Mozilla/5.0 (e2e)",
+      framed_in: ["https://claudemcpcontent.com", "https://claude.ai"],
+    },
+  });
+  await callTool(client, submitFeedbackOutputSchema, "submit_server_feedback", {
+    kind: "broken",
+    summary,
+    impact: "minor",
+  });
+  await client.close();
+
+  await openSignedIn(page, `${adminUrl}/feedback`, alice);
+  const reports = page.getByRole("main").getByRole("listitem");
+  const fromView = reports.filter({ hasText: note });
+  const fromAgent = reports.filter({ hasText: summary });
+  await expect(fromView).toContainText("View problem");
+  await expect(fromAgent).toBeVisible();
+  await expect(fromView.getByText(note)).toBeHidden();
+  await fromView.getByText("The page didn’t show up in time.").click();
+  await expect(fromView.getByText(note)).toBeVisible();
+  await expect(fromView).toContainText("page-not-shown");
+  await expect(fromView).toContainText("1.2.3");
+  await expect(fromView).toContainText("Full screen");
+  await expect(fromView).toContainText("https://claude.ai");
+
+  const filters = page.getByRole("navigation", { name: "Reports" });
+  await filters.getByRole("link", { name: "From views" }).click();
+  await expect(fromAgent).toBeHidden();
+  await expect(fromView).toBeAttached();
+  await page.reload();
+  await expect(filters.getByRole("link", { name: "From views" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(fromAgent).toBeHidden();
+  await filters.getByRole("link", { name: "From agents" }).click();
+  await expect(fromView).toBeHidden();
+  await expect(fromAgent).toBeVisible();
+  await page.goto(`${adminUrl}/feedback?from=views&page=2`);
+  await expect(filters.getByRole("link", { name: "From views" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(fromAgent).toBeHidden();
 });
 
 test("somebody who isn't an admin finds no admin page", async ({ page }) => {

@@ -2,7 +2,8 @@ import { versionSuffix } from "@diorama-server/core/orgs/org-paths";
 import { framedPageSandbox } from "@diorama-server/protocol/frame";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useStore } from "jotai";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { css, cx } from "#styled-system/css";
 
@@ -25,7 +26,9 @@ import { keptPathOf, type PageState, subpageOf } from "../page-state.ts";
 import { isBehindLatest, linkedVersionId, type VersionSubmenuChoice } from "../versions.ts";
 
 import { sendHostMessage, viewApi, viewTeardown } from "./app.ts";
-import { type Notice, NoticeMessage } from "./diorama/notice.tsx";
+import { appLimitIn } from "./diorama/app-limit.ts";
+import { NoticeMessage } from "./diorama/notice-message.tsx";
+import type { Notice } from "./diorama/notice.ts";
 import { showDiorama } from "./diorama/show-diorama.ts";
 import { versionsQuery } from "./diorama/versions-query.ts";
 import { fixedHeight, isFixedHeight } from "./host-document.ts";
@@ -39,6 +42,8 @@ import {
   versionSummary,
 } from "./model-context.ts";
 import { HiddenBehindPageMessage, PageMessageDialog } from "./page-message-dialog.tsx";
+import { type OpenReport, ReportAction, ReportDialog, useReporting } from "./problem-report.tsx";
+import { skeletonStyle } from "./skeleton.ts";
 import {
   followsVersions,
   hostCapabilitiesAtom,
@@ -46,8 +51,9 @@ import {
   pageRuntimeAtom,
   screenAtom,
   type ShownDiorama,
+  viewElementId,
 } from "./state.ts";
-import { ViewTopBar } from "./top-bar.tsx";
+import { NoticeTopBar, ViewTopBar } from "./top-bar.tsx";
 import { ViewDioramaMenu } from "./view-diorama-menu.tsx";
 
 const noVersions: VersionEntry[] = [];
@@ -64,7 +70,32 @@ const styles = {
     width: "full",
     border: "none",
     [fixedHeight]: { height: "full" },
+    // Until it's revealed, it shows a blank document in the system's colour scheme, not the host's.
+    "&:not([data-revealed])": { visibility: "hidden" },
   }),
+  menuHost: css({ display: "contents" }),
+  loading: css({ position: "absolute", inset: "0", pointerEvents: "none" }),
+  loaded: css({
+    animation: "[vanish 0.15s 0.05s ease-out forwards]",
+    _motionReduce: { display: "none" },
+  }),
+};
+
+/** Moves between the top bar and the notice's card, so that the menu and its dialogs keep their state. */
+const createMenuHost = () => {
+  const host = document.createElement("div");
+  host.className = styles.menuHost;
+  return host;
+};
+
+const HostedMenu = ({ host }: { host: HTMLElement }) => {
+  const place = useCallback(
+    (element: HTMLElement | null) => {
+      element?.append(host);
+    },
+    [host],
+  );
+  return <div ref={place} className={styles.menuHost} />;
 };
 
 export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
@@ -106,6 +137,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       diorama: {
         ...diorama,
         versionId: version.id,
+        versionNumber: version.number,
         title: version.title,
         authorship: version,
         shownBy: by,
@@ -152,6 +184,19 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       : undefined,
   };
 
+  const retry = () => {
+    document.getElementById(viewElementId)?.focus();
+    store.set(screenAtom, {
+      kind: "diorama",
+      diorama: {
+        ...diorama,
+        path: pagePath,
+        hash: pageHash,
+        attempt: (diorama.attempt ?? 0) + 1,
+      },
+    });
+  };
+
   useEffect(() => {
     if (!listed) return;
     updateVersionContext(
@@ -180,10 +225,14 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       },
     }),
   );
-  const [notice, setNotice] = useState<Notice>();
+  const [appLimit] = useState(() => appLimitIn(store));
+  const [notice, setNotice] = useState<Notice | undefined>(appLimit);
+  const reporting = useReporting(notice?.type === "failed" ? notice.code : undefined);
+  const [openReport, setOpenReport] = useState<OpenReport>();
+  const reportActionRef = useRef<HTMLDivElement>(null);
+  const [menuHost] = useState(createMenuHost);
   const [connected, setConnected] = useState(false);
   const [heldReload, setHeldReload] = useState<HeldReload>();
-  /** Until then, the frame shows a blank document in the system's colour scheme, not the host's. */
   const [revealed, setRevealed] = useState(false);
   /** Only to render again: what the page gets depends on it. */
   const [, setRefusalHeight] = useState(0);
@@ -201,6 +250,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       versionId,
       startPath,
       startHash,
+      appLimit,
       store,
       queryClient,
       comments,
@@ -210,7 +260,6 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
         connected: (framing) => {
           framingRef.current = framing;
           setConnected(true);
-          setNotice(undefined);
         },
         failed: setNotice,
         revealed: () => {
@@ -236,13 +285,19 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       shown.abort();
       forgetPageContext().catch(console.error);
     };
-  }, [id, versionId, startPath, startHash, store, comments, queryClient]);
+  }, [id, versionId, startPath, startHash, appLimit, store, comments, queryClient]);
 
   useEffect(() => {
     updateNoticeContext(
-      notice && noticeSummary({ diorama: { id, title, authorship }, notice, entryHref }),
+      notice &&
+        noticeSummary({
+          diorama: { id, title, authorship },
+          notice,
+          reporting: reporting.type,
+          entryHref,
+        }),
     ).catch(console.error);
-  }, [notice, id, title, authorship, entryHref]);
+  }, [notice, reporting.type, id, title, authorship, entryHref]);
 
   /**
    * A fixed container height is filled by CSS. Under a maximum, the page gets what the view's own
@@ -262,63 +317,103 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
       dimensions?.maxHeight === undefined
         ? unboundedMaxHeight
         : Math.max(dimensions.maxHeight - ownUiHeight(), minFrameHeight);
-    frame.style.height = `${Math.min(Math.max(pageHeight, 1), limit)}px`;
+    const height = revealed ? Math.max(pageHeight, 1) : defaultHeight;
+    frame.style.height = `${Math.min(height, limit)}px`;
   });
+
+  const menu = createPortal(
+    <ViewDioramaMenu
+      id={id}
+      role={role}
+      owner={owner}
+      inSpace={inSpace}
+      url={url}
+      moveUrl={moveUrl}
+      versionId={versionId}
+      title={title}
+      authorship={authorship}
+      description={description}
+      pinned={pinned}
+      archived={archived}
+      versionChoice={versionChoice}
+    />,
+    menuHost,
+  );
 
   return (
     <CommentsContext value={comments}>
-      <ViewTopBar
-        title={title}
-        notLatest={isBehindLatest(versionChoice)}
-        archived={archived}
-        link={browserLink}
-        entryLink={entryLink}
-        subpage={subpageOf(shownPage)}
-        loading={shownPage || notice ? undefined : { path: startPath }}
-        center={<CommentsBar disabled={!connected} />}
-        menu={
-          <ViewDioramaMenu
-            id={id}
-            role={role}
-            owner={owner}
-            inSpace={inSpace}
-            url={url}
-            moveUrl={moveUrl}
-            versionId={versionId}
-            title={title}
-            authorship={authorship}
-            description={description}
-            pinned={pinned}
-            archived={archived}
-            versionChoice={versionChoice}
-          />
-        }
-      />
+      {notice ? (
+        <NoticeTopBar />
+      ) : (
+        <ViewTopBar
+          title={title}
+          notLatest={isBehindLatest(versionChoice)}
+          archived={archived}
+          link={browserLink}
+          entryLink={entryLink}
+          subpage={subpageOf(shownPage)}
+          loading={shownPage ? undefined : { path: startPath }}
+          center={<CommentsBar disabled={!connected} />}
+          menu={<HostedMenu host={menuHost} />}
+        />
+      )}
+      {notice?.type !== "no-access" && menu}
       <HostRefusalNotice onResize={setRefusalHeight} />
-      <NewerVersionNotice
-        version={newer.offered}
-        onShow={() => {
-          newer.showOffered().catch(console.error);
-        }}
-      />
+      {notice?.type !== "no-access" && (
+        <NewerVersionNotice
+          version={newer.offered}
+          onShow={() => {
+            newer.showOffered().catch(console.error);
+          }}
+        />
+      )}
       <AccessEndedNotice
         held={notice ? undefined : heldReload}
         onDismiss={() => {
           setHeldReload(undefined);
         }}
       />
-      {notice && <NoticeMessage notice={notice} browserLink={browserLink} />}
+      {notice && (
+        <NoticeMessage
+          notice={notice}
+          diorama={diorama}
+          menu={<HostedMenu host={menuHost} />}
+          browserLink={browserLink}
+          onRetry={retry}
+          report={
+            <ReportAction ref={reportActionRef} reporting={reporting} onOpen={setOpenReport} />
+          }
+        />
+      )}
+      {openReport && (
+        <ReportDialog
+          {...openReport}
+          actionRef={reportActionRef}
+          onClose={() => {
+            setOpenReport(undefined);
+          }}
+        />
+      )}
       {/* Pages run on their diorama's host: they can't reach this view's storage, cookies or host bridge. */}
-      <div id="stage" className={cx(commentsStageStyle, styles.stage)} hidden={!revealed}>
+      <div
+        id="stage"
+        className={cx(commentsStageStyle, styles.stage)}
+        hidden={notice !== undefined}
+      >
         {/* The embed host's frame page frames the diorama's, whose sandbox it can only narrow. */}
         <iframe
           id="page"
           ref={frameRef}
           title={title}
           sandbox={framedPageSandbox}
-          className={cx(styles.frame, fadeInStyle)}
+          className={cx(styles.frame, revealed && fadeInStyle)}
+          data-revealed={revealed ? "" : undefined}
+          inert={!revealed}
         />
-        {connected && (
+        <div aria-hidden="true" className={cx(styles.loading, revealed && styles.loaded)}>
+          <span className={skeletonStyle} />
+        </div>
+        {revealed && (
           <>
             <CommentMarkers />
             <PickingHint />
@@ -326,11 +421,13 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
         )}
       </div>
       {connected && (
-        <HiddenBehindPageMessage>
-          <CommentComposer />
-          <ThreadPopover />
-          <ListPopover />
-        </HiddenBehindPageMessage>
+        <div hidden={notice !== undefined}>
+          <HiddenBehindPageMessage>
+            <CommentComposer />
+            <ThreadPopover />
+            <ListPopover />
+          </HiddenBehindPageMessage>
+        </div>
       )}
       <PageMessageDialog />
     </CommentsContext>

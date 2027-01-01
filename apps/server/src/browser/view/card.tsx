@@ -1,39 +1,24 @@
 import { versionSuffix } from "@diorama-server/core/orgs/org-paths";
 import { useSetAtom } from "jotai";
 
-import { css } from "#styled-system/css";
+import { css, cx } from "#styled-system/css";
 import { button } from "#styled-system/recipes";
 
-import { TitleCard } from "../../shared/title-card.tsx";
-
+import { CardThumbnail, cardStyles } from "./card-parts.tsx";
 import { HostRefusalNotice } from "./host-refusal.tsx";
 import { OpenInBrowser } from "./open-in-browser.tsx";
 import { type DioramaSummary, screenAtom, shownDiorama } from "./state.ts";
-import { Thumbnail } from "./thumbnail.tsx";
 
 const styles = {
-  card: css({
-    display: "grid",
-    gridTemplateColumns: "[minmax(0, 10rem) minmax(0, 1fr)]",
-    alignItems: "center",
-    gap: "4",
-    padding: "3",
-  }),
-  thumbnail: css({
-    display: "grid",
-    width: "full",
-    aspectRatio: "[1200 / 630]",
-    objectFit: "cover",
-    overflow: "hidden",
-    borderWidth: "regular",
-    borderStyle: "solid",
-    borderColor: "border-secondary",
-    borderRadius: "md",
-    background: "background-secondary",
-  }),
+  card: cx(
+    cardStyles.row,
+    css({
+      gridTemplateColumns: "[minmax(0, 10rem) minmax(0, 1fr)]",
+      alignItems: "center",
+      gap: "4",
+    }),
+  ),
   details: css({ display: "flex", flexDirection: "column", gap: "1" }),
-  title: css({ truncate: true, fontSize: "text-md", lineHeight: "text-md", fontWeight: "medium" }),
-  meta: css({ color: "text-secondary", fontSize: "text-xs", lineHeight: "text-xs" }),
   actions: css({ display: "flex", alignItems: "center", gap: "2", marginTop: "2" }),
 };
 
@@ -44,14 +29,10 @@ export const PublishedCard = ({ diorama }: { diorama: DioramaSummary }) => {
     <>
       <HostRefusalNotice />
       <article className={styles.card} aria-label={diorama.title}>
-        {diorama.has_thumbnail ? (
-          <Thumbnail diorama={diorama} className={styles.thumbnail} />
-        ) : (
-          <TitleCard diorama={diorama} className={styles.thumbnail} />
-        )}
+        <CardThumbnail diorama={diorama} hasThumbnail={diorama.has_thumbnail} />
         <div className={styles.details}>
-          <span className={styles.title}>{diorama.title}</span>
-          <span className={styles.meta}>Version {version.number}</span>
+          <span className={cardStyles.title}>{diorama.title}</span>
+          <span className={cardStyles.meta}>Version {version.number}</span>
           <div className={styles.actions}>
             <button
               type="button"

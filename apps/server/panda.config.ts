@@ -194,6 +194,8 @@ export default defineConfig({
       appear: { from: { opacity: "0" } },
       standUp: { from: { transform: "scaleY(0)" } },
       rise: { from: { opacity: "0", transform: "translateY(0.4em)" } },
+      vanish: { to: { opacity: "0", visibility: "hidden" } },
+      pulse: { to: { opacity: "0.4" } },
       spin: { to: { rotate: "360deg" } },
     },
     tokens,

@@ -9,7 +9,7 @@ import { typeId } from "@diorama-server/core/type-ids";
 
 import type { Config } from "../config.ts";
 import { spaceListFor } from "../mcp/space-list.ts";
-import type { FeedbackEntry } from "../shared/feedback.ts";
+import { type FeedbackEntry, type FeedbackListInput, reportTypeFrom } from "../shared/feedback.ts";
 import type { PagedInput } from "../shared/library.ts";
 import type { OrgEventSummary, SpaceAudienceInput } from "../shared/spaces.ts";
 
@@ -85,9 +85,10 @@ export const createFeedbackData =
     config: Pick<Config, "feedbackEnabled">;
     feedbackAdminFor: Services["feedbackAdminFor"];
   }) =>
-  async (session: OrgSession, { page = 1 }: PagedInput) => {
+  async (session: OrgSession, { page = 1, from }: FeedbackListInput) => {
     if (!config.feedbackEnabled) return notFound;
     const listed = await feedbackAdminFor(session, session.principal.orgId).list({
+      type: from && reportTypeFrom[from],
       limit: reportsPerPage,
       offset: (page - 1) * reportsPerPage,
     });

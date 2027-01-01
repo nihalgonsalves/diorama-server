@@ -1,23 +1,24 @@
 "use client";
 
 import type {
+  AgentReport,
   ClientCapability,
   FeedbackReport,
 } from "@diorama-server/core/feedback/feedback-store";
-import { adminFeedbackPath } from "@diorama-server/core/orgs/org-paths";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Link } from "waku/router/client";
 
 import { css, cx } from "#styled-system/css";
 import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { emptyListStyle } from "../../shared/empty-list.tsx";
-import type { FeedbackEntry } from "../../shared/feedback.ts";
+import { type FeedbackEntry, type FeedbackSource, feedbackSources } from "../../shared/feedback.ts";
 import { iconStyle } from "../../shared/icon.ts";
-import { pagedPath } from "../../shared/list-search.ts";
+import { feedbackListPath } from "../../shared/list-search.ts";
 import { listFormat } from "../../shared/locale.ts";
 import { pillStyle } from "../../shared/pill.ts";
 import { CardRow, CardRows } from "../../shared/section.tsx";
@@ -30,6 +31,7 @@ import { notify } from "../toasts.tsx";
 import { useRefresh } from "../use-refresh.ts";
 import { useStolenClickGuard } from "../use-stolen-click-guard.ts";
 import { useTimeZone } from "../use-time-zone.ts";
+import { Fact, Facts, ViewDiagnosticFacts, viewErrorSentences } from "../view-report.tsx";
 import { withVisibleCharacters } from "../visible-characters.ts";
 import { VisibleText } from "../visible-text.tsx";
 
@@ -59,16 +61,12 @@ const styles = {
     css(small, { marginTop: "1" }),
   ),
   body: css({ marginTop: "4", paddingLeft: "6" }),
-  facts: css({
-    display: "grid",
-    gridTemplateColumns: "[auto 1fr]",
-    columnGap: "4",
-    rowGap: "1",
-    margin: "0",
-    fontSize: "text-sm",
-    lineHeight: "text-sm",
-    "& dt": { color: "text-secondary" },
-    "& dd": { margin: "0", minWidth: "0", overflowWrap: "anywhere" },
+  filters: flex({ gap: "2", padding: "0", marginTop: "0", marginBottom: "4", listStyle: "none" }),
+  note: css({
+    marginTop: "0",
+    marginBottom: "4",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
   }),
   shared: css({
     marginTop: "4",
@@ -84,14 +82,14 @@ const styles = {
   actions: css({ marginTop: "4" }),
 };
 
-const kindLabels: Record<FeedbackReport["kind"], string> = {
+const kindLabels: Record<AgentReport["kind"], string> = {
   missing: "Missing",
   broken: "Broken",
   confusing: "Confusing",
   idea: "Idea",
 };
 
-const impactLabels: Record<FeedbackReport["impact"], string> = {
+const impactLabels: Record<AgentReport["impact"], string> = {
   blocked: "Blocked the task",
   "worked-around": "Worked around",
   minor: "Minor",
@@ -203,10 +201,43 @@ const DeleteDialog = ({
   );
 };
 
+const titleAndPill = (report: FeedbackReport) =>
+  report.type === "agent"
+    ? { title: report.summary, pill: kindLabels[report.kind] }
+    : { title: viewErrorSentences[report.view_error], pill: "View problem" };
+
+const factsAbout = (report: FeedbackReport): ReactNode =>
+  report.type === "agent" ? (
+    <>
+      {report.tool !== undefined && (
+        <Fact label="Tool">
+          <VisibleText>{report.tool}</VisibleText>
+        </Fact>
+      )}
+      <Fact label="Impact">{impactLabels[report.impact]}</Fact>
+    </>
+  ) : (
+    <>
+      <Fact label="Code">{report.view_error}</Fact>
+      <ViewDiagnosticFacts diagnostics={report.diagnostics} />
+    </>
+  );
+
+const filterLabels: Record<FeedbackSource, string> = {
+  agents: "From agents",
+  views: "From views",
+};
+
+const filters = [
+  { source: undefined, label: "All" },
+  ...feedbackSources.map((source) => ({ source, label: filterLabels[source] })),
+];
+
 export const Feedback = ({
   orgId,
   orgSlug,
   appName,
+  from,
   page,
   reports,
   hasNext,
@@ -215,6 +246,7 @@ export const Feedback = ({
   orgId: TypeId<"org">;
   orgSlug: string;
   appName: string;
+  from: FeedbackSource | undefined;
   page: number;
   reports: FeedbackEntry[];
   hasNext: boolean;
@@ -226,22 +258,38 @@ export const Feedback = ({
   const [deleting, setDeleting] = useState<TypeId<"fbk">>();
   return (
     <>
-      <p className={styles.intro}>What connected apps reported about {appName}.</p>
+      <p className={styles.intro}>What agents and people reported about {appName}.</p>
+      <nav aria-label="Reports">
+        <ul className={styles.filters}>
+          {filters.map(({ source, label }) => (
+            <li key={label}>
+              <Link
+                to={feedbackListPath(orgSlug, source, 1)}
+                className={button({ variant: source === from ? undefined : "ghost" })}
+                aria-current={source === from ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
       {reports.length === 0 ? (
         <p className={emptyListStyle}>{page === 1 ? "No reports yet." : "No more reports."}</p>
       ) : (
         <CardRows>
           {reports.map((entry) => {
             const { id, report, shared, clientCapabilities, created_at: createdAt } = entry;
+            const { title, pill } = titleAndPill(report);
             return (
               <CardRow key={id}>
                 <details>
                   <summary className={styles.summary}>
                     <ChevronRight className={styles.chevron} aria-hidden="true" />
                     <div className={styles.line}>
-                      <div className={styles.text}>{withVisibleCharacters(report.summary)}</div>
+                      <div className={styles.text}>{withVisibleCharacters(title)}</div>
                       <div className={styles.meta}>
-                        <span className={pillStyle}>{kindLabels[report.kind]}</span>
+                        <span className={pillStyle}>{pill}</span>
                         {shared && <span className={pillStyle}>Personal details</span>}
                         <span>
                           <VisibleText>{clientLabel(entry)}</VisibleText> ·{" "}
@@ -253,22 +301,16 @@ export const Feedback = ({
                     </div>
                   </summary>
                   <div className={styles.body}>
-                    <dl className={styles.facts}>
-                      {report.tool !== undefined && (
-                        <>
-                          <dt>Tool</dt>
-                          <dd>
-                            <VisibleText>{report.tool}</VisibleText>
-                          </dd>
-                        </>
-                      )}
-                      <dt>Impact</dt>
-                      <dd>{impactLabels[report.impact]}</dd>
-                      <dt>Server version</dt>
-                      <dd>{entry.serverVersion}</dd>
-                      <dt>App supports</dt>
-                      <dd>{supportedBy(clientCapabilities)}</dd>
-                    </dl>
+                    {report.type === "view" && report.note !== undefined && (
+                      <p className={styles.note}>
+                        <VisibleText>{report.note}</VisibleText>
+                      </p>
+                    )}
+                    <Facts>
+                      {factsAbout(report)}
+                      <Fact label="Server version">{entry.serverVersion}</Fact>
+                      <Fact label="App supports">{supportedBy(clientCapabilities)}</Fact>
+                    </Facts>
                     {shared && <Shared shared={shared} now={now} timeZone={timeZone} />}
                     <div className={styles.actions}>
                       <button
@@ -292,7 +334,7 @@ export const Feedback = ({
       <PageLinks
         page={page}
         hasNext={hasNext}
-        pathOf={(to) => pagedPath(adminFeedbackPath(orgSlug), to)}
+        pathOf={(to) => feedbackListPath(orgSlug, from, to)}
       />
       {deleting !== undefined && (
         <DeleteDialog

@@ -11,7 +11,7 @@ import { type DioramaCard, DioramaGrid } from "../../shared/diorama-grid.tsx";
 import { DioramaListControls } from "../../shared/diorama-list-controls.tsx";
 import { EmptyList } from "../../shared/empty-list.tsx";
 import { iconStyle } from "../../shared/icon.ts";
-import { opensElsewhere } from "../../shared/links.ts";
+import { isMiddleClick, opensElsewhere } from "../../shared/links.ts";
 import { scopesIn } from "../../shared/list-search.ts";
 import { MenuCollisionContext } from "../../shared/menu-collision.ts";
 import { statusStyle } from "../../shared/status.ts";
@@ -42,6 +42,7 @@ import {
   pickedListLayoutAtom,
   screenAtom,
   shownDiorama,
+  viewElementId,
   type ViewSearch,
   viewStore,
 } from "./state.ts";
@@ -51,6 +52,7 @@ import { ViewDioramaMenu } from "./view-diorama-menu.tsx";
 const styles = {
   // Not on body: hosts that write the view into their own document may reset body's padding.
   view: css({
+    outline: "none",
     paddingTop: "safe-inset-top",
     paddingRight: "safe-inset-right",
     paddingBottom: "safe-inset-bottom",
@@ -261,7 +263,9 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
                     href={diorama.url}
                     className={className}
                     onClick={onClick}
-                    onAuxClick={onClick}
+                    onAuxClick={(event) => {
+                      if (isMiddleClick(event)) onClick(event);
+                    }}
                   >
                     {children}
                   </a>
@@ -337,7 +341,7 @@ const Screen = () => {
     case "diorama":
       return (
         <DioramaScreen
-          key={`${screen.diorama.id}/${screen.diorama.versionId}`}
+          key={`${screen.diorama.id}/${screen.diorama.versionId}/${screen.diorama.attempt ?? 0}`}
           diorama={screen.diorama}
         />
       );
@@ -353,7 +357,7 @@ export const View = () => {
   const growsToFit = useAtomValue(growsToFitAtom);
   return (
     <MenuCollisionContext value={growsToFit ? openDownwards : undefined}>
-      <div id="view" className={styles.view}>
+      <div id={viewElementId} className={styles.view} tabIndex={-1}>
         <Screen />
       </div>
     </MenuCollisionContext>

@@ -4,7 +4,12 @@ import type { OrgSession } from "../auth/session-store.ts";
 import type { createSpaceService } from "../orgs/space-service.ts";
 import { createInMemoryRateLimiter } from "../rate-limiter.ts";
 
-import type { FeedbackStore, NewFeedback, NewFeedbackDetails } from "./feedback-store.ts";
+import type {
+  FeedbackReport,
+  FeedbackStore,
+  NewFeedback,
+  NewFeedbackDetails,
+} from "./feedback-store.ts";
 
 export const feedbackRateLimit = { count: 10, per: Temporal.Duration.from({ hours: 1 }) };
 
@@ -33,9 +38,17 @@ export const createFeedbackAdminService =
   (session: OrgSession, orgId: string) => {
     const authorize = async () => spacesFor(session, orgId).authorizeAdmin();
     return {
-      list: async ({ limit, offset }: { limit: number; offset: number }) => {
+      list: async ({
+        type,
+        limit,
+        offset,
+      }: {
+        type?: FeedbackReport["type"] | undefined;
+        limit: number;
+        offset: number;
+      }) => {
         if ((await authorize()).outcome !== "allowed") return notFound;
-        const reports = await feedback.list({ limit: limit + 1, offset });
+        const reports = await feedback.list({ type, limit: limit + 1, offset });
         return {
           outcome: "listed" as const,
           reports: reports.slice(0, limit),

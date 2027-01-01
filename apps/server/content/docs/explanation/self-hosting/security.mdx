@@ -89,6 +89,14 @@ period.
   email, and user agent, only after the app says that the person accepted. The person can add a
   note, which the tool never returns to the agent. We rely on the app for that answer. We delete the
   details and the note after 90 days, or with the account.
+- **Reports from the view.** When a chat can't show a diorama, the person can send a report from the
+  view, with the same permission and hourly limit. It holds a fixed error code, an optional note,
+  and details of the chat app, the browser, and the view. It never holds or links to an account, and
+  doesn't say which diorama it was. Before sending, the person can open a list of what is sent. Host
+  sandbox origins can be unique to an installation, so the view shortens each to its scheme and last
+  two host labels. IP addresses and names on a local network become only the scheme. The server
+  refuses anything longer. Notes get the same refusals as an agent's summary. We rely on the app to
+  keep the view's tools from its model: a report doesn't prove that a person sent it.
 - **Reading feedback.** In a team org, admins can read and permanently delete reports, in their
   browser only. In `hosted`, only people with access to the database can. Agents can't read reports.
 - **Marked text.** Agents can tell which text others wrote. If an app lets its model comment through
@@ -188,6 +196,7 @@ guarantee this.
 - Each person who isn't the owner or a manager can fill only part of a diorama's page data. Several
   people together can fill it. The owner, or anyone in the space, can clear an individual's data.
 - Each person can send 10 feedback reports an hour. Each app instance counts them in memory, so
-  several instances allow more, and a restart resets the count. Basic reports have no expiry.
+  several instances allow more, and a restart resets the count. Basic reports and reports from the
+  view have no expiry.
 - Workers count simultaneous requests and open pages per instance, so users can exceed those limits.
   A heavy search can stall a diorama for about a second and sometimes affect others.

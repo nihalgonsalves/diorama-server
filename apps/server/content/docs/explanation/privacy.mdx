@@ -109,15 +109,33 @@ can't ask, the details and any note are discarded.
 
 <show when={props.orgKind === "personal"}>
 
-If you delete your account, the details and your note are deleted with it.
+If you delete your account, these personal details and the note with them are deleted too.
 
 </show>
 
-Basic reports have no expiry. Because they don't record who sent them, we can't find yours to delete
-them.
+If a chat can't show a diorama, the message there can have a **Report a problem** button. You send
+this report yourself. To check it first, open **See everything that’s sent**. The report holds:
+
+- what went wrong, as one of a fixed list of problems, and your note, if you write one
+- the chat app's name and version, what it lets views do, and whether its theme is light or dark
+- the view's size, and whether it was full screen
+- your browser's user agent
+- the sites around the view, each shortened to the last two parts of its name, such as
+  `https://claude.ai`, without IP addresses or the names of computers on your network
+- what a basic report holds about your app and the server, and the time
+
+It doesn't hold which diorama it was, or anything from it unless you put that in the note. We refuse
+notes with email addresses, links, or our ids. Like a basic report, it's stored without your name or
+account. The same people can read it, and they may be able to work out who sent it.
+
+The view also tells the agent what went wrong, and with the same permission, the agent may send a
+basic report about it.
+
+Basic reports, and the ones that you send from a chat, have no expiry. Because they don't record who
+sent them, we can't find yours to delete them.
 
 To stop reports from an app, [turn off its permission](../how-to/connect.mdx#change-permissions-or-disconnect-an-app).
-Reports already sent stay.
+This also removes the button. Reports already sent stay.
 
 ## When does access end?
 

@@ -13,7 +13,9 @@ import { type PageState, subpageOf } from "../page-state.ts";
 import { isBehindLatest } from "../versions.ts";
 
 import { app, viewTeardown } from "./app.ts";
-import type { Notice } from "./diorama/notice.tsx";
+import { connectorHint } from "./diorama/connector-hint.ts";
+import { type FailedNotice, type Notice, noticeLines } from "./diorama/notice.ts";
+import type { Reporting } from "./problem-report.tsx";
 import type { ShownDiorama } from "./state.ts";
 
 type Section = readonly ModelText[];
@@ -126,22 +128,42 @@ export const titleForModel = ({
   authorship: Authorship;
 }): Section => ["“", authored(title, authorship), `” (${id})`];
 
+const adviceOn = (notice: FailedNotice, reporting: Reporting["type"]) => {
+  if (notice.limitOfApp === true) {
+    return [
+      "This is a limit of the app, so trying again won't help. Don't report it. The user can open that URL in a browser.",
+      ...(notice.connectorMayHelp === true ? [connectorHint] : []),
+    ].join(" ");
+  }
+  return {
+    unavailable: undefined,
+    available: `Report this with submit_server_feedback, even if you find a workaround. Its code is ${notice.code}. Don't include the addresses above in the report.`,
+    sent: "The person already reported this from the view, so don't report it again.",
+  }[reporting];
+};
+
 export const noticeSummary = ({
   diorama,
-  notice: { message, problem },
+  notice,
+  reporting,
   entryHref,
 }: {
   diorama: Parameters<typeof titleForModel>[0];
   notice: Notice;
+  reporting: Reporting["type"];
   /** Not the link with the path and hash that the page chose, which would reach the model as ours. */
   entryHref: string;
-}): Section => [
-  "The view couldn't show ",
-  ...titleForModel(diorama),
-  `. The person sees this message instead: "${message}"`,
-  problem === undefined ? "" : ` The reason: ${problem}.`,
-  ` Its URL for a browser is ${entryHref}`,
-];
+}): Section => {
+  const advice = notice.type === "failed" ? adviceOn(notice, reporting) : undefined;
+  return [
+    "The view couldn't show ",
+    ...titleForModel(diorama),
+    `. The person sees this message instead: "${noticeLines(notice).join(". ")}"`,
+    notice.type === "failed" ? ` The reason: ${notice.problem}.` : "",
+    ` Its URL for a browser is ${entryHref}`,
+    advice === undefined ? "" : `\n\n${advice}`,
+  ];
+};
 
 /** Even on the person's own page, an error can hold text from anywhere, such as a file it loaded. */
 export const pageErrorSummary = (messages: readonly string[]): Section => [

@@ -32,6 +32,7 @@ import {
   startServer,
   structured,
   testEnv,
+  viewErrorIn,
 } from "../test/testing.ts";
 
 import { commentListSchema, commentIdSchema, linkedCommentListSchema } from "./shared/comments.ts";
@@ -322,7 +323,8 @@ describe("diorama tools", () => {
       bootstrapInput,
     );
     expect(new URL(bootstrap.bootstrap_url).origin).toBe(dioramaOrigin);
-    expect((await callTool(bob, "bootstrap_diorama_view", bootstrapInput)).isError).toBe(true);
+    const unbootstrapped = await callTool(bob, "bootstrap_diorama_view", bootstrapInput);
+    expect(viewErrorIn(unbootstrapped)).toMatchObject({ code: "NOT_FOUND" });
     const invalid = await callTool(alice, "bootstrap_diorama_view", {
       ...bootstrapInput,
       ancestors: ["file://"],
@@ -330,8 +332,7 @@ describe("diorama tools", () => {
     expect(invalid.isError).toBe(true);
 
     const refused = await callTool(bob, "get_diorama_view", { diorama_id: id, ancestors });
-    expect(refused.isError).toBe(true);
-    expect(JSON.stringify(refused.content)).toContain("or no access to it");
+    expect(viewErrorIn(refused)).toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("a view of an older version has its own title, and lists every version newest first", async () => {
@@ -1361,7 +1362,6 @@ describe("diorama tools", () => {
     expect(pinned.structuredContent).toStrictEqual({});
 
     const refused = await callTool(bob, "view_dioramas_pin", pin);
-    expect(refused.isError).toBe(true);
-    expect(refused.structuredContent).toMatchObject({ defined: true, code: "NOT_FOUND" });
+    expect(viewErrorIn(refused)).toStrictEqual({ defined: true, code: "NOT_FOUND" });
   });
 });

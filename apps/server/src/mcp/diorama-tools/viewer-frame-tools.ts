@@ -6,6 +6,7 @@ import {
 } from "@diorama-server/core/content/content-hosts";
 import { displayTitle } from "@diorama-server/core/dioramas/page-metadata";
 import { typeId } from "@diorama-server/core/type-ids";
+import { ORPCError } from "@orpc/server";
 
 import {
   dioramaBootstrapInputSchema,
@@ -17,9 +18,12 @@ import {
 } from "../../shared/diorama-tools.ts";
 import type { McpAppsServer } from "../mcp-apps-server.ts";
 import { authorshipFor, versionEntryFor } from "../summaries.ts";
-import { appOnly, dioramaNotFound, guarded, succeeded } from "../tool-results.ts";
+import { appOnly, dioramaNotFound, failedForView, guarded, succeeded } from "../tool-results.ts";
 
 import type { DioramaToolsContext } from "./context.ts";
+
+const notFoundForView = () =>
+  failedForView(new ORPCError("NOT_FOUND", { message: "No such diorama, or no access to it." }));
 
 export const registerViewerFrameTools = (
   server: McpAppsServer,
@@ -41,7 +45,7 @@ export const registerViewerFrameTools = (
     },
     guarded("get_diorama_view", async ({ diorama_id, version_id, ancestors }) => {
       const viewed = await dioramas.view(diorama_id, version_id);
-      if (!viewed) return dioramaNotFound();
+      if (!viewed) return notFoundForView();
       const authorship = authorshipFor(principal, viewed.version.contentContributors);
       return succeeded(dioramaViewSchema, {
         diorama_id: typeId("dio", viewed.diorama.id),
@@ -104,7 +108,7 @@ export const registerViewerFrameTools = (
           frameAncestors: [hosts.embedOrigin, ...ancestors],
           bindingHash: binding_hash,
         });
-        if (!begun) return dioramaNotFound();
+        if (!begun) return notFoundForView();
         return succeeded(dioramaBootstrapSchema, {
           bootstrap_url: bootstrapUrl(hosts.versionOrigin(begun.version), begun.token, path),
         });

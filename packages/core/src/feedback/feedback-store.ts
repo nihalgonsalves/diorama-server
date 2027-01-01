@@ -4,6 +4,53 @@ export const feedbackKinds = ["missing", "broken", "confusing", "idea"] as const
 
 export const feedbackImpacts = ["blocked", "worked-around", "minor"] as const;
 
+export const viewErrorCodes = [
+  "server-tools-missing",
+  "frame-origins-unsupported",
+  "view-call-failed",
+  "view-result-unusable",
+  "frame-origin-refused",
+  "page-no-answer",
+  "page-not-shown",
+  "cookies-refused",
+  "page-load-failed",
+] as const;
+
+export type ViewErrorCode = (typeof viewErrorCodes)[number];
+
+export const hostCapabilityNames = [
+  "openLinks",
+  "downloadFile",
+  "serverTools",
+  "serverResources",
+  "logging",
+  "sandbox",
+  "updateModelContext",
+  "message",
+  "sampling",
+  "viewState",
+  "experimental",
+] as const;
+
+export type HostCapability = (typeof hostCapabilityNames)[number];
+
+export const hostDisplayModes = ["inline", "fullscreen", "pip"] as const;
+export const hostThemes = ["light", "dark"] as const;
+
+const viewDiagnosticsSchema = z.object({
+  host_name: z.string().nullable(),
+  host_version: z.string().nullable(),
+  host_capabilities: z.array(z.enum(hostCapabilityNames)),
+  display_mode: z.enum(hostDisplayModes),
+  theme: z.enum(hostThemes).nullable(),
+  view_width: z.number(),
+  view_height: z.number(),
+  user_agent: z.string(),
+  framed_in: z.array(z.string()).nullable(),
+});
+
+export type ViewDiagnostics = z.infer<typeof viewDiagnosticsSchema>;
+
 const feedbackReportSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("agent"),
@@ -12,9 +59,16 @@ const feedbackReportSchema = z.discriminatedUnion("type", [
     impact: z.enum(feedbackImpacts),
     tool: z.string().optional(),
   }),
+  z.object({
+    type: z.literal("view"),
+    view_error: z.enum(viewErrorCodes),
+    note: z.string().optional(),
+    diagnostics: viewDiagnosticsSchema,
+  }),
 ]);
 
 export type FeedbackReport = z.infer<typeof feedbackReportSchema>;
+export type AgentReport = Extract<FeedbackReport, { type: "agent" }>;
 
 export const clientCapabilityNames = [
   "mcp-apps",
@@ -67,7 +121,11 @@ export type FeedbackStore = {
     userId: string,
     details: NewFeedbackDetails,
   ) => Promise<AttachOutcome>;
-  list: (page: { limit: number; offset: number }) => Promise<StoredFeedback[]>;
+  list: (page: {
+    type?: FeedbackReport["type"] | undefined;
+    limit: number;
+    offset: number;
+  }) => Promise<StoredFeedback[]>;
   delete: (reportId: string) => Promise<void>;
   deleteExpired: () => Promise<void>;
 };

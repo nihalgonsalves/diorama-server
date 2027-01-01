@@ -18,6 +18,26 @@ const reportOf = (summary: string): NewFeedback => ({
   report: { type: "agent", kind: "broken", summary, impact: "minor", tool: "open_diorama" },
 });
 
+const viewReport = {
+  ...reportOf(""),
+  report: {
+    type: "view",
+    view_error: "frame-origin-refused",
+    note: "It was blank",
+    diagnostics: {
+      host_name: "Claude",
+      host_version: null,
+      host_capabilities: ["serverTools", "openLinks"],
+      display_mode: "inline",
+      theme: "dark",
+      view_width: 600,
+      view_height: 400,
+      user_agent: "test/1",
+      framed_in: ["https://claudemcpcontent.com", "https://claude.ai"],
+    },
+  },
+} satisfies NewFeedback;
+
 const details = {
   details: "My page about tea",
   note: "Only since today",
@@ -55,6 +75,26 @@ it("lists the newest reports first, in pages", async () => {
   expect(listed[0]).toMatchObject({ ...reportOf("Third"), shared: undefined });
   const second = await feedback.list({ limit: 1, offset: 1 });
   expect(second.map(({ id }) => id)).toStrictEqual([ids[1]]);
+});
+
+it("keeps what a view reports, and lists reports by type, in pages", async () => {
+  const { feedback } = storage();
+  const firstView = await feedback.save(viewReport);
+  const agent = await feedback.save(reportOf("Broken"));
+  const secondView = await feedback.save(viewReport);
+  const idsOf = async (page: Parameters<typeof feedback.list>[0]) =>
+    (await feedback.list(page)).map(({ id }) => id).toSorted();
+
+  await expect(feedback.list({ type: "view", limit: 10, offset: 0 })).resolves.toMatchObject([
+    viewReport,
+    viewReport,
+  ]);
+  await expect(idsOf({ type: "view", limit: 10, offset: 0 })).resolves.toStrictEqual(
+    [firstView, secondView].toSorted(),
+  );
+  await expect(idsOf({ type: "view", limit: 10, offset: 1 })).resolves.toHaveLength(1);
+  await expect(idsOf({ type: "agent", limit: 10, offset: 0 })).resolves.toStrictEqual([agent]);
+  await expect(idsOf({ limit: 10, offset: 0 })).resolves.toHaveLength(3);
 });
 
 it("attaches details once, and only to a report that exists", async () => {

@@ -54,7 +54,7 @@ export const callServerTool = async (
   ...call: Parameters<typeof app.callServerTool>
 ): ReturnType<typeof app.callServerTool> => {
   const result = await app.callServerTool(...call);
-  if (result.structuredContent !== undefined || result.isError === true) return result;
+  if (result.structuredContent !== undefined) return result;
   const copy = result.content.find((block) => block.type === "text")?.text;
   const parsed = jsonCodec(objectSchema).safeParse(copy);
   return parsed.success ? { ...result, structuredContent: parsed.data } : result;
