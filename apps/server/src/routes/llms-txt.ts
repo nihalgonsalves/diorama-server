@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 import type { Config } from "../config.ts";
-import type { SignUp } from "../modes/mode.ts";
+import type { Mode, SignUp } from "../modes/mode.ts";
 import { docsPath } from "../shared/docs.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
 import {
@@ -36,9 +36,15 @@ const connectText = (app: SupportedApp, server: McpServerInfo) => {
     : `- ${label}: ${connect.stepsFor(server).map(stepText).join(" Then: ")}`;
 };
 
-export const createLlmsTxtRoute = ({ config, signUp }: { config: Config; signUp: SignUp }) => {
+export const createLlmsTxtRoute = ({
+  config,
+  mode: { orgKind, signUp },
+}: {
+  config: Config;
+  mode: Pick<Mode, "orgKind" | "signUp">;
+}) => {
   const server = { appName: config.appName, mcpUrl: config.mcpUrl.href };
-  const body = `# ${config.appName}
+  const bodyWith = (docsLinks: string) => `# ${config.appName}
 
 > ${config.appName} hosts web pages, called dioramas, that agents publish over MCP. People open them in their chat or in a browser, use them, and comment on them.
 
@@ -59,8 +65,15 @@ ${supportedApps.map((app) => connectText(app, server)).join("\n")}
 ## Documentation
 
 - [Documentation](${new URL(docsPath, config.publicUrl).href}): guides, reference and explanations. To get Markdown, request any page with \`Accept: text/markdown\`, or add \`.md\` to the address of a page below this one.
+${docsLinks}
 `;
-  return new Hono().get(llmsTxtPath, (c) =>
-    c.text(body, 200, { "cache-control": "public, max-age=3600" }),
-  );
+  return new Hono().get(llmsTxtPath, async (c) => {
+    // Lazy, because only Waku's build can compile the docs.
+    const { docsMarkdownLinks } = await import("../docs/docs-index.ts");
+    const docsLinks = await docsMarkdownLinks(
+      { orgKind, selfHostingDocsEnabled: config.selfHostingDocsEnabled },
+      config.publicUrl,
+    );
+    return c.text(bodyWith(docsLinks), 200, { "cache-control": "public, max-age=3600" });
+  });
 };

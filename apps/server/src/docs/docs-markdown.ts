@@ -78,12 +78,13 @@ const relativeLinkTarget = /(?<=\]\()\.{1,2}\/[^)\s]+(?=\))/g;
 export const docsMarkdown = async (
   slugs: string[],
   { orgKind, server }: { orgKind: DocsAudience["orgKind"]; server: McpServerInfo },
-): Promise<{ type: "found"; markdown: string } | { type: "not-found" }> => {
+): Promise<{ type: "found"; path: string; markdown: string } | { type: "not-found" }> => {
   const page = getDocsPage(slugs, orgKind, markdownComponents(server));
   if (!page) return { type: "not-found" };
   const content = await page.data.getText("processed");
   return {
     type: "found",
+    path: page.url,
     markdown: paragraphs(
       `# ${page.data.title}`,
       page.data.description,

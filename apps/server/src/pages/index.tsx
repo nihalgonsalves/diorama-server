@@ -13,8 +13,9 @@ import { ConnectAgents } from "../browser/home/connect-agents.tsx";
 import { DemoProvider } from "../browser/home/demo-context.tsx";
 import { PaperBox } from "../browser/home/paper-box.tsx";
 import { AppFooter } from "../components/app-footer.tsx";
-import { LinkPreview } from "../components/link-preview.tsx";
+import { PublicPageHead } from "../components/public-page-head.tsx";
 import { pageContext } from "../http/page-context.ts";
+import { docsPath, selfHostingDocsPath } from "../shared/docs.ts";
 import { llmsTxtPath } from "../shared/llms-txt.ts";
 import { signInPath } from "../shared/shell.ts";
 import { TopBar } from "../shared/top-bar.tsx";
@@ -30,7 +31,8 @@ const styles = {
   }),
   brand: hstack({ gap: "2", minWidth: "0", fontWeight: "semibold" }),
   truncate: css({ truncate: true }),
-  signIn: css({
+  docsLink: css({ color: "on-stage", _hover: { color: "on-stage", textDecoration: "underline" } }),
+  secondaryAction: css({
     borderColor: "on-stage-secondary",
     background: "background-ghost",
     color: "on-stage",
@@ -152,20 +154,19 @@ const Features = () => (
 );
 
 export default function HomePage() {
-  const { appName, mcpUrl, isHomePage } = pageContext();
+  const { appName, mcpUrl, isHomePage, selfHostingDocsEnabled } = pageContext();
   if (!isHomePage) {
     requestNotFound();
     return null;
   }
   return (
     <div className={styles.page} data-app-page data-home-page>
-      <title>{`${appName}: a home for every page`}</title>
-      <meta
-        name="description"
-        content="Publish pages from Claude, ChatGPT or any other agent, and invite people to use them in their own chat or in a browser."
+      <PublicPageHead
+        title={`${appName}: a home for every page`}
+        description="Publish pages from Claude, ChatGPT or any other agent, and invite people to use them in their own chat or in a browser."
+        path="/"
       />
       <link rel="describedby" href={llmsTxtPath} type="text/plain" />
-      <LinkPreview />
       <TopBar
         look="stage"
         sticky
@@ -176,9 +177,14 @@ export default function HomePage() {
           </span>
         }
         end={
-          <a href={signInPath("/")} className={cx(button(), styles.signIn)}>
-            Sign in
-          </a>
+          <>
+            <a href={docsPath} className={cx(button({ variant: "ghost" }), styles.docsLink)}>
+              Docs
+            </a>
+            <a href={signInPath("/")} className={cx(button(), styles.secondaryAction)}>
+              Sign in
+            </a>
+          </>
         }
       />
       <main>
@@ -193,6 +199,14 @@ export default function HomePage() {
               <a href={`#${connectId}`} className={button({ size: "large", variant: "primary" })}>
                 Get started
               </a>
+              {selfHostingDocsEnabled && (
+                <a
+                  href={selfHostingDocsPath}
+                  className={cx(button({ size: "large" }), styles.secondaryAction)}
+                >
+                  Self-host
+                </a>
+              )}
             </div>
             <DemoProvider>
               <PaperBox />

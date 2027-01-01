@@ -12,7 +12,12 @@ import { supportedApps } from "../shared/supported-apps.ts";
 
 const docs = defineDocs({
   dir: "content/docs",
-  docs: { schema: pageSchema.extend({ onlyForOrgs: z.enum(orgKinds).optional() }) },
+  docs: {
+    schema: pageSchema.extend({
+      description: z.string(),
+      onlyForOrgs: z.enum(orgKinds).optional(),
+    }),
+  },
 });
 
 export const source = loader(docs.toFumadocsSource(), { baseUrl: docsPath });

@@ -3,6 +3,7 @@ services:
   server:
     environment:
       ORG_MODE: hosted
+      SELF_HOSTING_DOCS_ENABLED: "true"
       EMAIL_FROM: dioramas@example.com
       SMTP_HOST: mailpit
       SMTP_PORT: 1025

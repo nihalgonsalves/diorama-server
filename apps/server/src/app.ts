@@ -61,6 +61,7 @@ import { createIndexData, createSpaceLibraryData } from "./routes/index-page.ts"
 import { createInvitationData } from "./routes/invitation-page.ts";
 import { createLlmsTxtRoute } from "./routes/llms-txt.ts";
 import { createOpenRoutes } from "./routes/open.ts";
+import { createSearchEngineRoutes } from "./routes/search-engines.ts";
 import { createShellData } from "./routes/shell.ts";
 import { createThumbnailRoutes } from "./routes/thumbnails.ts";
 import { createUnsubscribeRoutes } from "./routes/unsubscribe.ts";
@@ -344,8 +345,11 @@ export const createApp = ({
     "/",
     createOpenRoutes({ config, requireSession: signInFirst, contentAccess, dioramasFor }),
   );
-  app.route("/", createLlmsTxtRoute({ config, signUp: mode.signUp }));
-  app.route("/", createDocsMarkdownRoute({ config, orgKind: mode.orgKind }));
+  app.route("/", createLlmsTxtRoute({ config, mode }));
+  app.route("/", createDocsMarkdownRoute({ config, mode }));
+  if (mode.signUp.type === "open") {
+    app.route("/", createSearchEngineRoutes({ config, orgKind: mode.orgKind }));
+  }
   app.get("/", browserSessions.loadSession, async (c) => {
     c.header("cache-control", "no-store");
     const { signedIn } = c.var;

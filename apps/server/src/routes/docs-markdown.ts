@@ -9,14 +9,15 @@ const markdownMediaTypes = ["text/markdown", "text/x-markdown"];
 
 export const createDocsMarkdownRoute = ({
   config,
-  orgKind,
+  mode: { orgKind, signUp },
 }: {
   config: Config;
-  orgKind: Mode["orgKind"];
+  mode: Pick<Mode, "orgKind" | "signUp">;
 }) => {
   const server = { appName: config.appName, mcpUrl: config.mcpUrl.href };
   return new Hono().get(`${docsPath}/*`, async (c, next) => {
     c.header("vary", "Accept", { append: true });
+    if (signUp.type === "members-only") c.header("x-robots-tag", "noindex");
     const prefersMarkdown = isMarkdownPreferred(c.req.raw, { markdownMediaTypes });
     const pagePath = docsPagePath(c.req.path);
     if (!prefersMarkdown && pagePath === c.req.path) return next();
@@ -29,6 +30,7 @@ export const createDocsMarkdownRoute = ({
       // Some browsers download text/markdown instead of showing it.
       "content-type": `${prefersMarkdown ? "text/markdown" : "text/plain"}; charset=utf-8`,
       "cache-control": "no-store",
+      link: `<${new URL(page.path, config.publicUrl).href}>; rel="canonical"`,
     });
   });
 };

@@ -22,7 +22,7 @@ const searchFor = (audience: DocsAudience) =>
         id: url,
         url,
         title: data.title,
-        ...(data.description !== undefined && { description: data.description }),
+        description: data.description,
         structuredData: {
           headings: hasAppGuides ? headings.concat(appHeadings) : headings,
           contents: contents.filter(({ content }) => !componentTag.test(content)),

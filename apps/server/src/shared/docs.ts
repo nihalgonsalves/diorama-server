@@ -1,5 +1,7 @@
 export const docsPath = "/docs";
 
+export const selfHostingDocsPath = `${docsPath}/how-to/self-hosting/setup`;
+
 export const isDocsPath = (path: string) => path === docsPath || path.startsWith(`${docsPath}/`);
 
 const indexMarkdownPath = `${docsPath}/index.md`;

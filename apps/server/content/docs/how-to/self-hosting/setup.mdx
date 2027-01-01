@@ -30,6 +30,7 @@ If you need to invite outside guests as editors, neither mode supports that.
 | Invitations each person can send         | None                                                                                | 20 in 24 hours                                      |
 | Delete your own account                  | No                                                                                  | Yes                                                 |
 | Sends email                              | No                                                                                  | Yes, for invitations and account notices            |
+| Search engines                           | Asked not to index the docs                                                         | Home page and docs listed in a sitemap              |
 
 [Limits](../../reference/limits.mdx) on the size of each diorama and its data apply in both modes.
 
@@ -55,6 +56,7 @@ Set up [Node with Docker Compose](./docker-compose.mdx) or
 
 ## Show self-hosting docs
 
-Set `SELF_HOSTING_DOCS_ENABLED=true` to include self-hosting pages in the sidebar and search.
-Direct links work either way. The guides for people using dioramas reflect the mode of the server
-they're reading them on.
+Set `SELF_HOSTING_DOCS_ENABLED=true` to include self-hosting pages in the sidebar, search, and
+`llms.txt`. A `hosted` server also lists them in its sitemap and shows a **Self-host** button on
+its home page. Direct links work either way. The guides for people using dioramas reflect the mode
+of the server they're reading them on.

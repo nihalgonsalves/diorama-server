@@ -41,3 +41,41 @@ test("a visitor votes on a page in the box, and someone else's vote follows", as
   );
   await expect(offsite.getByRole("button", { name: "Goa" })).toContainText("2 votes");
 });
+
+test("search engines and agents find the public pages", async ({ page, request }) => {
+  const connectUrl = new URL("/docs/how-to/connect", appUrl).href;
+
+  const robots = await request.get("/robots.txt");
+  const sitemapUrl = /^Sitemap: (.+)$/m.exec(await robots.text())?.[1] ?? "";
+  const sitemap = await (await request.get(sitemapUrl)).text();
+  expect(sitemap).toContain(`<loc>${appUrl.href}</loc>`);
+  expect(sitemap).toContain(`<loc>${connectUrl}</loc>`);
+  expect(sitemap).not.toContain("/docs/how-to/spaces");
+
+  const llmsTxt = await (await request.get("/llms.txt")).text();
+  expect(llmsTxt).toContain(new URL("/mcp", appUrl).href);
+  expect(llmsTxt).toContain(`(${connectUrl}.md)`);
+
+  const markdownFile = await request.get(`${connectUrl}.md`);
+  const negotiated = await request.get(`${connectUrl}/`, { headers: { accept: "text/markdown" } });
+  for (const markdown of [markdownFile, negotiated]) {
+    expect(markdown.headers()["link"]).toBe(`<${connectUrl}>; rel="canonical"`);
+  }
+
+  const response = await page.goto(`${connectUrl}/?from=search`);
+  expect(response?.headers()["x-robots-tag"]).toBeUndefined();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", connectUrl);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /\S/);
+});
+
+test("the docs and the home page link to each other", async ({ page }) => {
+  await page.goto(appUrl.href);
+  await page.getByRole("link", { name: "Self-host" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Choose a setup" })).toBeVisible();
+
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await crumbs.getByRole("link", { name: "Docs" }).click();
+  await expect(page).toHaveURL(new URL("/docs", appUrl).href);
+  await crumbs.getByRole("link").first().click();
+  await expect(page.getByRole("link", { name: "Get started" })).toBeVisible();
+});

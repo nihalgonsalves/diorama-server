@@ -1,10 +1,9 @@
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { ReactNode } from "react";
 
-import { AppIcon } from "../browser/app-icon.tsx";
+import { DocsCrumbs } from "../browser/docs/docs-crumbs.tsx";
 import { DocsProvider } from "../browser/docs/docs-provider.tsx";
 import { pageContext } from "../http/page-context.ts";
-import { docsPath } from "../shared/docs.ts";
 
 import { listedDocsSourceFor } from "./source.ts";
 
@@ -14,15 +13,8 @@ export const DocsShell = ({ children }: { children: ReactNode }) => {
     <DocsProvider>
       <DocsLayout
         tree={listedDocsSourceFor({ orgKind, selfHostingDocsEnabled }).getPageTree()}
-        nav={{
-          title: (
-            <>
-              <AppIcon />
-              {`${appName} docs`}
-            </>
-          ),
-          url: docsPath,
-        }}
+        nav={{ title: appName }}
+        slots={{ navTitle: DocsCrumbs }}
         themeSwitch={{ enabled: false }}
       >
         {children}

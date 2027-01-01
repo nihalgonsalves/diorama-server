@@ -7,6 +7,7 @@ import { flex } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { VersionsExample } from "../browser/docs/versions-example.tsx";
+import { PublicPageHead } from "../components/public-page-head.tsx";
 import { pageContext } from "../http/page-context.ts";
 import { docsMarkdownPath } from "../shared/docs.ts";
 import { documentTitle } from "../shared/document-title.ts";
@@ -41,7 +42,11 @@ export const DocsContent = async ({ slugs }: { slugs: string[] }) => {
         item.url === `#${appGuidesParentId}` ? [item].concat(appGuideHeadings) : item,
       )}
     >
-      <title>{documentTitle(page.data.title, appName)}</title>
+      <PublicPageHead
+        title={documentTitle(page.data.title, appName)}
+        description={page.data.description}
+        path={page.url}
+      />
       <div className={styles.header}>
         <DocsTitle>{page.data.title}</DocsTitle>
         <a

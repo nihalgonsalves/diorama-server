@@ -35,6 +35,7 @@ test("docs are HTML for browsers and for unknown pages", async ({ page, request 
   expect(response?.headers()["content-type"]).toMatch(/^text\/html/);
   expect(response?.headers()["vary"]).toMatch(/\baccept\b(?!-)/i);
   await expect(page.getByRole("heading", { name: "Connect an agent" })).toBeVisible();
+  expect(response?.headers()["x-robots-tag"]).toBe("noindex");
 
   const missing = await request.get("/docs/missing", { headers: { accept: "text/markdown" } });
   expect(missing.status()).toBe(404);

@@ -68,7 +68,7 @@ export const sharedEnvSchema = z.object({
     .stringbool()
     .default(false)
     .describe(
-      "List the self-hosting guides in the sidebar and search of `/docs`. Their links work either way.",
+      "List the self-hosting guides in `llms.txt` and the sidebar and search of `/docs`. In `hosted` mode, also list them in the sitemap and link to them from the home page. Their links work either way.",
     ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
