@@ -40,7 +40,8 @@ You'll need an OIDC provider and two domains.
 experimental
 [Cloudflare Workers deployment](./apps/server/content/docs/self-hosting/cloudflare.mdx).
 
-[Domains and network](./apps/server/content/docs/self-hosting/network.mdx) ·
+[Choose a setup](./apps/server/content/docs/self-hosting/setup.mdx) ·
+[All documentation](./apps/server/content/docs/index.mdx) ·
 [Security model](./apps/server/content/docs/self-hosting/security.mdx)
 
 ## Development

@@ -2,6 +2,7 @@
   "title": "Self-hosting",
   "defaultOpen": true,
   "pages": [
+    "setup",
     "docker-compose",
     "cloudflare",
     "network",
