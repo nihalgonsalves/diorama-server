@@ -48,20 +48,20 @@ describe("page guide themes", () => {
     const oauthClient = createTestOAuthClient();
     await signInToMcp(appFetch, oauthClient, "alice@example.com");
     const client = await connect(oauthClient, appFetch);
-    const guide = JSON.stringify((await callTool(client, "page_guide", {})).content);
+    const { content } = await callTool(client, "page_guide", {});
+    const guide = content.map((part) => (part.type === "text" ? part.text : "")).join("");
 
     const theme = await readFile(
       new URL(import.meta.resolve("@diorama-server/design-tokens/theme.css")),
       "utf8",
     );
     const themeNames = [...theme.matchAll(/^\s*(--[\w-]+):/gm)].map(([, name]) => name);
-    const listed = guide.slice(
-      guide.indexOf("The variables are:"),
+    const themeVariables = guide.slice(
+      guide.indexOf("### Theme variables"),
       guide.indexOf("## The runtime"),
     );
-    const listedNames = [...listed.matchAll(/`(--[^`]+)`/g)].flatMap(([, pattern = ""]) =>
-      expandBraces(pattern),
-    );
+    const listed = /```text\n(.*?)```/s.exec(themeVariables)?.[1] ?? "";
+    const listedNames = listed.split("\n").filter(Boolean).flatMap(expandBraces);
     expect(new Set(listedNames)).toStrictEqual(new Set(themeNames));
   });
 });
