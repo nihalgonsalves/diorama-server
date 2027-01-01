@@ -152,6 +152,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         codeHash,
         ...authorizationColumns(authorization, ttl),
         sharesFromChat: authorization.sharesFromChat,
+        sendsFeedback: authorization.sendsFeedback,
       });
       return "saved";
     }),
@@ -160,7 +161,13 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
       .delete(authorizationCodes)
       .where(and(eq(authorizationCodes.codeHash, codeHash), isLive(authorizationCodes.expiresAt)))
       .returning();
-    return row && { ...authorizationFromRow(row), sharesFromChat: row.sharesFromChat };
+    return (
+      row && {
+        ...authorizationFromRow(row),
+        sharesFromChat: row.sharesFromChat,
+        sendsFeedback: row.sendsFeedback,
+      }
+    );
   },
 
   createGrant: async ({ limits, maxGrantsPerUser, ...grant }, tokens) =>
@@ -312,11 +319,26 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         firstConnectedAt: sql`${min(grants.createdAt)}`.mapWith(grants.createdAt),
         lastRefreshedAt,
         sharesFromChat: isAnyTrue(grants.sharesFromChat),
+        sendsFeedback: isAnyTrue(grants.sendsFeedback),
       })
       .from(grants)
       .where(and(eq(grants.userId, userId), isLive(grants.expiresAt)))
       .groupBy(grants.clientId)
       .orderBy(desc(lastRefreshedAt), grants.clientId);
+  },
+
+  changeClientPermissions: async (userId, clientId, permissions) => {
+    const isOfClient = (table: typeof authorizationCodes | typeof grants) =>
+      and(eq(table.userId, userId), eq(table.clientId, clientId));
+    await db.transaction(async (tx) => {
+      await tx.update(authorizationCodes).set(permissions).where(isOfClient(authorizationCodes));
+      const changed = await tx
+        .update(grants)
+        .set(permissions)
+        .where(isOfClient(grants))
+        .returning({ userId: grants.userId });
+      await notifyChanges(tx, changed.map(accountOf));
+    });
   },
 
   disconnectClients: async (userId, which) => {
@@ -339,6 +361,7 @@ export const createPostgresOAuthStore = (db: Database): OAuthStore => ({
         clientId: grants.clientId,
         resource: grants.resource,
         sharesFromChat: grants.sharesFromChat,
+        sendsFeedback: grants.sendsFeedback,
         principal: orgMemberColumns(grants),
       })
       .from(accessTokens)

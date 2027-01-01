@@ -41,7 +41,7 @@ export const connectPage = ({
   };
   onSignedInLoad: () => void;
   onCookiesRefused: () => void;
-  onMintFailed: () => void;
+  onMintFailed: (error: unknown) => void;
   checkHostAccess: () => Promise<HostAccess>;
   onReloadHeld: (reload: () => void) => void;
   signal: AbortSignal;
@@ -92,7 +92,7 @@ export const connectPage = ({
     onMintFailed: (error) => {
       if (signal.aborted) return;
       console.error(error);
-      onMintFailed();
+      onMintFailed(error);
     },
   });
   const reloadUnlessHeld = async () => {

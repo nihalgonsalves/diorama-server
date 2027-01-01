@@ -33,6 +33,7 @@ const appSettings: Record<StackName, AppSettings> = {
     settings: {
       ORG_MODE: "single",
       APP_NAME: appName,
+      FEEDBACK_ENABLED: "true",
       ORG_NAME: "Diorama E2E",
       ORG_SLUG: orgSlug,
       ORG_GROUP: "staff",

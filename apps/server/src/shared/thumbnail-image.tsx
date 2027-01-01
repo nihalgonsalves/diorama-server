@@ -1,29 +1,26 @@
 "use client";
 
-import { type ReactNode, type RefCallback, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 
 export const ThumbnailImage = ({
   src,
   className,
   fallback,
-  ref,
 }: {
-  src: string | undefined;
+  src: string;
   className: string;
   fallback: ReactNode;
-  ref?: RefCallback<HTMLImageElement> | undefined;
 }) => {
   const [failedSrc, setFailedSrc] = useState<string>();
   const attach = useCallback(
     (image: HTMLImageElement | null) => {
       // An image that failed before hydration fires no error event React sees.
-      if (src !== undefined && image?.complete && image.naturalWidth === 0) setFailedSrc(src);
-      return ref?.(image);
+      if (image?.complete && image.naturalWidth === 0) setFailedSrc(src);
     },
-    [src, ref],
+    [src],
   );
 
-  if (src !== undefined && src === failedSrc) return <>{fallback}</>;
+  if (src === failedSrc) return <>{fallback}</>;
   return (
     <img
       ref={attach}

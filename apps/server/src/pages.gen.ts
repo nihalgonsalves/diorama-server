@@ -22,6 +22,8 @@ import type { getConfig as File_OauthConsent_getConfig } from './pages/oauth/con
 // prettier-ignore
 import type { getConfig as File_OrgSlugAdminActivity_getConfig } from './pages/org/[slug]/admin/activity';
 // prettier-ignore
+import type { getConfig as File_OrgSlugAdminFeedback_getConfig } from './pages/org/[slug]/admin/feedback';
+// prettier-ignore
 import type { getConfig as File_OrgSlugAdminIndex_getConfig } from './pages/org/[slug]/admin/index';
 // prettier-ignore
 import type { getConfig as File_OrgSlugDeleted_getConfig } from './pages/org/[slug]/deleted';
@@ -53,6 +55,7 @@ type Page =
 | ({ path: '/invitations/[token]' } & GetConfigResponse<typeof File_InvitationsToken_getConfig>)
 | ({ path: '/oauth/consent' } & GetConfigResponse<typeof File_OauthConsent_getConfig>)
 | ({ path: '/org/[slug]/admin/activity' } & GetConfigResponse<typeof File_OrgSlugAdminActivity_getConfig>)
+| ({ path: '/org/[slug]/admin/feedback' } & GetConfigResponse<typeof File_OrgSlugAdminFeedback_getConfig>)
 | ({ path: '/org/[slug]/admin' } & GetConfigResponse<typeof File_OrgSlugAdminIndex_getConfig>)
 | ({ path: '/org/[slug]/deleted' } & GetConfigResponse<typeof File_OrgSlugDeleted_getConfig>)
 | ({ path: '/org/[slug]/dioramas/[id]/[versionId]' } & GetConfigResponse<typeof File_OrgSlugDioramasIdVersionId_getConfig>)

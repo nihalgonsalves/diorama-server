@@ -12,6 +12,7 @@ import {
   signInToMcp,
   startServer,
   structured,
+  viewErrorIn,
 } from "../test/testing.ts";
 
 import { viewToolName } from "./shared/api.ts";
@@ -213,7 +214,7 @@ describe("moving from chat", () => {
 
   it("the view moves only for an allowed app, into a space and back out", async () => {
     const spaceId = await createSpace(alice, "Handbook");
-    const needsBrowser = { isError: true, structuredContent: { code: "NEEDS_BROWSER" } };
+    const needsBrowser = { code: "NEEDS_BROWSER" };
     const toSpace = { type: "space", space_id: spaceId };
     const toOwnLibrary = { type: "own-library" };
 
@@ -225,8 +226,8 @@ describe("moving from chat", () => {
         name: viewToolName(["moving", "destinations"]),
         arguments: { diorama_id: id },
       });
-    await expect(destinationsOf(unallowed)).resolves.toMatchObject(needsBrowser);
-    await expect(viewMove(unallowed, id, toSpace)).resolves.toMatchObject(needsBrowser);
+    expect(viewErrorIn(await destinationsOf(unallowed))).toMatchObject(needsBrowser);
+    expect(viewErrorIn(await viewMove(unallowed, id, toSpace))).toMatchObject(needsBrowser);
 
     await expect(destinationsOf(client)).resolves.toMatchObject({
       structuredContent: { spaces: [{ id: spaceId }] },
@@ -239,7 +240,7 @@ describe("moving from chat", () => {
       structuredContent: { current_space_id: spaceId },
     });
 
-    await expect(viewMove(unallowed, id, toOwnLibrary)).resolves.toMatchObject(needsBrowser);
+    expect(viewErrorIn(await viewMove(unallowed, id, toOwnLibrary))).toMatchObject(needsBrowser);
     await expect(spaceIdOf(client, id)).resolves.toBe(spaceId);
     expect((await viewMove(client, id, toOwnLibrary)).isError).toBeFalsy();
     await expect(spaceIdOf(client, id)).resolves.toBeUndefined();

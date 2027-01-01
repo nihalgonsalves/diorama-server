@@ -8,12 +8,13 @@ import { button } from "#styled-system/recipes";
 import { KeepFragment } from "../../components/keep-fragment.tsx";
 import { LinkPreview } from "../../components/link-preview.tsx";
 import { ProviderLogo } from "../../components/provider-logo.tsx";
-import { ClientInHeading, UnverifiedPill } from "../../components/sign-in-card.tsx";
+import { ClientInHeading } from "../../components/sign-in-card.tsx";
 import { SignInLayout } from "../../components/sign-in-layout.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import type { SignInProps } from "../../http/pages.ts";
 import { iconStyle } from "../../shared/icon.ts";
 import { pillStyle } from "../../shared/pill.ts";
+import { UnverifiedChip } from "../../shared/unverified-chip.tsx";
 
 const choiceLayout = css({
   flexWrap: "wrap",
@@ -53,7 +54,7 @@ const Header = ({ choices, reason }: SignInProps) => {
           <h1 className={styles.heading}>
             Sign in to connect <ClientInHeading client={reason.client} /> to {appName}
           </h1>
-          <UnverifiedPill client={reason.client} />
+          <UnverifiedChip client={reason.client} />
           <p className={styles.explanation}>Next, you choose whether to allow the app.</p>
         </div>
       );

@@ -2,12 +2,12 @@ import type { TypeId } from "@diorama-server/core/type-ids";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
-import type { ThumbnailProps } from "../../shared/diorama-grid.tsx";
-import { dioramaThumbnailSchema } from "../../shared/diorama-tools.ts";
+import { type DioramaSummary, dioramaThumbnailSchema } from "../../shared/diorama-tools.ts";
 import { ThumbnailImage } from "../../shared/thumbnail-image.tsx";
 import { TitleCard } from "../../shared/title-card.tsx";
 
 import { callTool } from "./app.ts";
+import { skeletonStyle } from "./skeleton.ts";
 
 const thumbnailGcTime = Temporal.Duration.from({ minutes: 5 });
 
@@ -29,16 +29,26 @@ const thumbnailOptions = (dioramaId: TypeId<"dio">, versionId: TypeId<"ver">) =>
     retry: false,
   });
 
+export type PicturedDiorama = Pick<DioramaSummary, "id" | "title" | "description"> & {
+  current_version: Pick<DioramaSummary["current_version"], "id">;
+};
+
 /** The view has no session on the app origin, so thumbnails come through a tool once the card is near. */
-export const Thumbnail = ({ diorama, className }: ThumbnailProps) => {
+export const Thumbnail = ({
+  diorama,
+  className,
+}: {
+  diorama: PicturedDiorama;
+  className: string;
+}) => {
   const [near, setNear] = useState(false);
   const thumbnail = useQuery({
     ...thumbnailOptions(diorama.id, diorama.current_version.id),
     enabled: near,
   });
 
-  const observeNear = useCallback((image: HTMLImageElement | null) => {
-    if (!image) return undefined;
+  const observeNear = useCallback((element: HTMLElement | null) => {
+    if (!element) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
@@ -47,7 +57,7 @@ export const Thumbnail = ({ diorama, className }: ThumbnailProps) => {
       },
       { rootMargin: "200px" },
     );
-    observer.observe(image);
+    observer.observe(element);
     return () => {
       observer.disconnect();
     };
@@ -55,12 +65,12 @@ export const Thumbnail = ({ diorama, className }: ThumbnailProps) => {
 
   const titleCard = <TitleCard diorama={diorama} className={className} />;
   if (thumbnail.isError) return titleCard;
-  return (
-    <ThumbnailImage
-      ref={observeNear}
-      src={thumbnail.data}
-      className={className}
-      fallback={titleCard}
-    />
-  );
+  if (thumbnail.data === undefined) {
+    return (
+      <span ref={observeNear} className={className} aria-hidden="true">
+        <span className={skeletonStyle} />
+      </span>
+    );
+  }
+  return <ThumbnailImage src={thumbnail.data} className={className} fallback={titleCard} />;
 };

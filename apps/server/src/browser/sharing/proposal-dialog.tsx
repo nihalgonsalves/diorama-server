@@ -12,7 +12,7 @@ import { button } from "#styled-system/recipes";
 
 import { clientLabel } from "../../shared/connected-apps.ts";
 import { dialogStyles } from "../../shared/dialog.ts";
-import { pillStyle } from "../../shared/pill.ts";
+import { UnverifiedChip } from "../../shared/unverified-chip.tsx";
 import { orpc } from "../api-client.ts";
 import { withVisibleCharacters } from "../visible-characters.ts";
 
@@ -177,9 +177,9 @@ export const ProposalDialog = ({
           <Dialog.Title className={styles.title}>
             {appName} wants to share <bdi>{inQuotes(withVisibleCharacters(title))}</bdi>
           </Dialog.Title>
-          {client.type === "self-chosen" && (
+          {proposal.data && (
             <div>
-              <span className={pillStyle}>Unverified name</span>
+              <UnverifiedChip client={client} />
             </div>
           )}
           {body()}

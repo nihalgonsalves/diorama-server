@@ -22,6 +22,7 @@ type Refusable = RefusableEvent | "display-mode";
 type PageRequestEvent = RefusableEvent | "update-model-context";
 
 export type HostConfig = {
+  hostName: string;
   viewUrl: string;
   viewAllow: string;
   capabilities: McpUiHostCapabilities;
@@ -59,9 +60,14 @@ frame.style.border = "0";
 document.body.append(frame);
 if (!frame.contentWindow) throw new Error("The view's frame has no window");
 
-const bridge = new AppBridge(null, { name: "e2e-host", version: "0.0.0" }, config.capabilities, {
-  hostContext: config.hostContext,
-});
+const bridge = new AppBridge(
+  null,
+  { name: config.hostName, version: "0.0.0" },
+  config.capabilities,
+  {
+    hostContext: config.hostContext,
+  },
+);
 
 const record = (type: PageRequestEvent) => async (params: unknown) => {
   await window.hostRecord({ type, params });

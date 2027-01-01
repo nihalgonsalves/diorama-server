@@ -9,6 +9,7 @@ import {
   ProtocolErrorCode,
   type StandardSchemaWithJSON,
 } from "@modelcontextprotocol/server";
+import type { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { dioramaAttributes } from "../diorama-attributes.ts";
@@ -53,6 +54,13 @@ export const failed = (text: string) => ({
   content: [{ type: "text" as const, text }],
   isError: true,
 });
+
+/**
+ * Only as text: version 1 of the MCP SDK's client checks even an error's `structuredContent`
+ * against the tool's output schema, and throws.
+ */
+export const failedForView = (error: Pick<ORPCError<string, unknown>, "toJSON">) =>
+  failed(JSON.stringify(error.toJSON()));
 
 export const dioramaNotFound = () => failed("No such diorama, or no access to it.");
 

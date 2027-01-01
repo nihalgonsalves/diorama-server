@@ -1,0 +1,539 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fefcfadc-35d2-4e59-a12c-a3e91a8032c2",
+  "prevIds": ["b580ae76-a037-486b-845f-495b581a1788"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "feedback_details"],
+      "writes": [
+        "s|tbl|public.feedback_details",
+        "n|tbl|public.feedback_details",
+        "e|tbl|public.feedback_details",
+        "n|rel|public.feedback_details",
+        "n|type|public.feedback_details",
+        "n|rel|public.feedback_details_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "feedback_reports"],
+      "writes": [
+        "s|tbl|public.feedback_reports",
+        "n|tbl|public.feedback_reports",
+        "e|tbl|public.feedback_reports",
+        "n|rel|public.feedback_reports",
+        "n|type|public.feedback_reports",
+        "n|rel|public.feedback_reports_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "authorization_codes", "sends_feedback"],
+      "writes": [
+        "s|col|public.authorization_codes.sends_feedback",
+        "n|col|public.authorization_codes.sends_feedback",
+        "e|col|public.authorization_codes.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.authorization_codes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "grants", "sends_feedback"],
+      "writes": [
+        "s|col|public.grants.sends_feedback",
+        "n|col|public.grants.sends_feedback",
+        "e|col|public.grants.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.grants", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "feedback_details", "feedback_details_user_id_index"],
+      "writes": [
+        "s|idx|public.feedback_details_user_id_index",
+        "n|idx|public.feedback_details_user_id_index",
+        "e|idx|public.feedback_details_user_id_index",
+        "n|rel|public.feedback_details_user_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_details",
+        "n|sch|public",
+        "n|col|public.feedback_details.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "feedback_details",
+        "feedback_details_expires_at_index"
+      ],
+      "writes": [
+        "s|idx|public.feedback_details_expires_at_index",
+        "n|idx|public.feedback_details_expires_at_index",
+        "e|idx|public.feedback_details_expires_at_index",
+        "n|rel|public.feedback_details_expires_at_index"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_details",
+        "n|sch|public",
+        "n|col|public.feedback_details.expires_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "feedback_reports",
+        "feedback_reports_created_at_id_index"
+      ],
+      "writes": [
+        "s|idx|public.feedback_reports_created_at_id_index",
+        "n|idx|public.feedback_reports_created_at_id_index",
+        "e|idx|public.feedback_reports_created_at_id_index",
+        "n|rel|public.feedback_reports_created_at_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_reports",
+        "n|sch|public",
+        "n|col|public.feedback_reports.created_at",
+        "n|col|public.feedback_reports.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "feedback_details"],
+      "writes": [
+        "s|fk|public.feedback_details.feedback_details_report_id_feedback_reports_id_fkey",
+        "n|fk|public.feedback_details.feedback_details_report_id_feedback_reports_id_fkey",
+        "e|fk|public.feedback_details.feedback_details_report_id_feedback_reports_id_fkey",
+        "n|con|public.feedback_details.feedback_details_report_id_feedback_reports_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_details",
+        "n|sch|public",
+        "n|tbl|public.feedback_reports",
+        "n|sch|public",
+        "n|col|public.feedback_details.report_id",
+        "n|col|public.feedback_reports.id",
+        "e|uniqueness|public.feedback_reports.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "feedback_details"],
+      "writes": [
+        "s|fk|public.feedback_details.feedback_details_user_id_users_id_fkey",
+        "n|fk|public.feedback_details.feedback_details_user_id_users_id_fkey",
+        "e|fk|public.feedback_details.feedback_details_user_id_users_id_fkey",
+        "n|con|public.feedback_details.feedback_details_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.feedback_details",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.feedback_details.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "feedback_details",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "feedback_reports",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "report_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "details",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "user_agent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "server_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "client_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "client_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "client_capabilities",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "report",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "grants",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "feedback_details_user_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "feedback_details_expires_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "feedback_reports_created_at_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "feedback_details_report_id_feedback_reports_id_fkey",
+        "nameExplicit": false,
+        "columns": ["report_id"],
+        "schemaTo": "public",
+        "tableTo": "feedback_reports",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "feedback_details_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_details",
+        "name": "feedback_details_pkey",
+        "columns": ["report_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "feedback_reports",
+        "name": "feedback_reports_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

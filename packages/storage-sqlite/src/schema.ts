@@ -10,6 +10,10 @@ import {
 import type { ChangeTopic } from "@diorama-server/core/changes/change-feed";
 import { contributionKinds } from "@diorama-server/core/dioramas/diorama-store";
 import { webhookErrors } from "@diorama-server/core/events/webhook-sender";
+import type {
+  ClientCapability,
+  FeedbackReport,
+} from "@diorama-server/core/feedback/feedback-store";
 import type { OrgEventDetail } from "@diorama-server/core/orgs/org-events";
 import { orgKinds } from "@diorama-server/core/orgs/org-store";
 import { spaceAudiences } from "@diorama-server/core/orgs/spaces";
@@ -263,6 +267,7 @@ export const authorizationCodes = table(
     codeHash: text().primaryKey(),
     ...authorizationRequestColumns(),
     sharesFromChat: boolean().notNull().default(false),
+    sendsFeedback: boolean().notNull().default(true),
   },
   (row) => [
     membershipReference(row),
@@ -280,6 +285,7 @@ export const grants = table(
     clientId: text().notNull(),
     resource: text().notNull(),
     sharesFromChat: boolean().notNull().default(false),
+    sendsFeedback: boolean().notNull().default(true),
     connectionHash: text().notNull(),
     refreshTokenHash: text().notNull().unique(),
     previousRefreshTokenHash: text(),
@@ -490,6 +496,40 @@ export const sharingProposals = table(
     index("sharing_proposals_grant_id_index").on(row.grantId),
     index("sharing_proposals_expires_at_index").on(row.expiresAt),
     check("sharing_proposals_status", sql`${row.status} in (${inList(proposalStatuses)})`),
+  ],
+);
+
+export const feedbackReports = table(
+  "feedback_reports",
+  {
+    id: newId(),
+    createdAt: instantDefaultNow(),
+    serverVersion: text().notNull(),
+    clientName: text(),
+    clientVersion: text(),
+    clientCapabilities: json().$type<ClientCapability[]>(),
+    report: json().$type<FeedbackReport>().notNull(),
+  },
+  (row) => [index("feedback_reports_created_at_id_index").on(row.createdAt, row.id)],
+);
+
+export const feedbackDetails = table(
+  "feedback_details",
+  {
+    reportId: uuid()
+      .primaryKey()
+      .references(() => feedbackReports.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    details: text().notNull(),
+    note: text(),
+    userAgent: text(),
+    expiresAt: instant().notNull(),
+  },
+  (row) => [
+    index("feedback_details_user_id_index").on(row.userId),
+    index("feedback_details_expires_at_index").on(row.expiresAt),
   ],
 );
 

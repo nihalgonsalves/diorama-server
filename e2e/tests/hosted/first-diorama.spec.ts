@@ -35,7 +35,7 @@ test("a new person's library follows them from connecting an app to their first 
 
   const { client, provider } = await connectMcp(browser, person, { target });
   await expect(
-    page.getByText(`${provider.clientMetadata.client_name ?? ""}” is connected`),
+    page.getByText(`${provider.clientMetadata.client_name ?? ""} is connected`),
   ).toBeVisible();
   await expect(instructions).toBeVisible();
   await instructions.getByRole("button", { name: "Done" }).click();
@@ -74,7 +74,7 @@ test("a library that can't follow changes stays as it is, and recovers", async (
 
   const { client } = await connectMcp(browser, person, { target });
   await client.close();
-  await expect(page.getByText(/” is connected$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/ is connected$/)).toBeVisible({ timeout: 10_000 });
   await expect(instructions).toBeVisible();
 });
 

@@ -7,7 +7,7 @@ import { destructiveTag, viewToolName } from "../shared/api.ts";
 import { viewOutputFormOf } from "../shared/model-forms.ts";
 import type { ViewRouter } from "../view-router.ts";
 
-import { appOnly, asSent, failed, guarded, succeeded } from "./tool-results.ts";
+import { appOnly, asSent, failedForView, guarded, succeeded } from "./tool-results.ts";
 
 const objectSchema = z.record(z.string(), z.unknown());
 
@@ -19,8 +19,8 @@ const annotationsFor = ({ method, tags }: { method?: string; tags?: readonly str
 });
 
 /**
- * Each procedure of the view router becomes an app-only tool. Errors keep their oRPC form in
- * structured content, so the view's client throws them as the shell's does.
+ * Each procedure of the view router becomes an app-only tool. Errors keep their oRPC
+ * form, so the view's client throws them as the shell's does.
  */
 export const registerViewTools = (
   server: McpServer,
@@ -64,7 +64,7 @@ export const registerViewTools = (
           return succeeded(objectSchema, objectSchema.parse(form?.forModel(output) ?? {}));
         } catch (error) {
           if (!(error instanceof ORPCError) || error.status >= 500) throw error;
-          return { ...failed(error.message), structuredContent: error.toJSON() };
+          return failedForView(error);
         }
       }),
     );

@@ -72,6 +72,7 @@ export const showInHost = async (
     rewriteToolResult = (answer) => answer,
     keepCard = false,
     desktop = false,
+    hostName = "e2e-host",
   }: {
     toolName: string;
     args: Record<string, unknown>;
@@ -88,6 +89,7 @@ export const showInHost = async (
     /** A publish shows a card for its version: unless kept, it's opened as a person would. */
     keepCard?: boolean;
     desktop?: boolean;
+    hostName?: string;
   },
 ) => {
   const hostUrl = desktop ? "https://127.0.0.1:51685/" : "https://e2e-host.localhost/";
@@ -111,6 +113,7 @@ export const showInHost = async (
 
   const result = toolResult ?? (await client.callTool({ name: toolName, arguments: args }));
   const config: HostConfig = {
+    hostName,
     viewUrl,
     viewAllow: clipboardWrite ? "clipboard-write" : "",
     capabilities: tools === "unlisted" ? granted : { serverTools: {}, ...granted },

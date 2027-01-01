@@ -34,8 +34,17 @@ const styles = {
 const roleNames = { admin: "Admin", member: "Member" } as const;
 
 export default async function AccountPage({ query }: PageProps<"/account">) {
-  const { appName, principal, orgRole, sessionIdHash, data, mcpUrl, accountDeletion } =
-    signedInPageContext();
+  const {
+    appName,
+    principal,
+    orgRole,
+    sessionIdHash,
+    data,
+    mcpUrl,
+    accountDeletion,
+    feedbackEnabled,
+    inspectorUrl,
+  } = signedInPageContext();
   const { id, name, email, subject, groups } = principal;
   const [apps, browsers, org] = await Promise.all([
     data.connectedApps(principal),
@@ -82,9 +91,11 @@ export default async function AccountPage({ query }: PageProps<"/account">) {
       </Section>
       <ConnectedApps
         appName={appName}
-        orgKind={org.kind}
+        org={{ kind: org.kind, name: org.name }}
+        offersFeedback={feedbackEnabled}
         rendered={{ data: apps, at }}
         mcpUrl={mcpUrl.href}
+        inspectorUrl={inspectorUrl}
       />
       <SignedInBrowsers appName={appName} rendered={{ data: browsers, at }} />
       {accountDeletion === "offered" && (

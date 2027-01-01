@@ -11,6 +11,7 @@ import type { DioramaStore } from "./dioramas/diorama-store.ts";
 import type { DraftStore } from "./dioramas/draft-store.ts";
 import type { CommentEventStore } from "./events/comment-event-store.ts";
 import type { EventSubscriptionStore } from "./events/subscription-store.ts";
+import type { FeedbackStore } from "./feedback/feedback-store.ts";
 import type { OrgStore } from "./orgs/org-store.ts";
 import type { SpaceStore } from "./orgs/space-store.ts";
 import type { InvitationStore } from "./sharing/invitation-store.ts";
@@ -26,6 +27,7 @@ export type Stores = {
   content: ContentStore;
   data: DataStore;
   eventSubscriptions: EventSubscriptionStore;
+  feedback: FeedbackStore;
   invitations: InvitationStore;
   members: MemberStore;
   oauth: OAuthStore;

@@ -29,10 +29,11 @@ export const ReaderMoveExample = async () => {
 };
 
 export const ReaderConsentExample = async () => {
+  const { appName, feedbackEnabled } = pageContext();
   const { org } = await exampleReader();
   return (
     <CardRows>
-      <ConsentPermissions org={org} />
+      <ConsentPermissions appName={appName} org={org} offersFeedback={feedbackEnabled} />
     </CardRows>
   );
 };

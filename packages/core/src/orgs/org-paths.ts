@@ -18,6 +18,8 @@ export const adminPath = (orgSlug: string) => `${orgPath(orgSlug)}/admin` as con
 
 export const adminActivityPath = (orgSlug: string) => `${adminPath(orgSlug)}/activity` as const;
 
+export const adminFeedbackPath = (orgSlug: string) => `${adminPath(orgSlug)}/feedback` as const;
+
 export const versionSuffix = (versionId: TypeId<"ver"> | undefined, dioramaPagePath?: string) => {
   const version = versionId === undefined ? "" : `/${versionId}`;
   if (dioramaPagePath === undefined) return version;

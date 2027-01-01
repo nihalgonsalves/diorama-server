@@ -19,7 +19,7 @@ import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
 import type { Mode, SignUp } from "../modes/mode.ts";
 import type { ConnectedAppsData, SignedInBrowsersData } from "../routes/account-page.ts";
-import type { ActivityData, SpacesData } from "../routes/admin-page.ts";
+import type { ActivityData, FeedbackData, SpacesData } from "../routes/admin-page.ts";
 import type { DeletedData } from "../routes/deleted-page.ts";
 import type { IndexData, SpaceLibraryData } from "../routes/index-page.ts";
 import type { InvitationData } from "../routes/invitation-page.ts";
@@ -74,6 +74,8 @@ export type PageContext = {
   accountDeletion: Mode["accountDeletion"];
   orgKind: Mode["orgKind"];
   selfHostingDocsEnabled: boolean;
+  feedbackEnabled: boolean;
+  inspectorUrl: string | undefined;
   data: {
     index: IndexData;
     spaceLibrary: SpaceLibraryData;
@@ -84,6 +86,7 @@ export type PageContext = {
     adminAccess: (session: OrgSession) => Promise<{ outcome: "allowed" } | NotFound>;
     spaces: SpacesData;
     activity: ActivityData;
+    feedback: FeedbackData;
     invitation: InvitationData;
     unsubscribingEmail: (token: string) => Promise<string | undefined>;
     orgOf: (principal: Principal) => Promise<Org>;
@@ -179,6 +182,7 @@ export const createPages = ({
     adminAccess: throwingLoggable(data.adminAccess),
     spaces: throwingLoggable(data.spaces),
     activity: throwingLoggable(data.activity),
+    feedback: throwingLoggable(data.feedback),
     invitation: throwingLoggable(data.invitation),
     unsubscribingEmail: throwingLoggable(data.unsubscribingEmail),
     orgOf: throwingLoggable(data.orgOf),
@@ -217,6 +221,8 @@ export const createPages = ({
       accountDeletion: mode.accountDeletion,
       orgKind: mode.orgKind,
       selfHostingDocsEnabled: config.selfHostingDocsEnabled,
+      feedbackEnabled: config.feedbackEnabled,
+      inspectorUrl: config.nodeEnv === "development" ? "http://localhost:6274" : undefined,
       data: loggableData,
       consent,
       signIn,

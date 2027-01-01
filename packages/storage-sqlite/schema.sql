@@ -49,7 +49,7 @@ CREATE TABLE `authorization_codes` (
 	`code_challenge` text NOT NULL,
 	`state` text,
 	`resource` text NOT NULL,
-	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL, `sends_feedback` integer DEFAULT true NOT NULL,
 	CONSTRAINT `fk_authorization_codes_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_authorization_codes_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );
@@ -401,6 +401,33 @@ CREATE INDEX `event_subscriptions_next_attempt_at_index` ON `event_subscriptions
 
 CREATE INDEX `event_subscriptions_user_id_org_id_index` ON `event_subscriptions` (`user_id`,`org_id`);
 
+CREATE TABLE `feedback_details` (
+	`report_id` text PRIMARY KEY,
+	`user_id` text NOT NULL,
+	`details` text NOT NULL,
+	`note` text,
+	`user_agent` text,
+	`expires_at` integer NOT NULL,
+	CONSTRAINT `fk_feedback_details_report_id_feedback_reports_id_fk` FOREIGN KEY (`report_id`) REFERENCES `feedback_reports`(`id`) ON DELETE CASCADE,
+	CONSTRAINT `fk_feedback_details_user_id_users_id_fk` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+);
+
+CREATE INDEX `feedback_details_expires_at_index` ON `feedback_details` (`expires_at`);
+
+CREATE INDEX `feedback_details_user_id_index` ON `feedback_details` (`user_id`);
+
+CREATE TABLE `feedback_reports` (
+	`id` text PRIMARY KEY,
+	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
+	`server_version` text NOT NULL,
+	`client_name` text,
+	`client_version` text,
+	`client_capabilities` text,
+	`report` text NOT NULL
+);
+
+CREATE INDEX `feedback_reports_created_at_id_index` ON `feedback_reports` (`created_at`,`id`);
+
 CREATE TABLE `grants` (
 	`id` text PRIMARY KEY,
 	`user_id` text NOT NULL,
@@ -415,7 +442,7 @@ CREATE TABLE `grants` (
 	`previous_refresh_token_hash` text,
 	`rotated_at` integer,
 	`created_at` integer DEFAULT (cast(round(unixepoch('subsec') * 1000) as integer)) NOT NULL,
-	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL,
+	`expires_at` integer NOT NULL, `shares_from_chat` integer DEFAULT false NOT NULL, `sends_feedback` integer DEFAULT true NOT NULL,
 	CONSTRAINT `fk_grants_user_id_org_id_memberships_user_id_org_id_fk` FOREIGN KEY (`user_id`,`org_id`) REFERENCES `memberships`(`user_id`,`org_id`) ON DELETE CASCADE,
 	CONSTRAINT `fk_grants_issuer_subject_accounts_issuer_subject_fk` FOREIGN KEY (`issuer`,`subject`) REFERENCES `accounts`(`issuer`,`subject`) ON DELETE CASCADE
 );

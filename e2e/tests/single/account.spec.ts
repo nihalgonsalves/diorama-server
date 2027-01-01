@@ -2,15 +2,16 @@ import { expect, test } from "../../src/fixtures.ts";
 import { connectMcp } from "../../src/mcp.ts";
 import { openSignedIn } from "../../src/sign-in.ts";
 import { appUrl, homeUrl } from "../../src/stack.ts";
+import { expectToIgnoreFastClicks } from "../../src/stolen-clicks.ts";
 
-test("a person disconnects an app on their account page, and it can't refresh its token", async ({
+test("a person changes what an app may do and disconnects it on their account page, and it can't refresh its token", async ({
   page,
   browser,
   finder,
 }) => {
   const { client, clientId, provider } = await connectMcp(browser, finder);
   await client.close();
-  const name = `“${provider.clientMetadata.client_name ?? ""}”`;
+  const name = provider.clientMetadata.client_name ?? "";
   await openSignedIn(page, homeUrl, finder);
 
   await page.getByRole("button", { name: "Account" }).click();
@@ -25,7 +26,22 @@ test("a person disconnects an app on their account page, and it can't refresh it
   const claudeUrl = new URL((await connectClaude.getAttribute("href")) ?? "");
   expect(claudeUrl.searchParams.get("connectorUrl")).toBe(new URL("/mcp", appUrl).href);
 
-  await row.getByRole("button", { name: "Disconnect" }).click();
+  await expect(row).toContainText("Can’t manage sharing");
+  await expect(row).toContainText("Can send feedback");
+  const manage = row.getByRole("button", { name: "Manage" });
+  const dialog = page.getByRole("dialog", { name: `Manage ${name}` });
+  await manage.click();
+  await expectToIgnoreFastClicks(dialog.getByRole("button", { name: "Save" }));
+  await dialog.getByRole("checkbox", { name: "Manage sharing" }).check();
+  await dialog.getByRole("checkbox", { name: "Send feedback" }).uncheck();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("Can manage sharing");
+  await expect(row).toContainText("Can’t send feedback");
+
+  await manage.click();
+  await expect(dialog.getByRole("checkbox", { name: "Manage sharing" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByRole("alertdialog")).toBeHidden();
   await expect(row).toBeHidden();

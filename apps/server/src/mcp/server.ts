@@ -25,6 +25,7 @@ import { registerCommentTools } from "./comment-tools.ts";
 import { registerDataTools } from "./data-tools.ts";
 import { registerDioramaResources } from "./diorama-resources.ts";
 import { registerDioramaTools } from "./diorama-tools.ts";
+import { registerFeedbackTools } from "./feedback-tool.ts";
 import { McpAppsServer } from "./mcp-apps-server.ts";
 import { type PageGuide, registerPageGuide } from "./page-guide.ts";
 import { serverInstructions } from "./server-instructions.ts";
@@ -48,6 +49,7 @@ export const createTokenVerifier = (store: OAuthStore): OAuthTokenVerifier => ({
         principal: issued.principal,
         grantId: issued.grantId,
         sharesFromChat: issued.sharesFromChat,
+        sendsFeedback: issued.sendsFeedback,
       },
     };
   },
@@ -57,6 +59,7 @@ const authExtraSchema = z.object({
   principal: orgMemberSchema,
   grantId: z.uuid(),
   sharesFromChat: z.boolean(),
+  sendsFeedback: z.boolean(),
 });
 
 export const authFrom = (authInfo: AuthInfo | undefined) => authExtraSchema.parse(authInfo?.extra);
@@ -73,6 +76,7 @@ export const createMcpServer = async ({
   proposalsFor,
   sharingFor,
   spacesFor,
+  feedbackFor,
   orgs,
   viewRouter,
   clientNames,
@@ -91,6 +95,7 @@ export const createMcpServer = async ({
   proposalsFor: Services["proposalsFor"];
   sharingFor: Services["sharingFor"];
   spacesFor: Services["spacesFor"];
+  feedbackFor: Services["feedbackFor"];
   orgs: OrgStore;
   viewRouter: ViewRouter;
   clientNames: ClientNames;
@@ -98,21 +103,22 @@ export const createMcpServer = async ({
   viewerResources: ViewerResources;
   pageGuide: PageGuide;
 }) => {
-  const { principal, grantId, sharesFromChat } = authFrom(authInfo);
+  const { principal, grantId, sharesFromChat, sendsFeedback } = authFrom(authInfo);
   const server = new McpAppsServer(
     { name: "diorama", title: config.appName, version, icons: [appIcon] },
-    { instructions: serverInstructions(config.appName), extensions: [pageGuide.skill] },
+    { instructions: serverInstructions(config), extensions: [pageGuide.skill] },
   );
-  const clientNameOr = async (fallback: string) => {
+  const clientName = async () => {
     // oxlint-disable-next-line typescript/no-deprecated -- the only accessor that covers both protocol eras
     const client = server.server.getClientVersion();
     const selfChosen = displayName(client?.title ?? null) ?? displayName(client?.name ?? null);
     if (selfChosen !== null) return selfChosen;
     const registered =
       authInfo?.clientId === undefined ? undefined : await clientNames(authInfo.clientId);
-    return registered === undefined || registered.type === "unnamed" ? fallback : registered.name;
+    return registered === undefined || registered.type === "unnamed" ? null : registered.name;
   };
-  const { kind: orgKind } = await orgs.getOrg(principal.orgId);
+  const org = await orgs.getOrg(principal.orgId);
+  const { kind: orgKind } = org;
   const dioramas = dioramasFor(principal);
   registerViewerResources(server, viewerResources);
   registerDioramaTools(server, {
@@ -132,7 +138,7 @@ export const createMcpServer = async ({
     principal,
     comments: commentsFor({ principal }),
     agentComments: async () =>
-      commentsFor({ principal, agent: { name: await clientNameOr("An agent"), grantId } }),
+      commentsFor({ principal, agent: { name: (await clientName()) ?? "An agent", grantId } }),
   });
 
   registerCommentEvents(server, {
@@ -147,7 +153,7 @@ export const createMcpServer = async ({
     router: viewRouter,
     principal,
     sharesFromChat,
-    clientName: async () => clientNameOr("Unnamed app"),
+    clientName: async () => (await clientName()) ?? "Unnamed app",
   });
 
   const summarise = summariseWith(config, principal);
@@ -164,6 +170,17 @@ export const createMcpServer = async ({
       spaces: spacesFor({ principal, orgRole: "member" }, principal.orgId),
       sharesFromChat,
       summarise,
+    });
+  }
+
+  if (config.feedbackEnabled) {
+    registerFeedbackTools(server, {
+      appName: config.appName,
+      org,
+      sendsFeedback,
+      clientName,
+      userAgent: request?.headers.get("user-agent") ?? null,
+      feedback: feedbackFor(principal),
     });
   }
 

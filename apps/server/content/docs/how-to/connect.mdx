@@ -32,7 +32,7 @@ your role on each diorama. It can:
 
 <show when={props.orgKind === "team"}>
 
-Sharing and moving dioramas from chat needs a separate checkbox, which starts unticked. Without it,
+Sharing and moving dioramas from chat needs the **Manage sharing** checkbox, which starts unticked. Without it,
 the app can only ask you to. With it, the app can make people viewers or commenters. It can only
 make them more than that, or end their access, by [moving a diorama](./spaces.mdx#move-a-diorama).
 
@@ -40,11 +40,15 @@ make them more than that, or end their access, by [moving a diorama](./spaces.md
 
 <show when={props.orgKind === "personal"}>
 
-Inviting people from chat needs a separate checkbox, which starts unticked. Without it, the app can
+Inviting people from chat needs the **Manage sharing** checkbox, which starts unticked. Without it, the app can
 only ask you to. With it, the app can invite viewers and commenters by email, in your name. It can't
 end anyone's access.
 
 </show>
+
+Some servers also show a **Send feedback** checkbox, which starts ticked. It lets the app [report
+problems with the server](../explanation/privacy.mdx#what-do-apps-report-about-this-server) without
+asking you. The app must ask you before it adds personal details.
 
 <Example caption="The sharing permission starts unticked.">
   <ConsentExample />
@@ -132,8 +136,12 @@ An agent can be misled by what it reads, including pages, data, and comments tha
 Keep your app's approval prompts on for changes, especially for dioramas you share. See [what a
 misled agent could do](../explanation/privacy.mdx#what-can-your-agent-do).
 
-## Disconnect an app
+## Change permissions or disconnect an app
 
-Open **Account** and find the app under **Connected apps**. Disconnecting stops its access
-and deletes its drafts. What it published or changed stays. Signing out of your browser doesn't
-disconnect your apps.
+Open **Account**, find the app under **Connected apps**, and choose **Manage**.
+
+To change what it can do, tick or untick a permission and choose **Save**. The change applies from
+the app's next request.
+
+To disconnect it, choose **Disconnect** and confirm. Disconnecting stops its access and deletes its drafts. What it published or changed stays. Signing
+out of your browser doesn't disconnect your apps.

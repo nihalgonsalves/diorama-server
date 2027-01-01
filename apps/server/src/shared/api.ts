@@ -10,7 +10,7 @@ import {
   newCommentSchema,
   resolveCommentInputSchema,
 } from "./comments.ts";
-import { connectedAppSchema } from "./connected-apps.ts";
+import { changeAppPermissionsInputSchema, connectedAppSchema } from "./connected-apps.ts";
 import {
   dioramaIdInputSchema,
   dioramaSummarySchema,
@@ -25,6 +25,7 @@ import {
   versionNumberSchema,
   updateDetailsInputSchema,
 } from "./diorama-tools.ts";
+import { deleteFeedbackInputSchema } from "./feedback.ts";
 import {
   acceptedInvitationSchema,
   acceptInvitationInputSchema,
@@ -394,12 +395,15 @@ export const apiContract = {
       .input(pagedInputSchema)
       .output(eventIterator(deletedListSchema)),
   },
-  /** Not for views, whose procedures are MCP tools: only a person in their browser disconnects apps. */
+  /** Not for views, whose procedures are MCP tools: only a person in their browser changes what apps may do. */
   connectedApps: {
     watch: procedure
       .route({ method: "GET", path: "/connected-apps/events" })
       .errors({ TOO_MANY_REQUESTS: {} })
       .output(eventIterator(z.array(connectedAppSchema))),
+    changePermissions: procedure
+      .route({ method: "PATCH", path: "/connected-apps/permissions", successStatus: 204 })
+      .input(changeAppPermissionsInputSchema),
     disconnect: procedure
       .route({ method: "POST", path: "/connected-apps/disconnect", successStatus: 204 })
       .input(z.object({ client_id: z.string().min(1) })),
@@ -436,6 +440,16 @@ export const apiContract = {
     change: procedure
       .route({ method: "PATCH", path: "/orgs/{org_id}/spaces/{space_id}", successStatus: 204 })
       .input(changeSpaceInputSchema),
+  },
+  /** Keep out of views. Only an admin in their browser can delete reports. */
+  feedback: {
+    delete: procedure
+      .route({
+        method: "DELETE",
+        path: "/orgs/{org_id}/feedback/{report_id}",
+        successStatus: 204,
+      })
+      .input(deleteFeedbackInputSchema),
   },
   accountDeletion: {
     confirmAtProvider: procedure

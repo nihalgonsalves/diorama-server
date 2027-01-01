@@ -71,6 +71,12 @@ export const sharedEnvSchema = z.object({
     .describe(
       "Serve the self-hosting guides in `/docs` and list them in `llms.txt`. In `hosted` mode, also list them in the sitemap and link to them from the home page. If `false`, links to them go to [diorama.town](https://diorama.town).",
     ),
+  FEEDBACK_ENABLED: z
+    .stringbool()
+    .default(false)
+    .describe(
+      "Let connected apps report problems with the server and ideas for it, and let people report a diorama that a chat can't show. People can turn this off for each app with its **Send feedback** permission. Apps connected while this is `false` have the permission. In `single` mode, admins read the reports in the app. In `hosted` mode, [query the database](./operations.mdx#feedback).",
+    ),
   /** Fetches of client-chosen URLs go through it, so it must refuse private addresses. `none` only without a private network (Workers). */
   EGRESS_PROXY: z
     .union([z.literal("none"), httpUrlSchema()], {
@@ -100,6 +106,7 @@ export const parseConfig = (env: Record<string, unknown>) => {
     legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
     // Other servers redirect to the project's site, so it must never redirect to itself.
     selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED || isProjectSite(publicUrl),
+    feedbackEnabled: parsed.FEEDBACK_ENABLED,
     nodeEnv: parsed.NODE_ENV,
     publicUrl,
     issuer: publicUrl.origin,

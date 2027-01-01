@@ -50,7 +50,8 @@ CREATE TABLE public.authorization_codes (
     state text,
     resource text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    shares_from_chat boolean DEFAULT false NOT NULL
+    shares_from_chat boolean DEFAULT false NOT NULL,
+    sends_feedback boolean DEFAULT true NOT NULL
 );
 
 CREATE TABLE public.browser_sessions (
@@ -232,6 +233,25 @@ CREATE TABLE public.event_subscriptions (
     last_delivery_at timestamp with time zone
 );
 
+CREATE TABLE public.feedback_details (
+    report_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    details text NOT NULL,
+    note text,
+    user_agent text,
+    expires_at timestamp with time zone NOT NULL
+);
+
+CREATE TABLE public.feedback_reports (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    server_version text NOT NULL,
+    client_name text,
+    client_version text,
+    client_capabilities jsonb,
+    report jsonb NOT NULL
+);
+
 CREATE TABLE public.grants (
     id uuid DEFAULT uuidv7() NOT NULL,
     user_id uuid NOT NULL,
@@ -247,7 +267,8 @@ CREATE TABLE public.grants (
     rotated_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     expires_at timestamp with time zone NOT NULL,
-    shares_from_chat boolean DEFAULT false NOT NULL
+    shares_from_chat boolean DEFAULT false NOT NULL,
+    sends_feedback boolean DEFAULT true NOT NULL
 );
 
 CREATE TABLE public.groups (
@@ -536,6 +557,12 @@ ALTER TABLE ONLY public.email_opt_outs
 ALTER TABLE ONLY public.event_subscriptions
     ADD CONSTRAINT event_subscriptions_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.feedback_details
+    ADD CONSTRAINT feedback_details_pkey PRIMARY KEY (report_id);
+
+ALTER TABLE ONLY public.feedback_reports
+    ADD CONSTRAINT feedback_reports_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY public.grants
     ADD CONSTRAINT grants_connection_hash_key UNIQUE (connection_hash);
 
@@ -721,6 +748,12 @@ CREATE INDEX event_subscriptions_next_attempt_at_index ON public.event_subscript
 
 CREATE INDEX event_subscriptions_user_id_org_id_index ON public.event_subscriptions USING btree (user_id, org_id);
 
+CREATE INDEX feedback_details_expires_at_index ON public.feedback_details USING btree (expires_at);
+
+CREATE INDEX feedback_details_user_id_index ON public.feedback_details USING btree (user_id);
+
+CREATE INDEX feedback_reports_created_at_id_index ON public.feedback_reports USING btree (created_at, id);
+
 CREATE INDEX grants_expires_at_index ON public.grants USING btree (expires_at);
 
 CREATE INDEX grants_issuer_subject_index ON public.grants USING btree (issuer, subject);
@@ -895,6 +928,12 @@ ALTER TABLE ONLY public.event_subscriptions
 
 ALTER TABLE ONLY public.event_subscriptions
     ADD CONSTRAINT event_subscriptions_grant_id_grants_id_fkey FOREIGN KEY (grant_id) REFERENCES public.grants(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.feedback_details
+    ADD CONSTRAINT feedback_details_report_id_feedback_reports_id_fkey FOREIGN KEY (report_id) REFERENCES public.feedback_reports(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.feedback_details
+    ADD CONSTRAINT feedback_details_user_id_users_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.grants
     ADD CONSTRAINT grants_issuer_subject_accounts_issuer_subject_fkey FOREIGN KEY (issuer, subject) REFERENCES public.accounts(issuer, subject) ON DELETE CASCADE;

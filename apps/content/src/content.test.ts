@@ -182,6 +182,7 @@ const signInToMcp = async (principal: OrgMember, maxGrantsPerUser = 10) => {
       connectionHash: hashSecret(generateSecret()),
       limits: { lifetime: ttl, startsAgainAt: "provider-confirmation" },
       sharesFromChat: false,
+      sendsFeedback: true,
       maxGrantsPerUser,
     },
     {
@@ -2550,6 +2551,9 @@ describe("the content server", () => {
     "delete from diorama_access",
     "select detail from org_events",
     "delete from org_events",
+    "select report from feedback_reports",
+    "delete from feedback_reports",
+    "select details from feedback_details",
     "select access_version from dioramas",
     "select token_hash from drafts",
     "insert into content_bootstraps select * from content_bootstraps",

@@ -1,4 +1,6 @@
+import { displayName } from "@diorama-server/core/auth/display-names";
 import type { Role } from "@diorama-server/core/auth/roles";
+import { hostCapabilityNames } from "@diorama-server/core/feedback/feedback-store";
 import type { TypeId } from "@diorama-server/core/type-ids";
 import { type PageHostContext, pageStylesSchema } from "@diorama-server/protocol/runtime";
 import type { App, McpUiDisplayMode, McpUiHostContext } from "@modelcontextprotocol/ext-apps";
@@ -26,6 +28,8 @@ export type ShownDiorama = {
   url: string;
   moveUrl: string | undefined;
   versionId: TypeId<"ver">;
+  versionNumber: number;
+  firstVersionHasThumbnail: boolean;
   title: string;
   description: string | undefined;
   pinned: boolean;
@@ -34,6 +38,7 @@ export type ShownDiorama = {
   shownBy: ShownBy;
   path?: string | undefined;
   hash?: string | undefined;
+  attempt?: number;
 };
 
 export type DioramaSummary = z.infer<typeof dioramaSummarySchema>;
@@ -51,6 +56,7 @@ export const shownDiorama = (
     description,
     pinned,
     archived,
+    has_thumbnail: firstVersionHasThumbnail,
     current_version: version,
   }: DioramaSummary,
   shownBy: ShownBy,
@@ -64,6 +70,8 @@ export const shownDiorama = (
   url,
   moveUrl,
   versionId: version.id,
+  versionNumber: version.number,
+  firstVersionHasThumbnail,
   authorship: version,
   title,
   description,
@@ -82,6 +90,8 @@ export type Screen =
   | { kind: "debug"; clientInfo: ClientInfo }
   | { kind: "closed" };
 
+export const viewElementId = "view";
+
 export const viewStore = createStore();
 export const viewQueryClient = createQueryClient();
 
@@ -95,6 +105,17 @@ export const listStartAtom = atom<{ search: ViewSearch; start: number }>();
 
 export const hostCapabilitiesAtom = atom<ReturnType<App["getHostCapabilities"]>>();
 export const hostVersionAtom = atom<ReturnType<App["getHostVersion"]>>();
+
+export const hostDetailsAtom = atom((get) => {
+  const host = get(hostVersionAtom);
+  // Claude lists the capabilities it lacks too, as `undefined`.
+  const capabilities = get(hostCapabilitiesAtom);
+  return {
+    host_name: displayName(host?.name ?? null),
+    host_version: displayName(host?.version ?? null),
+    host_capabilities: hostCapabilityNames.filter((name) => capabilities?.[name] !== undefined),
+  };
+});
 export const hostContextAtom = atom<McpUiHostContext>();
 
 /** Hosts may answer a request without announcing the new mode in their context. */

@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: Commands, secret rotation, health checks, telemetry, and compatibility.
+description: Commands, secret rotation, health checks, telemetry, feedback, and compatibility.
 ---
 
 ## Image commands
@@ -33,6 +33,52 @@ files.
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` on both servers to send traces and logs over
 OTLP/HTTP. The exporter accepts credentials through `OTEL_EXPORTER_OTLP_HEADERS`. Sampling happens
 at the collector because the servers export every trace.
+
+## Feedback
+
+With [`FEEDBACK_ENABLED`](./environment.mdx), connected apps can report problems with the server,
+and people can report a diorama that a chat can't show. In `single` mode, admins read and delete the
+reports under **Admin**, then **Feedback**. In `hosted` mode, query the database:
+
+```sql
+select r.id, r.created_at, r.client_name, r.client_version, r.client_capabilities,
+  r.server_version, r.report, d.details, d.note, d.user_agent, u.name, u.email
+from feedback_reports r
+left join feedback_details d on d.report_id = r.id and d.expires_at > now()
+left join users u on u.id = d.user_id
+order by r.created_at desc
+limit 50;
+```
+
+In SQLite and D1, times are in milliseconds since 1970. Replace `now()` with this:
+
+```sql
+unixepoch('subsec') * 1000
+```
+
+`report` is JSON. Its `type` is `agent` for a report that an agent wrote, or `view` for one that a
+person sent from a chat that couldn't show a diorama. A `view` report has a `view_error` code, the
+chat app's and browser's details in `diagnostics`, and the person's `note` if they wrote one. To see
+only those, add this before `order by`:
+
+```sql
+where r.report ->> 'type' = 'view'
+```
+
+The agent wrote `details`, and the person wrote both kinds of `note`. Treat all the text in a report
+as untrusted, especially if you give it to another agent.
+
+The server deletes personal details, and the note with them, after 90 days. Reports stay until you
+delete them, which also deletes their details:
+
+```sql
+delete from feedback_reports where id = '01980000-0000-7000-8000-000000000000';
+```
+
+In the `sqlite3` command line, run `pragma foreign_keys = on;` first. Otherwise, the details stay.
+
+If you turn `FEEDBACK_ENABLED` off, nobody can send reports, and admins can't see the stored ones.
+This doesn't delete them, but personal details still expire.
 
 ## Compatibility
 

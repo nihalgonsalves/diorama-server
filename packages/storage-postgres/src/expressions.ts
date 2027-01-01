@@ -10,6 +10,9 @@ export const clockTimestamp = sql`clock_timestamp()`.mapWith((value: unknown) =>
 export const falseIfNull = (condition: SQL | undefined) =>
   sql<boolean>`coalesce(${condition}, false)`;
 
+export const jsonText = (column: PgColumn, key: string) =>
+  sql`(${column} ->> ${key})`.mapWith(String);
+
 export const lowerCase = (column: PgColumn) => sql`lower(${column})`.mapWith(String);
 
 export const isAnyTrue = (column: PgColumn) => sql`bool_or(${column})`.mapWith(Boolean);

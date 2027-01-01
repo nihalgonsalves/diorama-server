@@ -19,7 +19,10 @@ const styles = {
   chipIcon: css({ width: "3", height: "3", strokeWidth: "thick" }),
 };
 
-export const ConnectApp = (server: McpServerInfo) => (
+export const ConnectApp = ({
+  inspectorUrl,
+  ...server
+}: McpServerInfo & { inspectorUrl: string | undefined }) => (
   <div className={styles.connect}>
     <div className={styles.chips}>
       <span className={styles.label}>Connect an app:</span>
@@ -31,6 +34,12 @@ export const ConnectApp = (server: McpServerInfo) => (
           )}
         </ConnectButton>
       ))}
+      {inspectorUrl !== undefined && (
+        <a className={styles.chip} href={inspectorUrl} target="_blank" rel="noopener noreferrer">
+          MCP Inspector
+          <ExternalLink className={styles.chipIcon} aria-hidden="true" />
+        </a>
+      )}
     </div>
     <CopyField value={server.mcpUrl} />
   </div>

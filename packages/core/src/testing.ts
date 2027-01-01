@@ -41,6 +41,8 @@ export type TestTable =
   | "drafts"
   | "eventSubscriptions"
   | "emailCounts"
+  | "feedbackDetails"
+  | "feedbackReports"
   | "grants"
   | "groups"
   | "guestAccess"
@@ -121,6 +123,7 @@ export const saveTestGrant = async (
       resource: "https://app.example/mcp",
       connectionHash: hash,
       sharesFromChat: false,
+      sendsFeedback: true,
       limits: { lifetime, startsAgainAt: "provider-confirmation" },
       maxGrantsPerUser: 10,
     },
@@ -147,7 +150,11 @@ export const credentialIssuers = (
   return [
     async () => sessions.createSession(sharedHash, signIn, hour),
     async () =>
-      oauth.saveAuthorizationCode(sharedHash, { ...signIn, request, sharesFromChat: false }, hour),
+      oauth.saveAuthorizationCode(
+        sharedHash,
+        { ...signIn, request, sharesFromChat: false, sendsFeedback: true },
+        hour,
+      ),
     async () =>
       oauth.savePendingConsent(
         { idHash: sharedHash, sessionIdHash },

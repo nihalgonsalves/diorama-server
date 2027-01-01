@@ -106,6 +106,7 @@ const consentFormSchema = z.object({
   consent_id: z.string().min(1),
   decision: z.enum(["approve", "deny"]),
   shares_from_chat: z.literal("on").optional(),
+  sends_feedback: z.literal("on").optional(),
 });
 
 const otherAccountSchema = consentFormSchema.pick({ consent_id: true });
@@ -476,6 +477,8 @@ export const createAuthorizationServer = ({
       {
         ...authorization,
         sharesFromChat: form.shares_from_chat === "on",
+        // While feedback is off, the page doesn't ask, and the default applies.
+        sendsFeedback: !config.feedbackEnabled || form.sends_feedback === "on",
       },
       codeTtl,
     );

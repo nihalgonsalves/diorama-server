@@ -17,6 +17,8 @@ import type { DeliveryScheduler } from "./events/delivery-scheduler.ts";
 import { createReadAsGrant } from "./events/read-as-grant.ts";
 import type { EventSubscriptionStore } from "./events/subscription-store.ts";
 import { createWebhookDeliveries, type WebhookPorts } from "./events/webhook-deliveries.ts";
+import { createFeedbackAdminService, createFeedbackService } from "./feedback/feedback-service.ts";
+import type { FeedbackStore } from "./feedback/feedback-store.ts";
 import type { OrgStore } from "./orgs/org-store.ts";
 import { createSpaceService } from "./orgs/space-service.ts";
 import type { SpaceStore } from "./orgs/space-store.ts";
@@ -40,6 +42,7 @@ export const createServices = ({
   data,
   commentEvents,
   eventSubscriptions,
+  feedback,
   oauth,
   orgs,
   spaces,
@@ -59,6 +62,7 @@ export const createServices = ({
   data: DataStore;
   commentEvents: CommentEventStore;
   eventSubscriptions: EventSubscriptionStore;
+  feedback: FeedbackStore;
   oauth: Pick<OAuthStore, "getGrantMember">;
   orgs: Pick<OrgStore, "getOrg">;
   spaces: SpaceStore;
@@ -76,6 +80,7 @@ export const createServices = ({
   const invitationsFor =
     sendInvitation &&
     createInvitationService({ dioramas, invitations, proposals, sharing, sendInvitation });
+  const spacesFor = createSpaceService({ orgs, spaces });
   const dioramasFor = createDioramaService({ dioramas, files, drafts, comments, changes });
   return {
     dioramasFor,
@@ -100,7 +105,9 @@ export const createServices = ({
       invitationsFor,
     }),
     invitationsFor,
-    spacesFor: createSpaceService({ orgs, spaces }),
+    spacesFor,
+    feedbackFor: createFeedbackService({ feedback }),
+    feedbackAdminFor: createFeedbackAdminService({ feedback, spacesFor }),
     dataFor: createDataService({ dioramas, data }),
     contentAccess: createContentAccess({ dioramas, content }),
   };

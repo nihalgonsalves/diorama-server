@@ -1,3 +1,4 @@
+import type { Principal } from "@diorama-server/core/auth/principal";
 import { createPostgresOAuthStore } from "@diorama-server/storage-postgres/oauth-store";
 import { useTestDatabase } from "@diorama-server/storage-postgres/testing";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -34,9 +35,14 @@ beforeEach(async () => {
   await getDb().$client.query("delete from grants");
 });
 
-const connectApp = async (login: string, clientMetadataUrl?: string) => {
+const connectApp = async (
+  login: string,
+  clientMetadataUrl?: string,
+  consentFields?: Record<string, string>,
+  serverFetch = appFetch,
+) => {
   const oauthClient = createTestOAuthClient(clientMetadataUrl);
-  await signInToMcp(appFetch, oauthClient, login);
+  await signInToMcp(serverFetch, oauthClient, login, undefined, consentFields);
   return {
     oauthClient,
     clientId: oauthClient.clientId() ?? "",
@@ -44,6 +50,8 @@ const connectApp = async (login: string, clientMetadataUrl?: string) => {
     refreshToken: oauthClient.refreshToken() ?? "",
   };
 };
+
+const withFeedback = async () => startServer(getDb, { ...config, feedbackEnabled: true });
 
 type App = Awaited<ReturnType<typeof connectApp>>;
 
@@ -58,21 +66,29 @@ const isConnected = async ({ accessToken }: Pick<App, "accessToken">) => {
 
 const connectedOf = async (apps: App[]) => Promise.all(apps.map(isConnected));
 
-const signInBrowser = async () => {
-  const { browse, principal } = await signInToApp(appFetch, alice);
-  const post = async (path: string, body: object) =>
+const listConnected = async (principal: Principal) =>
+  createConnectedAppsData({
+    store: createPostgresOAuthStore(getDb()),
+    clientNames: createClientNames(config.serverSecrets),
+  })(principal);
+
+const signInBrowser = async (serverFetch = appFetch) => {
+  const { browse, principal } = await signInToApp(serverFetch, alice);
+  const send = async (method: "POST" | "PATCH", path: string, body: object) =>
     (
       await browse(appUrl(path), {
-        method: "POST",
+        method,
         headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" },
         body: JSON.stringify(body),
       })
     ).response.status;
   return {
     principal,
+    changePermissions: async ({ clientId }: App, permissions: object) =>
+      send("PATCH", "/api/connected-apps/permissions", { client_id: clientId, ...permissions }),
     disconnect: async ({ clientId }: App) =>
-      post("/api/connected-apps/disconnect", { client_id: clientId }),
-    disconnectAll: async () => post("/api/connected-apps/disconnect-all", {}),
+      send("POST", "/api/connected-apps/disconnect", { client_id: clientId }),
+    disconnectAll: async () => send("POST", "/api/connected-apps/disconnect-all", {}),
   };
 };
 
@@ -85,18 +101,14 @@ describe("a person who disconnects apps in their browser", () => {
     const apps = [first, second, other, ofBob];
     await expect(connectedOf(apps)).resolves.toStrictEqual([true, true, true, true]);
     const { principal, disconnect, disconnectAll } = await signInBrowser();
-    const listed = createConnectedAppsData({
-      store: createPostgresOAuthStore(getDb()),
-      clientNames: createClientNames(config.serverSecrets),
-    });
-    await expect(listed(principal)).resolves.toMatchObject([
+    await expect(listConnected(principal)).resolves.toMatchObject([
       { name: { type: "self-chosen", name: "integration test" }, connections: 1 },
       { name: { type: "verified-host", name: "client.example" }, connections: 2 },
     ]);
 
     await expect(disconnect(first)).resolves.toBe(204);
     await expect(connectedOf(apps)).resolves.toStrictEqual([false, false, true, true]);
-    await expect(listed(principal)).resolves.toMatchObject([{ client_id: other.clientId }]);
+    await expect(listConnected(principal)).resolves.toMatchObject([{ client_id: other.clientId }]);
 
     await expect(disconnectAll()).resolves.toBe(204);
     await expect(connectedOf(apps)).resolves.toStrictEqual([false, false, false, true]);
@@ -121,6 +133,61 @@ describe("a person who disconnects apps in their browser", () => {
     await client.close();
     expect(tools.filter(({ name }) => /connect/i.test(name))).toStrictEqual([]);
     await expect(isConnected(app)).resolves.toBe(true);
+  });
+});
+
+describe("a person who changes an app's permissions in their browser", () => {
+  it("is asked about feedback only where the server offers it", async () => {
+    const offering = await withFeedback();
+    await connectApp(alice);
+    await connectApp(alice, undefined, {}, offering);
+    await connectApp(alice, undefined, { sends_feedback: "on" }, offering);
+
+    const { rows } = await getDb().$client.query(
+      "select sends_feedback from grants order by created_at",
+    );
+    expect(rows).toStrictEqual([
+      { sends_feedback: true },
+      { sends_feedback: false },
+      { sends_feedback: true },
+    ]);
+  });
+
+  it("changes only the permissions they give", async () => {
+    const app = await connectApp(alice);
+    const { principal, changePermissions } = await signInBrowser();
+
+    await expect(changePermissions(app, { shares_from_chat: true })).resolves.toBe(204);
+    await expect(listConnected(principal)).resolves.toMatchObject([
+      { shares_from_chat: true, sends_feedback: true },
+    ]);
+
+    await expect(changePermissions(app, {})).resolves.toBe(400);
+    await expect(changePermissions(app, { sends_feedback: false })).resolves.toBe(404);
+    const offering = await signInBrowser(await withFeedback());
+    await expect(offering.changePermissions(app, { sends_feedback: false })).resolves.toBe(204);
+    await expect(listConnected(principal)).resolves.toMatchObject([
+      { shares_from_chat: true, sends_feedback: false },
+    ]);
+  });
+
+  it("can't have an agent do it for them", async () => {
+    const app = await connectApp(alice);
+    const response = await appFetch(appUrl("/api/connected-apps/permissions"), {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${app.accessToken}`,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ client_id: app.clientId, shares_from_chat: true }),
+    });
+    expect(response.status).toBe(401);
+
+    const client = await connect(app.oauthClient, appFetch);
+    const { tools } = await client.listTools();
+    await client.close();
+    expect(tools.filter(({ name }) => /permission/i.test(name))).toStrictEqual([]);
   });
 });
 

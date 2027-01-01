@@ -157,6 +157,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         codeHash,
         ...authorizationColumns(authorization, ttl),
         sharesFromChat: authorization.sharesFromChat,
+        sendsFeedback: authorization.sendsFeedback,
       }),
     );
     return saved.type === "committed" ? "saved" : "access-ended-since-sign-in";
@@ -166,7 +167,13 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
       .delete(authorizationCodes)
       .where(and(eq(authorizationCodes.codeHash, codeHash), isLive(authorizationCodes.expiresAt)))
       .returning();
-    return row && { ...authorizationFromRow(row), sharesFromChat: row.sharesFromChat };
+    return (
+      row && {
+        ...authorizationFromRow(row),
+        sharesFromChat: row.sharesFromChat,
+        sendsFeedback: row.sendsFeedback,
+      }
+    );
   },
 
   createGrant: async ({ limits, maxGrantsPerUser, ...grant }, tokens) => {
@@ -329,11 +336,22 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         firstConnectedAt: sql`${min(grants.createdAt)}`.mapWith(grants.createdAt),
         lastRefreshedAt,
         sharesFromChat: isAnyTrue(grants.sharesFromChat),
+        sendsFeedback: isAnyTrue(grants.sendsFeedback),
       })
       .from(grants)
       .where(and(eq(grants.userId, userId), isLive(grants.expiresAt)))
       .groupBy(grants.clientId)
       .orderBy(desc(lastRefreshedAt), grants.clientId);
+  },
+
+  changeClientPermissions: async (userId, clientId, permissions) => {
+    const isOfClient = (table: typeof authorizationCodes | typeof grants) =>
+      and(eq(table.userId, userId), eq(table.clientId, clientId));
+    await db.batch([
+      db.update(authorizationCodes).set(permissions).where(isOfClient(authorizationCodes)),
+      recordAccountChange(db, grants, isOfClient(grants)),
+      db.update(grants).set(permissions).where(isOfClient(grants)),
+    ]);
   },
 
   disconnectClients: async (userId, which) => {
@@ -357,6 +375,7 @@ export const createSqliteOAuthStore = (db: Database): OAuthStore => ({
         clientId: grants.clientId,
         resource: grants.resource,
         sharesFromChat: grants.sharesFromChat,
+        sendsFeedback: grants.sendsFeedback,
         member: orgMemberOf(grants),
       })
       .from(accessTokens)
