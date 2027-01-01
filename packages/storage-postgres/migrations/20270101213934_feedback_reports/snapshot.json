@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "d0422ca8-330b-4c85-8f45-1fa3d273735f",
-  "prevIds": ["fb632d3d-e5e2-43f8-b427-5e6b19d948ea"],
+  "id": "fefcfadc-35d2-4e59-a12c-a3e91a8032c2",
+  "prevIds": ["b580ae76-a037-486b-845f-495b581a1788"],
   "footprints": [
     {
       "statementType": "create_table",
@@ -30,6 +30,26 @@
         "n|rel|public.feedback_reports_pkey"
       ],
       "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "authorization_codes", "sends_feedback"],
+      "writes": [
+        "s|col|public.authorization_codes.sends_feedback",
+        "n|col|public.authorization_codes.sends_feedback",
+        "e|col|public.authorization_codes.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.authorization_codes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "grants", "sends_feedback"],
+      "writes": [
+        "s|col|public.grants.sends_feedback",
+        "n|col|public.grants.sends_feedback",
+        "e|col|public.grants.sends_feedback"
+      ],
+      "reads": ["n|tbl|public.grants", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -143,6 +163,22 @@
         "name": "feedback_reports",
         "isRlsEnabled": false,
         "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "authorization_codes",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
       }
     },
     {
@@ -348,6 +384,22 @@
         "notNull": true,
         "dimensions": 0,
         "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "grants",
+        "name": "sends_feedback",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
         "generated": null,
         "identity": null,
         "entityType": "columns"

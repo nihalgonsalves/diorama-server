@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "c716bd95-61fc-4d61-a539-da1cdf2ec88c",
-  "prevIds": ["9155198e-9227-4e97-88f7-4c9305d0395d"],
+  "id": "d738e221-8b79-4450-b7aa-9f186e6b8707",
+  "prevIds": ["da8ca51d-5d37-4364-b39d-cbad2027d444"],
   "ddl": [
     {
       "name": "access_tokens",

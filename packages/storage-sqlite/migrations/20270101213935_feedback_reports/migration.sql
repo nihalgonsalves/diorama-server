@@ -19,6 +19,8 @@ CREATE TABLE `feedback_reports` (
 	`report` text NOT NULL
 );
 --> statement-breakpoint
+ALTER TABLE `authorization_codes` ADD `sends_feedback` integer DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE `grants` ADD `sends_feedback` integer DEFAULT true NOT NULL;--> statement-breakpoint
 CREATE INDEX `feedback_details_user_id_index` ON `feedback_details` (`user_id`);--> statement-breakpoint
 CREATE INDEX `feedback_details_expires_at_index` ON `feedback_details` (`expires_at`);--> statement-breakpoint
 CREATE INDEX `feedback_reports_created_at_id_index` ON `feedback_reports` (`created_at`,`id`);
