@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { text } from "node:stream/consumers";
 
 import { deleteDioramaOutputSchema } from "@diorama-server/server/shared/diorama-tools";
 import type { Page } from "@playwright/test";
@@ -352,5 +352,5 @@ test("the page saves files from its own host", async ({ page, mcp }) => {
   await expect(frame.getByText("PASS started")).toBeVisible();
   expect(download.suggestedFilename()).toBe("hello.txt");
   expect(download.url()).toMatch(new RegExp(`^blob:${RegExp.escape(versionOrigin(diorama))}/`));
-  expect(await readFile(await download.path(), "utf8")).toBe("Hello from a diorama.\n");
+  expect(await text(await download.createReadStream())).toBe("Hello from a diorama.\n");
 });
