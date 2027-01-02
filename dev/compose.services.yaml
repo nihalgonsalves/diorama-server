@@ -43,7 +43,7 @@ services:
 
   s3:
     attach: false
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.60
     command:
       - server
       - -ip.bind=0.0.0.0
@@ -61,7 +61,7 @@ services:
 
   s3-create-bucket:
     attach: false
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.60
     environment:
       BUCKETS: diorama
     entrypoint:

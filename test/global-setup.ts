@@ -105,7 +105,7 @@ export const setup = async (project: TestProject) => {
   const dex = await startDex("storage:\n  type: memory");
   const persistentDex = await startDex(postgresStorage(postgres.getIpAddress("bridge"), "test"));
 
-  const s3 = await new GenericContainer("chrislusf/seaweedfs:4.59")
+  const s3 = await new GenericContainer("chrislusf/seaweedfs:4.60")
     .withCommand(["server", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/seaweedfs/s3.json"])
     .withCopyFilesToContainer([
       {
