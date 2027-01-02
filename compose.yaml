@@ -342,7 +342,7 @@ services:
   # repo's server list into a writable catalog.
   inspector:
     attach: false
-    image: ghcr.io/modelcontextprotocol/inspector:2.21.0
+    image: ghcr.io/modelcontextprotocol/inspector:2.22.0
     entrypoint:
       - /usr/bin/tini
       - --
