@@ -1,0 +1,87 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", ":disableRateLimiting"],
+  "ignorePresets": [":ignoreModulesAndTests"],
+  "enabledManagers": ["dockerfile", "docker-compose", "mise", "npm", "custom.regex"],
+  "minimumReleaseAge": "1 day",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Testcontainers images",
+      "managerFilePatterns": ["/\\.ts$/"],
+      "matchStrings": ["new \\w+Container\\(\\s*\"(?<depName>[^\":]+):(?<currentValue>[^\"@]+)\""],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "These have no release dates, so the age can't be checked",
+      "matchPackageNames": [
+        "ghcr.io/**",
+        "gcr.io/**",
+        "mcr.microsoft.com/**",
+        "cloudflare/security-audit-skill"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Each push to a pull request needs its checks approved again, so only push monthly",
+      "matchManagers": ["npm"],
+      "matchDepNames": ["!pnpm"],
+      "rangeStrategy": "bump",
+      "schedule": ["* * 1 * *"],
+      "updateNotScheduled": false
+    },
+    {
+      "description": "waku is a release candidate; zod and @thesvg/react have pnpm patches tied to exact versions",
+      "matchManagers": ["npm"],
+      "matchDepNames": ["!waku", "!zod", "!@thesvg/react"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm packages"
+    },
+    {
+      "description": "Renovate has no monorepo preset for these, whose packages depend on each other's exact versions",
+      "matchPackageNames": ["fumadocs-*"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "fumadocs"
+    },
+    {
+      "matchPackageNames": ["@modelcontextprotocol/{client,core,hono,server}"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "mcp sdk"
+    },
+    {
+      "description": "Builds of single commits, which sort above the release candidates",
+      "matchPackageNames": ["drizzle-orm", "drizzle-kit"],
+      "allowedVersions": "!/-[0-9a-f]{7,}$/"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "development images"
+    },
+    {
+      "description": "In the compose example that people deploy",
+      "matchPackageNames": ["traefik", "ghcr.io/stripe/smokescreen", "chrislusf/seaweedfs"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "self-hosting images"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node", "gcr.io/distroless/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "base images"
+    },
+    {
+      "matchDepTypes": ["tools", "packageManager"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "tools"
+    },
+    {
+      "description": "Upgraded by hand, together with the distroless image that has the Node version in its name",
+      "matchPackageNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}

@@ -1,12 +1,14 @@
 [settings]
 minimum_release_age = "1d"
 idiomatic_version_file_enable_tools = ["node", "pnpm"]
+# Nothing would update the Node and pnpm versions in mise.lock.
+lockfile_idiomatic_version_files = false
 
 [tools]
-fnox = "1"
-mkcert = "1"
-typos = "1"
-vale = "3.33"
+fnox = "1.55.0"
+mkcert = "1.4.4"
+typos = "1.53.0"
+vale = "3.33.2"
 
 [tasks.setup]
 description = "Install dependencies and Playwright browsers, generate files and configure local HTTPS"

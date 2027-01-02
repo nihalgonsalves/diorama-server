@@ -8,6 +8,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'jdx/mise-action@v5.7.0'
         - 'pnpm/setup@v3.2.0'
+    '.github/workflows/renovate.yml':
+        - 'renovatebot/github-action@v48.0.4'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -29,3 +31,8 @@ dependencies:
         commit: 'sha1-731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
         owner_id: 21320719
         repo_id: 1235693694
+    'renovatebot/github-action@v48.0.4':
+        ref: 'v48.0.4'
+        commit: 'sha1-6207c0d561960041bfbfef7521f6603c895b286a'
+        owner_id: 38656520
+        repo_id: 252754603
