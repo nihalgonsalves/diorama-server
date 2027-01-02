@@ -1,3 +1,4 @@
+import antigravityDrawing from "../assets/apps/antigravity.svg?inline";
 import chatGptDrawing from "../assets/apps/chatgpt.svg?inline";
 import claudeDrawing from "../assets/apps/claude.svg?inline";
 import gooseDrawing from "../assets/apps/goose.svg?inline";
@@ -15,12 +16,26 @@ export type InstructionStep = {
   open?: { label: string; url: string };
 };
 
+export type SupportedAppId =
+  | "claude"
+  | "claude-code"
+  | "chatgpt"
+  | "codex"
+  | "antigravity"
+  | "vs-code"
+  | "grok-build"
+  | "grok-bot"
+  | "goose"
+  | "opencode"
+  | "gemini";
+
 export type SupportedApp = {
-  id: string;
+  id: SupportedAppId;
   name: string;
   formerName?: string;
   shows: "in-chat" | "as-link";
   drawing?: string;
+  namedOnHomePage?: true;
   connect:
     | { type: "link"; urlFor: (server: McpServerInfo) => string }
     | { type: "steps"; stepsFor: (server: McpServerInfo) => InstructionStep[] };
@@ -88,6 +103,7 @@ export const supportedApps: readonly SupportedApp[] = [
     id: "claude-code",
     name: "Claude Code",
     shows: "as-link",
+    namedOnHomePage: true,
     connect: {
       type: "steps",
       stepsFor: ({ appName, mcpUrl }) => [
@@ -152,6 +168,7 @@ export const supportedApps: readonly SupportedApp[] = [
     id: "codex",
     name: "Codex",
     shows: "in-chat",
+    namedOnHomePage: true,
     connect: {
       type: "steps",
       stepsFor: ({ appName, mcpUrl }) => [
@@ -175,6 +192,35 @@ export const supportedApps: readonly SupportedApp[] = [
         copy: `[mcp_servers.${serverIdOf(appName)}]\nurl = "${mcpUrl}"`,
       }),
       docsUrl: "https://learn.chatgpt.com/docs/extend/mcp",
+    },
+  },
+  {
+    id: "antigravity",
+    name: "Antigravity",
+    shows: "in-chat",
+    drawing: antigravityDrawing,
+    connect: {
+      type: "steps",
+      stepsFor: ({ appName, mcpUrl }) => [
+        {
+          heading: "Add the server",
+          text: "Put this in ~/.gemini/config/mcp_config.json. If the file already has servers, copy only the new entry into its mcpServers list.",
+          copy: mcpServersJson(appName, { serverUrl: mcpUrl }),
+        },
+        {
+          heading: "Sign in",
+          text: "Restart Antigravity. Open “Plugins”, then “Installed”, and choose “Authenticate” next to the server under “MCP Servers”. Sign in and allow access, then copy the code, paste it into Antigravity, and choose “Submit”. In the CLI, run /mcp, choose the server, then “Authenticate”, and paste the code there.",
+        },
+        {
+          heading: "Start a new chat",
+          text: "Chats that were already open may not see the server.",
+        },
+      ],
+    },
+    guide: {
+      worksIn: ["Desktop app"],
+      linkOnlyIn: ["Antigravity CLI and IDE"],
+      docsUrl: "https://antigravity.google/docs/mcp/",
     },
   },
   {
@@ -225,6 +271,36 @@ export const supportedApps: readonly SupportedApp[] = [
     },
   },
   {
+    id: "grok-bot",
+    name: "Grok Bot",
+    shows: "as-link",
+    connect: {
+      type: "steps",
+      stepsFor: ({ appName, mcpUrl }) => [
+        {
+          heading: "Add a connector",
+          text: "In the desktop app, open “Connect apps”, then “Add a custom connector”. Enter this name.",
+          copy: serverIdOf(appName),
+        },
+        {
+          heading: "Enter the server address",
+          text: "Choose “Remote HTTPS”, paste this as the server URL, and choose “Add plugin”.",
+          copy: mcpUrl,
+        },
+        {
+          heading: "Sign in",
+          text: "Choose “Authenticate” or “Authorize” when Grok Bot asks, then sign in and allow access.",
+        },
+      ],
+    },
+    guide: {
+      worksIn: ["Desktop app"],
+      notIn: ["Grok on the web and mobile, which is a separate app"],
+      before: ["You need a plan that includes Grok Bot"],
+      docsUrl: "https://docs.grok.com/grok-bot/computer-and-apps",
+    },
+  },
+  {
     id: "goose",
     name: "goose",
     shows: "in-chat",
@@ -249,6 +325,54 @@ export const supportedApps: readonly SupportedApp[] = [
         copy: "goose configure",
       }),
       docsUrl: "https://goose-docs.ai/docs/getting-started/using-extensions/",
+    },
+  },
+  {
+    id: "opencode",
+    name: "opencode",
+    shows: "as-link",
+    connect: {
+      type: "steps",
+      stepsFor: ({ appName, mcpUrl }) => [
+        {
+          heading: "Add the server",
+          copy: `opencode mcp add ${serverIdOf(appName)} --global --url ${mcpUrl}`,
+        },
+        { heading: "Sign in", copy: `opencode mcp auth ${serverIdOf(appName)}` },
+      ],
+    },
+    guide: {
+      worksIn: ["All your projects on this computer"],
+      docsUrl: "https://opencode.ai/docs/mcp-servers/",
+    },
+  },
+  {
+    id: "gemini",
+    name: "Gemini",
+    shows: "as-link",
+    connect: {
+      type: "steps",
+      stepsFor: ({ mcpUrl }) => [
+        { heading: "Copy the server address", copy: mcpUrl },
+        {
+          heading: "Add it in Gemini",
+          text: "On a computer, open “Settings”, then “Connected Apps”. Under “Custom apps”, add a custom app, paste the address, and choose “Next”.",
+          open: { label: "Open Gemini", url: "https://gemini.google.com" },
+        },
+        { heading: "Sign in", text: "Follow the steps on screen, and allow access." },
+        {
+          heading: "Use it in a chat",
+          text: "Type @ and choose the server, so that Gemini uses it for your request.",
+        },
+      ],
+    },
+    guide: {
+      worksIn: ["Web and mobile, once you’ve added it on the web"],
+      before: [
+        "Google limits custom apps to adults in the US, in English, with a personal account",
+        "Turn on History in Gemini",
+      ],
+      docsUrl: "https://support.google.com/gemini/answer/17209137",
     },
   },
 ];

@@ -42,8 +42,19 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
   const offersFirstDiorama =
     page === 1 && (scope === "direct" || scope === "owned") && searched === undefined && !archived;
   const isEmpty = library.dioramas.length + (library.pinned_dioramas?.length ?? 0) === 0;
-  const connectedApps =
-    offersFirstDiorama && isEmpty ? await data.connectedApps(principal) : undefined;
+  const [connectedApps, archivedList, deletedList] =
+    offersFirstDiorama && isEmpty
+      ? await Promise.all([
+          data.connectedApps(principal),
+          data.index(principal, { scope, archived: true }),
+          data.deleted(principal, {}),
+        ])
+      : [];
+  const hasNothingToFind =
+    archivedList?.outcome === "listed" &&
+    archivedList.library.dioramas.length === 0 &&
+    deletedList?.outcome === "listed" &&
+    deletedList.deleted.dioramas.length === 0;
   const at = Temporal.Now.instant().toString();
 
   return (
@@ -64,6 +75,7 @@ export default async function IndexPage({ query }: PageProps<"/org/[slug]">) {
           page={page}
           rendered={{ data: library, at }}
           offersFirstDiorama={offersFirstDiorama}
+          hasNothingToFind={hasNothingToFind}
           renderedApps={connectedApps && { data: connectedApps, at }}
         />
       </IndexList>

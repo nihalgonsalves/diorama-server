@@ -185,6 +185,7 @@ overrides:
   drizzle-orm>@electric-sql/pglite: '-'
 
 patchedDependencies:
+  '@thesvg/react@4.1.12': df8be5943dcd9b23210d2706e3433dc99b6f95af80ca455c73305c61d8ee4091
   zod@4.6.7: 80a46ee769a44f0ecc34e9ae24fbc0f862f1ac5968c0c672e1c764086974b58e
 
 importers:
@@ -383,7 +384,7 @@ importers:
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
       '@thesvg/react':
         specifier: 4.1.12
-        version: 4.1.12(react@19.3.1)
+        version: 4.1.12(patch_hash=df8be5943dcd9b23210d2706e3433dc99b6f95af80ca455c73305c61d8ee4091)(react@19.3.1)
       bowser:
         specifier: ^2.15.1
         version: 2.15.1
@@ -7701,7 +7702,7 @@ snapshots:
       - react-native-b4a
       - supports-color
 
-  '@thesvg/react@4.1.12(react@19.3.1)':
+  '@thesvg/react@4.1.12(patch_hash=df8be5943dcd9b23210d2706e3433dc99b6f95af80ca455c73305c61d8ee4091)(react@19.3.1)':
     dependencies:
       react: 19.3.1
 

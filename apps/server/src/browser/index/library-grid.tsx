@@ -1,6 +1,7 @@
 "use client";
 
 import type { ListScope } from "@diorama-server/core/dioramas/diorama-store";
+import { useState } from "react";
 import { Link } from "waku/router/client";
 import type { z } from "zod";
 
@@ -26,6 +27,7 @@ export const LibraryGrid = ({
   page,
   rendered,
   offersFirstDiorama,
+  hasNothingToFind,
   renderedApps,
 }: {
   orgSlug: string;
@@ -36,12 +38,17 @@ export const LibraryGrid = ({
   page: number;
   rendered: Rendered<Library>;
   offersFirstDiorama: boolean;
+  hasNothingToFind: boolean;
   renderedApps: Rendered<ConnectedApp[]> | undefined;
 }) => {
   const { data: library = rendered.data, now } = useLiveQuery(
     orpc.library.watch.experimental_liveOptions({ input }),
     rendered,
   );
+  const [filledSinceRender, setFilledSinceRender] = useState<string>();
+  const isEmpty = library.dioramas.length + (library.pinned_dioramas?.length ?? 0) === 0;
+  if (!isEmpty && filledSinceRender !== rendered.at) setFilledSinceRender(rendered.at);
+  const hidesListControls = hasNothingToFind && filledSinceRender !== rendered.at;
   const { shown: shownLibrary, holdFor } = useHeldList(library, rendered.at);
   const { query, scope, archived = false, dioramas, pinned_dioramas, has_next } = shownLibrary;
   const search = { query, scope, archived };
@@ -54,13 +61,15 @@ export const LibraryGrid = ({
           page > 1 ? (
             <p className={emptyListStyle}>Nothing on this page.</p>
           ) : offersFirstDiorama ? (
-            <FirstDiorama server={server} renderedApps={renderedApps}>
-              {scopes.includes("everyone") ? (
-                <Link to={listPath(orgSlug, { ...search, scope: "everyone" })}>
-                  See what’s shared with {everyoneAt(orgName)}
-                </Link>
-              ) : undefined}
-            </FirstDiorama>
+            <div data-hides-list-controls={hidesListControls || undefined}>
+              <FirstDiorama server={server} renderedApps={renderedApps}>
+                {scopes.includes("everyone") ? (
+                  <Link to={listPath(orgSlug, { ...search, scope: "everyone" })}>
+                    See what’s shared with {everyoneAt(orgName)}
+                  </Link>
+                ) : undefined}
+              </FirstDiorama>
+            </div>
           ) : (
             <EmptyList
               search={search}

@@ -10,18 +10,20 @@ import { button } from "#styled-system/recipes";
 import { focusRing } from "../../shared/focus-ring.ts";
 import { iconStyle } from "../../shared/icon.ts";
 import { type McpServerInfo, supportedApps } from "../../shared/supported-apps.ts";
+import { AppName } from "../connect/app-name.tsx";
 import { ConnectButton } from "../connect/connect-button.tsx";
 import { CopyField } from "../copy-field.tsx";
 
 const styles = {
   apps: css({
     display: "grid",
-    gridTemplateColumns: "[repeat(5, minmax(0, 1fr))]",
+    gridTemplateColumns: "[repeat(6, minmax(0, 1fr))]",
     gap: "4",
     padding: "0",
     marginTop: "8",
     marginInline: "-2",
     listStyle: "none",
+    _narrow: { gridTemplateColumns: "[repeat(3, minmax(0, 1fr))]" },
     "@media (width < 36rem)": { gridTemplateColumns: "[minmax(0, 1fr)]", gap: "1" },
   }),
   app: flex({
@@ -55,13 +57,6 @@ const styles = {
     height: "auto",
     marginBottom: "2",
     "@media (width < 36rem)": { width: "[calc(2 * {spacing.8})]", marginBottom: "0" },
-  }),
-  formerName: css({
-    display: "block",
-    color: "text-secondary",
-    fontSize: "text-xs",
-    lineHeight: "text-xs",
-    fontWeight: "normal",
   }),
   connect: css({
     paddingTop: "2",
@@ -102,7 +97,7 @@ const styles = {
   }),
 };
 
-const otherApps = supportedApps.filter(({ drawing }) => drawing === undefined);
+const namedApps = supportedApps.filter(({ namedOnHomePage }) => namedOnHomePage);
 
 export const ConnectAgents = (server: McpServerInfo) => (
   <>
@@ -114,10 +109,7 @@ export const ConnectAgents = (server: McpServerInfo) => (
               <ConnectButton app={app} server={server} className={styles.app}>
                 <img src={app.drawing} width="120" height="84" alt="" className={styles.drawing} />
                 <span>
-                  {app.name}
-                  {app.formerName !== undefined && (
-                    <span className={styles.formerName}>formerly {app.formerName}</span>
-                  )}
+                  <AppName app={app} />
                 </span>
                 <span className={styles.connect}>
                   <span className={button({ variant: "primary" })}>
@@ -137,11 +129,11 @@ export const ConnectAgents = (server: McpServerInfo) => (
         <p className={styles.label}>Using Claude Code, Codex, or another agent?</p>
         <p className={styles.text}>
           Add this address
-          {otherApps.map((app, index) => (
+          {namedApps.map((app, index) => (
             <Fragment key={app.id}>
-              {index === 0 ? ", or follow the " : " or the "}
+              {index === 0 ? ", or follow the steps for " : " or "}
               <ConnectButton app={app} server={server} className={styles.steps}>
-                steps for {app.name}
+                {app.name}
               </ConnectButton>
             </Fragment>
           ))}

@@ -1,8 +1,9 @@
+import { archivedStateSchema } from "@diorama-server/server/shared/diorama-tools";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "../../src/fixtures.ts";
 import { addGuest, hostedTarget, signInWithGitHub } from "../../src/hosted.ts";
-import { connectMcp, publish } from "../../src/mcp.ts";
+import { callTool, connectMcp, publish } from "../../src/mcp.ts";
 import { listTab } from "../../src/menus.ts";
 import { stacks } from "../../src/stack.ts";
 
@@ -23,11 +24,18 @@ test("a new person's library follows them from connecting an app to their first 
   const person = `person-${crypto.randomUUID()}`;
   await openLibrary(page, person);
   const steps = page.getByRole("region", { name: "Make a diorama" });
+  const search = page.getByRole("searchbox", { name: "Search library" });
+  await expect(steps).toBeVisible();
+  await expect(search).toBeHidden();
   await expect(steps.getByRole("link", { name: "Claude" })).toHaveAttribute(
     "href",
     new RegExp(encodeURIComponent(new URL("/mcp", appUrl).href)),
   );
   await expect(steps.getByText("Make a diorama to plan my week.")).toBeHidden();
+  await steps.getByRole("button", { name: "Other app" }).click();
+  const otherApp = page.getByRole("dialog", { name: "Connect your app" });
+  await expect(otherApp).toContainText(new URL("/mcp", appUrl).href);
+  await otherApp.getByRole("button", { name: "Done" }).click();
   await page.evaluate(() => Object.assign(window, { sameDocument: true }));
   await steps.getByRole("button", { name: "Claude Code" }).click();
   const instructions = page.getByRole("dialog", { name: "Connect Claude Code" });
@@ -45,11 +53,19 @@ test("a new person's library follows them from connecting an app to their first 
   await expect(steps.getByRole("link", { name: "Claude" })).toBeVisible();
 
   const title = `First ${crypto.randomUUID()}`;
-  await publish(client, firstPage, title);
-  await client.close();
+  const { id } = await publish(client, firstPage, title);
   await expect(page.getByRole("link", { name: title })).toBeVisible();
   await expect(steps).toBeHidden();
+  await expect(search).toBeVisible();
   expect(await page.evaluate(() => "sameDocument" in window)).toBe(true);
+
+  await callTool(client, archivedStateSchema, "archive_diorama", { diorama_id: id });
+  await client.close();
+  await expect(steps).toBeVisible();
+  await expect(search).toBeVisible();
+  await page.reload();
+  await expect(steps).toBeVisible();
+  await expect(search).toBeVisible();
 });
 
 test("a library that can't follow changes stays as it is, and recovers", async ({
