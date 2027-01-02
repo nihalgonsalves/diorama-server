@@ -135,7 +135,7 @@ services:
     restart: unless-stopped
 
   s3:
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.60
     restart: unless-stopped
     command:
       - server
@@ -166,7 +166,7 @@ services:
       start_interval: 1s
 
   s3-create-bucket:
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.60
     network_mode: service:s3
     entrypoint:
       - sh
