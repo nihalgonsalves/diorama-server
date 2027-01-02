@@ -14,6 +14,7 @@ import { withVisibleCharacters } from "../visible-characters.ts";
 import { spaceListOptions } from "./diorama-list-query.ts";
 import { listScreenStyle, useListContext } from "./list-screen.ts";
 import { updateListContext } from "./model-context.ts";
+import { useChatGptOpenInAppUrl } from "./open-in-app.ts";
 import { listSearchAtom, screenAtom, type ViewSearch } from "./state.ts";
 
 const styles = {
@@ -56,6 +57,7 @@ export const SpacesScreen = () => {
     );
   }, []);
   useListContext();
+  useChatGptOpenInAppUrl(list?.spaces_url);
 
   const show = (search: Pick<ViewSearch, "scope" | "space">) => {
     setSearch({ query: undefined, archived: false, ...search });

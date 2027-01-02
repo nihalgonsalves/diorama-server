@@ -60,28 +60,28 @@ const readViewerBuild = async () => {
 };
 
 export const createViewer = (config: Config, { reload }: { reload: boolean }) => {
-  const policy = (async () => {
-    const hosts = createContentHosts(config);
-    return {
-      domain: `${(await sha256Hex(utf8.encode(config.mcpUrl.href))).slice(0, 32)}.claudemcpcontent.com`,
-      csp: {
-        resourceDomains: config.viewFontOrigins,
-        frameDomains: [hosts.embedOrigin],
-      },
-      permissions: { clipboardWrite: {} },
-      prefersBorder: true,
-    };
-  })();
+  const policy = {
+    csp: {
+      resourceDomains: config.viewFontOrigins,
+      frameDomains: [createContentHosts(config).embedOrigin],
+    },
+    permissions: { clipboardWrite: {} },
+    prefersBorder: true,
+  };
 
   const load = async (viewerHtml: string) => {
     const html = await withAppName(viewerHtml, config.appName);
-    const [htmlHash, resolvedPolicy] = await Promise.all([shortHash(html), policy]);
+    const htmlHash = await shortHash(html);
     const resource = async (mode: ViewDisplayMode) => {
       // ChatGPT reads its own key, and without a preference opens every view full screen.
-      const meta = withOpenAiUi(resolvedPolicy, {
-        availableDisplayModes: viewDisplayModes,
-        preferredDisplayMode: mode,
-      });
+      const meta = {
+        ...withOpenAiUi(policy, {
+          availableDisplayModes: viewDisplayModes,
+          preferredDisplayMode: mode,
+        }),
+        // For “Open in app”. Not `ui.domain`, whose format each host defines and Claude enforces.
+        "openai/widgetDomain": config.publicUrl.origin,
+      };
       const hash = await shortHash(`${htmlHash}${JSON.stringify(meta)}`);
       const { name, titleSuffix, template } = viewers[mode];
       return {

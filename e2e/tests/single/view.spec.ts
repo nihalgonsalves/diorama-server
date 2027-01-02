@@ -1092,6 +1092,65 @@ test("the view links to, and tells the model of, the page shown, and its name le
   expect(context()).not.toContain("entry page");
 });
 
+test("a page keeps loading after another chat, whose view has its own origin, opens it too", async ({
+  page,
+  context,
+  mcp,
+}) => {
+  const client = await mcp(alice);
+  const { diorama: created } = await callTool(client, publishedSchema, "create_diorama", {
+    content: "<title>Two chats</title><h1>Home</h1>",
+    files: [{ path: "about.html", content: "<h1>About</h1>" }],
+  });
+  const opened = { toolName: "open_diorama", args: { diorama_id: created.id } };
+  const first = await showInHost(page, client, { ...opened, viewHost: "e2e-view-one" });
+  await expect(first.diorama.getByRole("heading", { name: "Home" })).toBeVisible();
+
+  const second = await showInHost(await context.newPage(), client, {
+    ...opened,
+    viewHost: "e2e-view-two",
+  });
+  await expect(second.diorama.getByRole("heading", { name: "Home" })).toBeVisible();
+
+  await first.diorama.locator("body").evaluate(() => {
+    window.location.assign("about.html");
+  });
+  await expect(first.diorama.getByRole("heading", { name: "About" })).toBeVisible();
+});
+
+test("ChatGPT's own link to the app follows what the view shows", async ({ page, mcp }) => {
+  const client = await mcp(alice);
+  const { diorama: created } = await callTool(client, publishedSchema, "create_diorama", {
+    content: "<title>Linked from ChatGPT</title><h1>Linked</h1>",
+  });
+  const prefix = "Open in app: ";
+  const links: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().startsWith(prefix)) links.push(message.text().slice(prefix.length));
+  });
+  await page.addInitScript((linkPrefix) => {
+    Object.assign(window, {
+      openai: {
+        setOpenInAppUrl: ({ href }: { href: string }) => {
+          console.info(`${linkPrefix}${href}`);
+        },
+      },
+    });
+  }, prefix);
+  const { view } = await showInHost(page, client, {
+    toolName: "show_dioramas",
+    args: { query: "Linked from ChatGPT" },
+  });
+  await expect.poll(() => links.at(-1)).toMatch(/\/org\/[^/]+\?q=Linked/);
+
+  await view.getByRole("link", { name: "Linked from ChatGPT" }).first().click();
+  await expect.poll(() => links.at(-1)).toBe(created.url);
+
+  await view.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button").first().click();
+  await expect.poll(() => links.at(-1)).toMatch(/\/org\/[^/]+\?q=Linked/);
+  expect(links).toContain(new URL("/", created.url).href);
+});
+
 test("until the page answers, the breadcrumb names no page as the one shown", async ({
   page,
   mcp,

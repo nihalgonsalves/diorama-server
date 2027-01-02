@@ -379,12 +379,16 @@ describe("the content server", () => {
   const beginViewing = async (
     principal: Principal,
     shown: Diorama,
-    { heldBy, bindingHash }: { heldBy: ContentGrantHolder; bindingHash: string },
+    {
+      heldBy,
+      bindingHash,
+      frameAncestors = [appOrigin],
+    }: { heldBy: ContentGrantHolder; bindingHash: string; frameAncestors?: FrameAncestors },
   ) => {
     const begun = await contentAccess.beginViewing(principal, {
       ...versionOf(shown),
       heldBy,
-      frameAncestors: [appOrigin],
+      frameAncestors,
       bindingHash,
     });
     if (begun === undefined) throw new Error("Viewing was refused");
@@ -1393,6 +1397,63 @@ describe("the content server", () => {
 
     await signInToMcp(alice, 1);
     expect((await request(diorama, "/", { cookie })).status).toBe(404);
+  });
+
+  it("chats whose views have their own origins keep their pages when one signs in again", async () => {
+    const diorama = await publish(alice, { "index.html": "page" });
+    const openIn = async (chats: FrameAncestors, oauthGrantId: string, cookie?: string) => {
+      const frameAncestors: FrameAncestors = [embedOrigin, ...chats];
+      const binding = await begin(diorama, frameAncestors);
+      const token = await beginViewing(alice, diorama, {
+        heldBy: { kind: "oauth", oauthGrantId },
+        bindingHash: binding.bindingHash,
+        frameAncestors,
+      });
+      const cookies = [binding.cookie, cookie].filter((value) => value !== undefined).join("; ");
+      const signedIn = grantCookie(await bootstrap(diorama, token, cookies));
+      const page = await request(diorama, "/", { headers: framed, cookie: signedIn });
+      const policy = page.headers.get("content-security-policy") ?? "";
+      return { cookie: signedIn, framedBy: /frame-ancestors 'self' ([^;]*)/.exec(policy)?.[1] };
+    };
+    const connection = await signInToMcp(alice);
+
+    const first = await openIn(["https://one.example", "https://chat.example"], connection);
+    expect(first.framedBy).toBe(`${embedOrigin} https://one.example https://chat.example`);
+    const second = await openIn(
+      ["https://two.example", "https://chat.example"],
+      connection,
+      first.cookie,
+    );
+    expect(second.framedBy).toBe(
+      `${embedOrigin} https://two.example https://chat.example https://one.example`,
+    );
+
+    let latest = second;
+    for (let chat = 3; chat <= 9; chat += 1) {
+      latest = await openIn(
+        [`https://chat-${chat}.example`, "https://chat.example", "file://"],
+        connection,
+        latest.cookie,
+      );
+    }
+    const sources = latest.framedBy?.split(" ") ?? [];
+    expect(sources).toHaveLength(8);
+    expect(sources).toStrictEqual(
+      expect.arrayContaining([
+        embedOrigin,
+        "https://chat-9.example",
+        "https://chat-8.example",
+        "file:",
+      ]),
+    );
+    expect(sources).not.toContain("https://one.example");
+
+    const reconnected = await openIn(
+      ["https://new.example"],
+      await signInToMcp(alice),
+      latest.cookie,
+    );
+    expect(reconnected.framedBy).toBe(`${embedOrigin} https://new.example`);
   });
 
   it("begin needs a nonce, may be framed only by the ancestors it names, and posts to the nearest", async () => {

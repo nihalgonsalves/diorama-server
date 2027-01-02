@@ -373,13 +373,13 @@ export const listDioramasOutputSchema = z.object({
     .optional()
     .describe("On the first page of an unsearched direct list: those pinned, most recently first."),
   next_cursor: z.string().optional(),
+  list_url: httpUrlSchema()
+    .optional()
+    .describe("Where the signed-in user can browse this list or search. Absent for scope all."),
 });
 
 export const linkedDioramaListSchema = listDioramasOutputSchema.extend({
   scope: z.enum(lookupScopes).optional(),
-  list_url: httpUrlSchema()
-    .optional()
-    .describe("Where the signed-in user can browse this list or search. Absent for scope all."),
 });
 
 /** The server puts the embed host above the view's own. */

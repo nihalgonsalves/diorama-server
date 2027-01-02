@@ -6,6 +6,7 @@ import { button } from "#styled-system/recipes";
 
 import { CardThumbnail, cardStyles } from "./card-parts.tsx";
 import { HostRefusalNotice } from "./host-refusal.tsx";
+import { useChatGptOpenInAppUrl } from "./open-in-app.ts";
 import { OpenInBrowser } from "./open-in-browser.tsx";
 import { type DioramaSummary, screenAtom, shownDiorama } from "./state.ts";
 
@@ -25,6 +26,8 @@ const styles = {
 export const PublishedCard = ({ diorama }: { diorama: DioramaSummary }) => {
   const setScreen = useSetAtom(screenAtom);
   const version = diorama.current_version;
+  const versionUrl = `${diorama.url}${versionSuffix(version.id)}`;
+  useChatGptOpenInAppUrl(versionUrl);
   return (
     <>
       <HostRefusalNotice />
@@ -46,7 +49,7 @@ export const PublishedCard = ({ diorama }: { diorama: DioramaSummary }) => {
             >
               Show
             </button>
-            <OpenInBrowser url={`${diorama.url}${versionSuffix(version.id)}`} icon />
+            <OpenInBrowser url={versionUrl} icon />
           </div>
         </div>
       </article>

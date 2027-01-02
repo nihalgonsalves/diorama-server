@@ -16,3 +16,10 @@ export const frameAncestorsUpTo = (max: number) =>
 export const frameAncestorsSchema = frameAncestorsUpTo(maxFrameAncestors);
 
 export type FrameAncestors = z.infer<typeof frameAncestorsSchema>;
+
+export const joinAncestors = (current: FrameAncestors, earlier: FrameAncestors): FrameAncestors => {
+  const [parent, ...rest] = current;
+  const others = new Set([...rest, ...earlier]).difference(new Set([parent, "file://"]));
+  const file = [...current, ...earlier].includes("file://") ? (["file://"] as const) : [];
+  return [parent, ...[...others].slice(0, maxFrameAncestors - 1 - file.length), ...file];
+};

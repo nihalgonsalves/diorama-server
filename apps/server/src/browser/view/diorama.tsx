@@ -41,6 +41,7 @@ import {
   updateVersionContext,
   versionSummary,
 } from "./model-context.ts";
+import { useChatGptOpenInAppUrl } from "./open-in-app.ts";
 import { HiddenBehindPageMessage, PageMessageDialog } from "./page-message-dialog.tsx";
 import { type OpenReport, ReportAction, ReportDialog, useReporting } from "./problem-report.tsx";
 import { skeletonStyle } from "./skeleton.ts";
@@ -171,6 +172,7 @@ export const DioramaScreen = ({ diorama }: { diorama: ShownDiorama }) => {
   const linkedVersion = listed ? linkedVersionId(versionChoice) : switched ? versionId : undefined;
   // Until the list arrives, a version the person picked is linked by its id, latest or not.
   const browserLink = `${url}${versionSuffix(linkedVersion, pagePath)}${linkableHash(pageHash)}`;
+  useChatGptOpenInAppUrl(browserLink);
   const entryHref = `${url}${versionSuffix(linkedVersion)}`;
   const entryLink = {
     href: entryHref,
