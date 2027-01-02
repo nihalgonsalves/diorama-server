@@ -65,6 +65,14 @@ export const sharedEnvSchema = z.object({
   LEGAL_NOTICE_URL: httpUrlSchema()
     .optional()
     .describe("Link to your legal notice (Impressum), shown in the app."),
+  OPENAI_APPS_CHALLENGE: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Public token that OpenAI reads from `/.well-known/openai-apps-challenge` to verify your domain.",
+    ),
   SELF_HOSTING_DOCS_ENABLED: z
     .stringbool()
     .default(false)
@@ -104,6 +112,7 @@ export const parseConfig = (env: Record<string, unknown>) => {
     privacyUrl: parsed.PRIVACY_URL,
     termsUrl: parsed.TERMS_URL,
     legalNoticeUrl: parsed.LEGAL_NOTICE_URL,
+    openAiAppsChallenge: parsed.OPENAI_APPS_CHALLENGE,
     // Other servers redirect to the project's site, so it must never redirect to itself.
     selfHostingDocsEnabled: parsed.SELF_HOSTING_DOCS_ENABLED || isProjectSite(publicUrl),
     feedbackEnabled: parsed.FEEDBACK_ENABLED,

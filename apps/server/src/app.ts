@@ -258,6 +258,10 @@ export const createApp = ({
     }),
   );
 
+  const { openAiAppsChallenge } = config;
+  if (openAiAppsChallenge !== undefined) {
+    app.get("/.well-known/openai-apps-challenge", (c) => c.text(openAiAppsChallenge));
+  }
   app.on(
     ["GET", "OPTIONS"],
     "/.well-known/*",
