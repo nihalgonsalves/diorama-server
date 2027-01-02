@@ -115,7 +115,12 @@ For small changes to text files, use edit_draft. For everything else, you need a
 The header works for ${uploadTokenLifetime.total("minutes")} minutes: for a new one, call start_draft with only draft_id. The draft is deleted ${draftLifetime.total("days")} days after its last change, or when this connection ends. A new diorama needs an index.html. Its diorama_id is reserved, but other tools refuse it until publish_draft first publishes it. Sandboxed shells may need ${appHost} allowed. To only download files, use download_diorama.`,
       inputSchema: startDraftInputSchema,
       outputSchema: startDraftOutputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     guarded("start_draft", async ({ diorama_id, empty, draft_id }) => {
@@ -156,7 +161,12 @@ The header works for ${uploadTokenLifetime.total("minutes")} minutes: for a new 
         "Change text files in a draft from start_draft without a shell and without publishing. It takes the same files, edits and remove as edit_diorama. If one change can't be applied, nothing is changed. Read a file of the draft with read_diorama_file and draft_id first, unless you wrote it in this conversation. If the draft changed since you read it, the edits apply to its files as they are now, and files replaces whatever is at those paths. To check the result in a browser, use browser_link with draft_id. To publish it, call publish_draft.",
       inputSchema: editDraftInputSchema,
       outputSchema: editDraftOutputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     guarded("edit_draft", async ({ draft_id, files, edits, remove }) => {
@@ -181,11 +191,16 @@ The header works for ${uploadTokenLifetime.total("minutes")} minutes: for a new 
     "publish_draft",
     {
       title: "Publish draft",
-      description: (support) =>
+      describeFor: (support) =>
         `Publish a draft's files, exactly as they are now, as a new diorama or as a new version of the diorama that the draft is for. This ends the draft. If another version was published after start_draft, nothing is published and the draft stays: the result lists the files that changed meanwhile, and you start a new draft and apply your changes to it again. ${resolvesHelp} ${pageHelp} ${shownHelp[support]}`,
       inputSchema: publishDraftInputSchema,
       outputSchema: linkedPublishedSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       _meta: viewer,
     },
     guarded("publish_draft", async ({ draft_id, resolves }) => {

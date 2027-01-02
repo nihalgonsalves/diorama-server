@@ -1,5 +1,4 @@
 import type { OrgMember } from "@diorama-server/core/auth/principal";
-import type { McpServer } from "@modelcontextprotocol/server";
 import { call, getRouter, isProcedure, ORPCError, traverseContractProcedures } from "@orpc/server";
 import { z } from "zod";
 
@@ -7,23 +6,33 @@ import { destructiveTag, viewToolName } from "../shared/api.ts";
 import { viewOutputFormOf } from "../shared/model-forms.ts";
 import type { ViewRouter } from "../view-router.ts";
 
+import type { ExplicitToolAnnotations, McpAppsServer } from "./mcp-apps-server.ts";
 import { appOnly, asSent, failedForView, guarded, succeeded } from "./tool-results.ts";
 
 const objectSchema = z.record(z.string(), z.unknown());
 
-const annotationsFor = ({ method, tags }: { method?: string; tags?: readonly string[] }) => ({
-  readOnlyHint: method === "GET",
-  destructiveHint: method === "DELETE" || tags?.includes(destructiveTag) === true,
-  idempotentHint: method === "GET" || method === "PUT" || method === "DELETE",
-  openWorldHint: false,
-});
+const annotationsFor = ({
+  method,
+  tags,
+}: {
+  method?: string;
+  tags?: readonly string[];
+}): ExplicitToolAnnotations =>
+  method === "GET"
+    ? { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    : {
+        readOnlyHint: false,
+        destructiveHint: method === "DELETE" || tags?.includes(destructiveTag) === true,
+        idempotentHint: method === "PUT" || method === "DELETE",
+        openWorldHint: false,
+      };
 
 /**
  * Each procedure of the view router becomes an app-only tool. Errors keep their oRPC
  * form, so the view's client throws them as the shell's does.
  */
 export const registerViewTools = (
-  server: McpServer,
+  server: McpAppsServer,
   {
     router,
     principal,

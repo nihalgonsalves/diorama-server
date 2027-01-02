@@ -55,7 +55,7 @@ export const registerAccessTools = (
     "browser_link",
     {
       title: "Browser link",
-      description: (support) =>
+      describeFor: (support) =>
         `Only to check one of your dioramas, or a draft before you publish it, yourself in a browser you control: return a link that signs that browser in to the diorama or the draft. Navigate to it directly. If you follow it from another page, it first shows a page with a button: wait a second, then click the button. Don't give the user this link: ${support === "none" ? "give them its diorama.url" : "show them the diorama with open_diorama or, where this client doesn't show MCP Apps, give them its diorama.url"}. For a draft, give them its preview_url. The link works once, within ${contentLifetimes.bootstrap.total("minutes")} minutes; that browser then stays signed in to this diorama or draft for up to ${contentLifetimes.agentGrant.total("minutes")} minutes while your connection to this server lasts, and shows each new version, or the draft's files as they then are, when the page next loads.`,
       inputSchema: browserLinkInputSchema,
       outputSchema: browserLinkOutputSchema,
@@ -90,7 +90,7 @@ export const registerAccessTools = (
       description: `Only for agents that can run shell commands with network access to ${contentHosts}: download the files of one version of your diorama with curl, such as images or a whole site to work on locally, so their content doesn't pass through this conversation. GET download_url followed by a file's path, or archive_url for every file as one uncompressed tar archive, with the Authorization header; it's read-only and works for ${contentLifetimes.download.total("minutes")} minutes. files lists each file with its sha256. Sandboxed shells may need ${contentHosts} allowed: if curl can't reach it, don't retry. Read text files with read_diorama_file instead. If the user needs the others, give them this link, which explains how to allow access: ${new URL(fileTransferDocsPath, config.publicUrl).href}. To publish changes, use start_draft, or edit_diorama for text.`,
       inputSchema: dioramaVersionInputSchema,
       outputSchema: downloadDioramaOutputSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: modelOnly },
     },
     guarded("download_diorama", async ({ diorama_id, version_id }) => {

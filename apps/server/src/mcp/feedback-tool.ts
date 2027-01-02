@@ -232,7 +232,7 @@ export const registerFeedbackTools = (
         "For the diorama viewer only: whether the person can report a problem from the view, and who would read it.",
       inputSchema: z.object({}),
       outputSchema: viewFeedbackStatusSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: appOnly },
     },
     guarded("view_feedback_status", async () =>

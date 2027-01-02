@@ -5,7 +5,6 @@ import {
   type RegisteredTool,
   type ScopeChallengeHandler,
   type StandardSchemaWithJSON,
-  type ToolAnnotations,
   type ToolCallback,
 } from "@modelcontextprotocol/server";
 
@@ -14,6 +13,16 @@ import { appOnly, mcpAppsMetaKeys } from "./tool-results.ts";
 const hiddenMetaKeys = new Set<string>(mcpAppsMetaKeys);
 
 export type McpAppsSupport = "none" | "declared-or-unknown";
+
+/** ChatGPT's plugin review refuses tools that leave these hints to MCP's defaults. */
+export type ExplicitToolAnnotations =
+  | { readOnlyHint: true; destructiveHint: false; openWorldHint: boolean }
+  | {
+      readOnlyHint: false;
+      destructiveHint: boolean;
+      idempotentHint: boolean;
+      openWorldHint: boolean;
+    };
 
 /** Fits tools' descriptions, metadata and listing to the client's support for MCP Apps. */
 export class McpAppsServer extends McpServer {
@@ -30,22 +39,24 @@ export class McpAppsServer extends McpServer {
     name: string,
     {
       description = "",
+      describeFor = () => description,
       onlyWithMcpApps = false,
       ...config
     }: {
       title?: string;
-      description?: string | ((support: McpAppsSupport) => string);
+      description?: string;
+      describeFor?: (support: McpAppsSupport) => string;
       onlyWithMcpApps?: boolean;
       inputSchema?: InputArgs;
       outputSchema?: StandardSchemaWithJSON;
-      annotations?: ToolAnnotations;
+      annotations: ExplicitToolAnnotations;
       icons?: Icon[];
       scopeChallenge?: ScopeChallengeHandler;
       _meta?: Record<string, unknown>;
     },
     cb: ToolCallback<InputArgs>,
   ): RegisteredTool {
-    let describeFor = typeof description === "function" ? description : () => description;
+    let currentDescription = describeFor;
     const tool = super.registerTool(
       name,
       { ...config, description: describeFor("declared-or-unknown") },
@@ -55,9 +66,9 @@ export class McpAppsServer extends McpServer {
     // With setters, the SDK's `update`, `enable` and `disable` still work.
     Object.defineProperties(tool, {
       description: {
-        get: () => describeFor(this.mcpAppsSupport()),
+        get: () => currentDescription(this.mcpAppsSupport()),
         set: (next: string) => {
-          describeFor = () => next;
+          currentDescription = () => next;
         },
       },
       _meta: {
