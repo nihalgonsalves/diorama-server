@@ -14,6 +14,7 @@ import {
   fullBleedSvgIconPath,
   manifestPath,
 } from "../assets/paths.ts";
+import type { SignInContinuation } from "../auth/pending-login.ts";
 import type { OptionalSessionEnv } from "../auth/session.ts";
 import type { ProviderChoice } from "../auth/upstream-login.ts";
 import type { Config } from "../config.ts";
@@ -28,7 +29,7 @@ import type { ShellData } from "../routes/shell.ts";
 import type { ClientName } from "../shared/connected-apps.ts";
 import { isDocsPath } from "../shared/docs.ts";
 import { unsubscribedPath } from "../shared/invitations.ts";
-import { signInPagePath } from "../shared/shell.ts";
+import { type ReviewSignInProblem, reviewSignInPagePath, signInPagePath } from "../shared/shell.ts";
 import { thumbnailPrefix } from "../shared/thumbnails.ts";
 
 export type ConsentBrowser =
@@ -53,6 +54,12 @@ export type SignInProps = {
     | { type: "visiting" | "just-signed-out"; signUp: SignUp }
     | { type: "account-deleted" }
     | { type: "connecting"; client: ClientName };
+};
+
+export type ReviewSignInProps = {
+  state: string;
+  purpose: SignInContinuation["kind"];
+  problem: ReviewSignInProblem | undefined;
 };
 
 export const consentPath = "/oauth/consent";
@@ -95,6 +102,7 @@ export type PageContext = {
   };
   consent: ConsentProps | undefined;
   signIn: SignInProps | undefined;
+  reviewSignIn: ReviewSignInProps | undefined;
   isHomePage: boolean;
   /** For document responses only: client navigations show the page as it is. */
   respondWith: (status: 400) => void;
@@ -197,11 +205,13 @@ export const createPages = ({
       signedIn,
       consent,
       signIn,
+      reviewSignIn,
       isHomePage = false,
     }: {
       signedIn: SignedIn;
       consent?: ConsentProps;
       signIn?: SignInProps;
+      reviewSignIn?: ReviewSignInProps;
       isHomePage?: boolean;
     },
   ) => {
@@ -228,6 +238,7 @@ export const createPages = ({
       data: loggableData,
       consent,
       signIn,
+      reviewSignIn,
       isHomePage,
       respondWith: (status) => {
         documentStatus = status;
@@ -259,6 +270,8 @@ export const createPages = ({
       render(c, pageAt(c, consentPath), { signedIn: undefined, consent }),
     renderSignIn: async (c: Context, signIn: SignInProps) =>
       render(c, pageAt(c, signInPagePath), { signedIn: undefined, signIn }),
+    renderReviewSignIn: async (c: Context, reviewSignIn: ReviewSignInProps) =>
+      render(c, pageAt(c, reviewSignInPagePath), { signedIn: undefined, reviewSignIn }),
     renderUnsubscribed: async (c: Context) =>
       render(c, pageAt(c, unsubscribedPath), { signedIn: undefined }),
   };

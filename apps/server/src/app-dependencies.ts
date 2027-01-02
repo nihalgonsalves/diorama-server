@@ -34,7 +34,13 @@ export const createMode = async (
   config: ModeConfig,
   orgs: OrgStore,
   providers: IdentityProviders,
-): Promise<Mode> => ({ ...(await admissionIn(config, orgs)), providers });
+): Promise<Mode> => ({
+  ...(await admissionIn(config, orgs)),
+  providers,
+  staticLogins: config.providers.flatMap((provider) =>
+    provider.protocol === "static" ? provider.logins : [],
+  ),
+});
 
 const throwAny = (message: string) => (errors: unknown[]) => {
   if (errors.length > 0) throw new AggregateError(errors, message);
@@ -92,7 +98,7 @@ export const createAppDependencies = async ({
     mode: await createMode(
       config.mode,
       stores.orgs,
-      createIdentityProviders(config.publicUrl, config.mode.providers),
+      createIdentityProviders(config.publicUrl, config.mode.providers, config.serverSecrets),
     ),
     orgs: stores.orgs,
     store: stores.oauth,

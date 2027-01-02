@@ -1,8 +1,10 @@
 import type { ProviderAccount } from "@diorama-server/core/auth/principal";
+import type { ServerSecrets } from "@diorama-server/core/crypto/keys";
 
 import { logger } from "../logger.ts";
 
 import { createGitHubProvider, type GitHubProviderSettings } from "./github.ts";
+import { createStaticProvider, type StaticProviderSettings } from "./static-provider.ts";
 import {
   discoverUpstream,
   loggableUpstreamError,
@@ -10,7 +12,10 @@ import {
   type UpstreamIdentityProvider,
 } from "./upstream.ts";
 
-export type ProviderSettings = OidcProviderSettings | GitHubProviderSettings;
+export type ProviderSettings =
+  | OidcProviderSettings
+  | GitHubProviderSettings
+  | StaticProviderSettings;
 
 export type IdentityProvider = Pick<UpstreamIdentityProvider, "id" | "name" | "callbackPath"> & {
   connect: () => Promise<UpstreamIdentityProvider>;
@@ -21,6 +26,12 @@ export type IdentityProvider = Pick<UpstreamIdentityProvider, "id" | "name" | "c
 export type IdentityProviders = readonly IdentityProvider[];
 
 const outageRetryDelay = Temporal.Duration.from({ seconds: 10 });
+
+const alwaysConnected = (provider: UpstreamIdentityProvider): IdentityProvider => ({
+  ...provider,
+  issues: (account) => (provider.isIssuerOf(account) ? "yes" : "unknown"),
+  connect: async () => provider,
+});
 
 const withoutFinalSlash = (url: string) => url.replace(/\/$/, "");
 
@@ -59,19 +70,16 @@ const oidcProvider = (publicUrl: URL, settings: OidcProviderSettings): IdentityP
 export const createIdentityProviders = (
   publicUrl: URL,
   providers: readonly ProviderSettings[],
+  serverSecrets: ServerSecrets,
 ): IdentityProviders =>
   providers.map((settings) => {
     switch (settings.protocol) {
       case "oidc":
         return oidcProvider(publicUrl, settings);
-      case "github": {
-        const provider = createGitHubProvider(publicUrl, settings);
-        return {
-          ...provider,
-          issues: (account) => (provider.isIssuerOf(account) ? "yes" : "unknown"),
-          connect: async () => provider,
-        };
-      }
+      case "github":
+        return alwaysConnected(createGitHubProvider(publicUrl, settings));
+      case "static":
+        return alwaysConnected(createStaticProvider(publicUrl, settings, serverSecrets));
       default:
         return settings satisfies never;
     }

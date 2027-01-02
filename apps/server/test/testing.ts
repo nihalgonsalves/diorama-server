@@ -221,13 +221,14 @@ export const createBrowser = (
 const pageRenderer: PageRenderer = {
   render: async (request) => {
     const { pathname, search } = new URL(request.url);
-    const { nonce, signedIn, consent, signIn, isHomePage } = getContext().get("page");
+    const { nonce, signedIn, consent, signIn, reviewSignIn, isHomePage } = getContext().get("page");
     return Response.json({
       path: `${pathname}${search}`,
       nonce,
       principal: signedIn?.principal,
       consent,
       signIn,
+      reviewSignIn,
       isHomePage,
     });
   },
@@ -252,6 +253,9 @@ export const renderedPageSchema = z.object({
         provider: z.optional(z.string()),
       }),
     }),
+  ),
+  reviewSignIn: z.optional(
+    z.object({ state: z.string(), purpose: z.string(), problem: z.optional(z.string()) }),
   ),
   signIn: z.optional(
     z.object({
@@ -289,7 +293,11 @@ export const startServer = async (
     stores.orgs,
     upstream
       ? [{ ...upstream, issues: () => "unknown", connect: async () => upstream }]
-      : createIdentityProviders(appConfig.publicUrl, appConfig.mode.providers),
+      : createIdentityProviders(
+          appConfig.publicUrl,
+          appConfig.mode.providers,
+          appConfig.serverSecrets,
+        ),
   );
   const app = createApp({
     config: appConfig,

@@ -1,7 +1,7 @@
 import type { OrgStore } from "@diorama-server/core/orgs/org-store";
 
 import { logger } from "../../logger.ts";
-import type { Mode } from "../mode.ts";
+import type { ModeRules } from "../mode.ts";
 
 import { hasAdminClaim, isAdmitted, missingClaims } from "./admission.ts";
 import type { SingleModeConfig } from "./config.ts";
@@ -9,7 +9,7 @@ import type { SingleModeConfig } from "./config.ts";
 export const createSingleMode = async (
   config: SingleModeConfig,
   orgs: OrgStore,
-): Promise<Omit<Mode, "providers">> => {
+): Promise<ModeRules> => {
   const org = await orgs.ensureSingleOrg(config.org);
 
   return {

@@ -137,6 +137,12 @@ diorama, the server permanently deletes it and everyone's comments and page data
 In `hosted`, deleting your account is irreversible. Confirmation at Google or GitHub may take only
 one click. Other people's dioramas keep your shared page data without your name.
 
+A [reviewer's login](../../how-to/self-hosting/sign-in.mdx#logins-for-app-reviewers) has the rights
+of any other personal account, and no second factor. Its password alone gives full access to that
+account, including deleting it, which asks for the password again. The server limits attempts to 10
+a minute per address, counted in each app instance's memory, and relies on the password being long
+and random.
+
 ## When does access end?
 
 Once a session, app grant, or role ends, the next request fails. Open pages stop within about a
@@ -163,6 +169,11 @@ Losing access at the sign-in provider has different consequences.
   for up to 12 hours if the app isn't open too.
 - **`hosted`.** We check Google or GitHub only at sign-in. Losing the account or revoking access
   there leaves browsers and apps connected until 30 days of inactivity, sign-out, or disconnection.
+  Removing a provider or a
+  [reviewer's login](../../how-to/self-hosting/sign-in.mdx#logins-for-app-reviewers) from the
+  configuration ends browser access for its accounts on the next request, and app access within an
+  hour. Pages that are already open can last longer, as described below for stolen tokens. Changing
+  a reviewer's password ends neither.
 
 Comment webhooks can continue for up to 24 hours without a provider check.
 

@@ -8,6 +8,8 @@ import type { getConfig as File_404_getConfig } from './pages/404';
 // prettier-ignore
 import type { getConfig as File_Account_getConfig } from './pages/account';
 // prettier-ignore
+import type { getConfig as File_AuthReview_getConfig } from './pages/auth/review';
+// prettier-ignore
 import type { getConfig as File_AuthSignIn_getConfig } from './pages/auth/sign-in';
 // prettier-ignore
 import type { getConfig as File_DocsSlugs_getConfig } from './pages/docs/[...slugs]';
@@ -48,6 +50,7 @@ import type { getConfig as File_DocsLayout_getConfig } from './pages/docs/_layou
 type Page =
 | ({ path: '/404' } & GetConfigResponse<typeof File_404_getConfig>)
 | ({ path: '/account' } & GetConfigResponse<typeof File_Account_getConfig>)
+| ({ path: '/auth/review' } & GetConfigResponse<typeof File_AuthReview_getConfig>)
 | ({ path: '/auth/sign-in' } & GetConfigResponse<typeof File_AuthSignIn_getConfig>)
 | ({ path: '/docs/[...slugs]' } & GetConfigResponse<typeof File_DocsSlugs_getConfig>)
 | ({ path: '/docs' } & GetConfigResponse<typeof File_DocsIndex_getConfig>)

@@ -25,6 +25,16 @@ services:
             "clientId": "diorama-e2e",
             "clientSecret": "diorama-e2e-secret",
             "replacementUrl": "http://localhost:${E2E_GITHUB_PORT}"
+          },
+          {
+            "type": "static",
+            "logins": [
+              {
+                "username": "e2e-review",
+                "password": "e2e-review-password-of-at-least-32-characters",
+                "email": "e2e-review@example.com"
+              }
+            ]
           }
         ]
 

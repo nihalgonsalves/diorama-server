@@ -1,4 +1,4 @@
-import { hostedProviders } from "@diorama-server/core/config/hosted-providers";
+import { hasReplacementUrl, hostedProviders } from "@diorama-server/core/config/hosted-providers";
 import { z } from "zod";
 
 import { googleIssuer } from "../../oauth/id-token.ts";
@@ -12,9 +12,9 @@ const singleModeOnly = z
   .optional();
 
 const settingsFrom = (provider: z.output<typeof hostedProviders>[number]): ProviderSettings => {
-  const { clientId, clientSecret, replacementUrl } = provider;
   switch (provider.type) {
     case "google": {
+      const { clientId, clientSecret, replacementUrl } = provider;
       const issuer = new URL(replacementUrl ?? googleIssuer);
       return {
         protocol: "oidc",
@@ -29,7 +29,8 @@ const settingsFrom = (provider: z.output<typeof hostedProviders>[number]): Provi
         offlineAccess: "never",
       };
     }
-    case "github":
+    case "github": {
+      const { clientId, clientSecret, replacementUrl } = provider;
       return {
         protocol: "github",
         webUrl: new URL(replacementUrl ?? "https://github.com"),
@@ -37,6 +38,9 @@ const settingsFrom = (provider: z.output<typeof hostedProviders>[number]): Provi
         clientId,
         clientSecret,
       };
+    }
+    case "static":
+      return { protocol: "static", logins: provider.logins };
     default:
       return provider satisfies never;
   }
@@ -47,9 +51,7 @@ export const hostedModeEnvSchema = z
     ORG_MODE: z.literal("hosted"),
     NODE_ENV: z.string().optional(),
     EMAIL_FROM: z.email().describe("Sender address for invitations and account notices."),
-    HOSTED_PROVIDER_CONFIG: hostedProviders.describe(
-      "JSON array of Google or GitHub clients in display order.",
-    ),
+    HOSTED_PROVIDER_CONFIG: hostedProviders.describe("JSON array of providers in display order."),
     ORG_EMAIL_DOMAINS: singleModeOnly,
     ORG_GROUP: singleModeOnly,
     ORG_TRUST_ALL_USERS: singleModeOnly,
@@ -58,8 +60,7 @@ export const hostedModeEnvSchema = z
   })
   .refine(
     ({ NODE_ENV, HOSTED_PROVIDER_CONFIG }) =>
-      NODE_ENV !== "production" ||
-      HOSTED_PROVIDER_CONFIG.every(({ replacementUrl }) => replacementUrl === undefined),
+      NODE_ENV !== "production" || !HOSTED_PROVIDER_CONFIG.some(hasReplacementUrl),
     {
       error: "replacementUrl works only outside production",
       path: ["HOSTED_PROVIDER_CONFIG"],

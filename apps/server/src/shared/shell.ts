@@ -33,6 +33,22 @@ export const signInAtProviderPath = (
   return `${providerSignInPath}?${query.toString()}`;
 };
 
+export const reviewProviderId = "review";
+export const reviewSignInPagePath = "/auth/review";
+
+export const reviewSignInProblems = ["wrong-login", "too-many-attempts"] as const;
+
+export type ReviewSignInProblem = (typeof reviewSignInProblems)[number];
+
+export const reviewSignInPath = ({
+  state,
+  problem,
+}: {
+  state: string;
+  problem?: ReviewSignInProblem;
+}) =>
+  `${reviewSignInPagePath}?${new URLSearchParams({ state, ...(problem && { problem }) }).toString()}`;
+
 export type ShellConfig = {
   appName: string;
   orgSlug: string;
