@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { TestStorage } from "@diorama-server/core/testing";
 import { createD1Client } from "@diorama-server/storage-sqlite/d1";
 import { createDatabase } from "@diorama-server/storage-sqlite/database";
@@ -55,9 +56,27 @@ export const startWorker = async (
   return miniflare;
 };
 
+/**
+ * Miniflare sends a batch's statements by address without referencing them, so garbage collection
+ * can free them before the batch arrives, which fails with `false == true`.
+ */
+const holdStatementsDuringBatches = (db: StorageBindings["DB"]): StorageBindings["DB"] => {
+  const held = new Set<D1PreparedStatement[]>();
+  return {
+    prepare: (sql) => db.prepare(sql),
+    batch: async <Row>(statements: D1PreparedStatement[]) => {
+      held.add(statements);
+      try {
+        return await db.batch<Row>(statements);
+      } finally {
+        held.delete(statements);
+      }
+    },
+  };
+};
+
 const bindingsOf = async (miniflare: Miniflare): Promise<StorageBindings> => ({
-  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- Miniflare's proxy
-  DB: await miniflare.getD1Database("DB"),
+  DB: holdStatementsDuringBatches(await miniflare.getD1Database("DB")),
   DIORAMAS: await miniflare.getDurableObjectNamespace("DIORAMAS"),
   CHANGE_RELAYS: await miniflare.getDurableObjectNamespace("CHANGE_RELAYS"),
 });

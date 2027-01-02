@@ -17,7 +17,7 @@ import {
 } from "./watched-objects.ts";
 
 export type StorageBindings = {
-  DB: D1Database;
+  DB: Pick<D1Database, "prepare" | "batch">;
   DIORAMAS: ObjectNamespace;
   CHANGE_RELAYS: ObjectNamespace;
   DIORAMA_LOCATION?: DurableObjectLocationHint;
