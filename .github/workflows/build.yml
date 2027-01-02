@@ -95,10 +95,16 @@ jobs:
         with:
           cache: true
       - run: pnpm install --frozen-lockfile
-      - name: Install the browser
+      # Installing the browsers' system packages with apt can take longer than the job's time limit.
+      - name: Start the browsers in Playwright's image
         run: |
-          browser=${PROJECT/hosted/chromium}
-          pnpm --filter @diorama-server/e2e exec playwright install --with-deps "$browser"
+          version=$(node --print "require('./e2e/node_modules/@playwright/test/package.json').version")
+          # The runner's own DNS resolves *.localhost, which the image can't.
+          docker run --detach --name browsers --init --ipc host --network host --dns 127.0.0.53 \
+            --volume "$PWD:$PWD:ro" --workdir "$PWD/e2e" "mcr.microsoft.com/playwright:v$version" \
+            node_modules/.bin/playwright run-server --host 127.0.0.1 --port 3000
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000
+          echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3000" >> "$GITHUB_ENV"
       - if: matrix.storage == 'workers'
         run: pnpm --filter @diorama-server/workers build
       - run: pnpm test:e2e --project="$PROJECT" --shard="$SHARD"

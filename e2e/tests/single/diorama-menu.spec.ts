@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { text } from "node:stream/consumers";
 
 import {
   archivedStateSchema,
@@ -68,7 +68,7 @@ const downloadFromMenu = async (page: Page, title: string, within: Scope | Locat
   await chooseFromMenu(page, title, "Download", within);
   const download = await downloading;
   expect(download.suggestedFilename()).toBe(`${title}.tar`);
-  return readFile(await download.path(), "utf8");
+  return text(await download.createReadStream());
 };
 
 const pickVersion = async (scope: FrameLocator, title: string, version: RegExp) => {
