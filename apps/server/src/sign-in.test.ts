@@ -10,6 +10,7 @@ import {
   callClientInfo,
   clientRedirectUrl,
   config,
+  connect,
   consentIn,
   createBrowser,
   createClientBrowser,
@@ -119,6 +120,19 @@ describe("signing in to the MCP server", () => {
       email: "alice@example.com",
       groups: ["admins", "engineering", "staff"],
     });
+  });
+
+  it("every tool tells the client that it needs OAuth", async () => {
+    const oauthClient = createTestOAuthClient();
+    await signInToMcp(appFetch, oauthClient, "alice@example.com");
+    const client = await connect(oauthClient, appFetch);
+    const { tools } = await client.listTools();
+    await client.close();
+
+    expect(tools).not.toHaveLength(0);
+    for (const { name, _meta } of tools) {
+      expect(_meta, name).toMatchObject({ securitySchemes: [{ type: "oauth2", scopes: [] }] });
+    }
   });
 
   it("a client identified by a metadata document signs in without registering", async () => {
