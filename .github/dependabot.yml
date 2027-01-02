@@ -1,54 +1,9 @@
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: "/"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 7
-    versioning-strategy: increase
-    groups:
-      # A release candidate, whose unstable APIs the server uses.
-      waku:
-        patterns:
-          - "waku"
-      all:
-        patterns:
-          - "*"
-    ignore:
-      - dependency-name: "@types/node"
-        update-types:
-          - "version-update:semver-major"
-
+  # Renovate updates everything else, but its token can't change workflow files.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
-
-  - package-ecosystem: docker
-    directory: "/"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 7
-    ignore:
-      - dependency-name: node
-        update-types:
-          - "version-update:semver-major"
-
-  - package-ecosystem: docker-compose
-    directories:
-      - "/"
-      - "/deploy/compose"
-      - "/deploy/compose/smoke-test"
-      - "/e2e/stacks/single"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 7
-    groups:
-      all:
-        patterns:
-          - "*"

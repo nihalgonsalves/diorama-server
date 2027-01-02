@@ -56,7 +56,9 @@ services:
       retries: 30
 
   mailpit:
-    image: axllent/mailpit:v1.35.1
+    extends:
+      file: ../../../dev/compose.services.yaml
+      service: mailpit
     ports:
       - "127.0.0.1:${E2E_MAILPIT_PORT}:8025"
 
