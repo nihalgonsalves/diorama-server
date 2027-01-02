@@ -41,6 +41,7 @@ updates:
   - package-ecosystem: docker-compose
     directories:
       - "/"
+      - "/dev"
       - "/deploy/compose"
       - "/deploy/compose/smoke-test"
       - "/e2e/stacks/single"
