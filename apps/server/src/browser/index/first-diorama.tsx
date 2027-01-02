@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ExternalLink } from "lucide-react";
+import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { css, cx } from "#styled-system/css";
@@ -13,10 +13,10 @@ import { iconStyle } from "../../shared/icon.ts";
 import { listFormat } from "../../shared/locale.ts";
 import { cardRowsStyle, cardRowStyle, Section } from "../../shared/section.tsx";
 import { setupPrompt } from "../../shared/setup-prompt.ts";
-import { type McpServerInfo, supportedApps } from "../../shared/supported-apps.ts";
+import type { McpServerInfo } from "../../shared/supported-apps.ts";
 import { useIsHydrated } from "../../shared/use-is-hydrated.ts";
 import { orpc } from "../api-client.ts";
-import { ConnectButton } from "../connect/connect-button.tsx";
+import { AppTiles } from "../connect/app-tiles.tsx";
 import { CopyField } from "../copy-field.tsx";
 import { type Rendered, useLiveQuery } from "../live-query.ts";
 import { stepNumberStyle } from "../step-number.ts";
@@ -41,7 +41,6 @@ const styles = {
   waiting: css({ color: "text-secondary" }),
   text: css({ margin: "0", color: "text-secondary" }),
   choices: flex({ direction: "column", gap: "3", marginTop: "3" }),
-  apps: flex({ wrap: "wrap", gap: "2" }),
   prompts: flex({ direction: "column", gap: "2", marginTop: "3" }),
   after: css({ marginTop: "3" }),
 };
@@ -117,16 +116,7 @@ export const FirstDiorama = ({
           {/* Stays mounted, so that connecting an app doesn't close the steps someone is reading. */}
           <div hidden={isConnected && !isAddingAnother}>
             <div className={styles.choices}>
-              <div className={styles.apps}>
-                {supportedApps.map((app) => (
-                  <ConnectButton key={app.id} app={app} server={server} className={button()}>
-                    {app.name}
-                    {app.connect.type === "link" && (
-                      <ExternalLink className={iconStyle} aria-hidden="true" />
-                    )}
-                  </ConnectButton>
-                ))}
-              </div>
+              <AppTiles server={server} />
               <p className={styles.text}>
                 Not sure which to choose?{" "}
                 <a href={chooseAppDocsPath} target="_blank" rel="noopener noreferrer">
@@ -141,8 +131,6 @@ export const FirstDiorama = ({
                 kind="prompt"
                 value={setupPrompt(server, "Then ask me what to make first.")}
               />
-              <p className={styles.text}>Using another app? Add this address.</p>
-              <CopyField value={server.mcpUrl} />
             </div>
           </div>
         </Step>

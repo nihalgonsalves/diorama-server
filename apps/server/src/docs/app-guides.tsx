@@ -3,12 +3,13 @@ import { Callout } from "fumadocs-ui/components/callout";
 import { Check, CircleAlert, ExternalLink, type LucideIcon, X } from "lucide-react";
 
 import { css, cx } from "#styled-system/css";
-import { flex } from "#styled-system/patterns";
+import { flex, hstack } from "#styled-system/patterns";
 import { button } from "#styled-system/recipes";
 
 import { CopyField } from "../browser/copy-field.tsx";
 import { StepContent, StepList } from "../browser/step-list.tsx";
 import { pageContext } from "../http/page-context.ts";
+import { AppLogo } from "../shared/app-logo.tsx";
 import { iconStyle } from "../shared/icon.ts";
 import { setupPrompt } from "../shared/setup-prompt.ts";
 import {
@@ -23,6 +24,7 @@ import { fileTransferHosts } from "./file-transfer-hosts.ts";
 import { Prompt } from "./prompt.tsx";
 
 const styles = {
+  title: hstack({ gap: "3" }),
   docsLink: css({ marginBlock: "4", fontSize: "text-sm", lineHeight: "text-sm" }),
   setup: cx("not-prose", flex({ direction: "column", gap: "6" })),
   facts: cx(
@@ -118,7 +120,16 @@ const AppFacts = ({ app, server }: { app: SupportedApp; server: McpServerInfo })
 const AppGuide = ({ app, server }: { app: SupportedApp; server: McpServerInfo }) => {
   const { name, guide } = app;
   return (
-    <Accordion title={guideTitle(app)} id={app.id}>
+    <Accordion
+      title={
+        <span className={styles.title}>
+          <AppLogo app={app.id} />
+          {guideTitle(app)}
+        </span>
+      }
+      value={app.id}
+      id={app.id}
+    >
       <AppFacts app={app} server={server} />
       {guide.warning && (
         <Callout type="warn" title={guide.warning.title}>

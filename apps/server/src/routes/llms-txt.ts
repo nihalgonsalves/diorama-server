@@ -1,3 +1,4 @@
+import { onOneLine } from "@diorama-server/core/auth/display-names";
 import { Hono } from "hono";
 
 import type { Config } from "../config.ts";
@@ -26,16 +27,25 @@ const accountsText = (signUp: SignUp) => {
 };
 
 const stepText = ({ heading, text, copy, open }: InstructionStep) =>
-  [`${heading}.`, text, copy !== undefined && `\`${copy}\``, open && `<${open.url}>`]
+  [`${heading}.`, text, copy !== undefined && `\`${onOneLine(copy)}\``, open && `<${open.url}>`]
     .filter(Boolean)
     .join(" ");
 
 const connectText = (app: SupportedApp, server: McpServerInfo) => {
-  const { connect } = app;
+  const {
+    connect,
+    guide: { before = [], notIn = [] },
+  } = app;
   const label = appLabel(app);
-  return connect.type === "link"
-    ? `- ${label}: the person opens <${connect.urlFor(server)}>`
-    : `- ${label}: ${connect.stepsFor(server).map(stepText).join(" Then: ")}`;
+  const steps =
+    connect.type === "link"
+      ? `the person opens <${connect.urlFor(server)}>`
+      : connect.stepsFor(server).map(stepText).join(" Then: ");
+  const limits = [
+    before.length > 0 && `Before you start: ${before.join("; ")}.`,
+    notIn.length > 0 && `Not in: ${notIn.join("; ")}.`,
+  ].filter(Boolean);
+  return [`- ${label}: ${steps}`, ...limits].join(" ");
 };
 
 export const createLlmsTxtRoute = ({

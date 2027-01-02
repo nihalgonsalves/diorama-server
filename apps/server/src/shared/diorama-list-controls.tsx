@@ -23,7 +23,11 @@ const searchDelay = Temporal.Duration.from({ milliseconds: 300 });
 
 const styles = {
   ...menuStyles,
-  controls: hstack({ gap: "2", marginBottom: "4" }),
+  controls: hstack({
+    gap: "2",
+    marginBottom: "4",
+    "body:has([data-hides-list-controls]) &": { "&:not(:focus-within)": { display: "none" } },
+  }),
   chip: cx(
     button(),
     css({
