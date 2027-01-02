@@ -112,6 +112,10 @@ it("two people don't see each other's dioramas", async () => {
 
 const github = { type: "github", clientId: "app", clientSecret: "the-secret" };
 
+const staticProvider = (...logins: object[]) => ({ type: "static", logins });
+const reviewLogin = { username: "reviewer", password: "the-secret", email: erin };
+const longReviewLogin = { ...reviewLogin, password: "the-secret".repeat(4) };
+
 const proposeAs = async ({ allowed }: { allowed: boolean }, delivery: EmailOutcome) => {
   const emails: Email[] = [];
   const appFetch = await startServer(getDb, config, undefined, undefined, async (email) => {
@@ -211,6 +215,15 @@ it.each([
     value: JSON.stringify([{ ...github, replacementUrl: "the-secret" }]),
   },
   { problem: "a missing field", value: JSON.stringify([{ ...github, clientId: undefined }]) },
+  { problem: "only reviewers", value: JSON.stringify([staticProvider(longReviewLogin)]) },
+  {
+    problem: "a short reviewer password",
+    value: JSON.stringify([github, staticProvider(reviewLogin)]),
+  },
+  {
+    problem: "a reviewer's username twice",
+    value: JSON.stringify([github, staticProvider(longReviewLogin, longReviewLogin)]),
+  },
 ])("refuses a provider list with $problem, without printing the secret", ({ value }) => {
   let refusal: unknown;
   try {

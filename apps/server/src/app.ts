@@ -27,6 +27,7 @@ import type { BlankEnv, BlankInput } from "hono/types";
 import { builtAssetsPrefix } from "./assets/paths.ts";
 import { createAccountDeletion, type SendAccountDeleted } from "./auth/account-deletion.ts";
 import { createProviderChecks } from "./auth/provider-checks.ts";
+import { createReviewSignIn } from "./auth/review-sign-in.ts";
 import { requireSameOrigin } from "./auth/same-origin.ts";
 import { createBrowserSessions, type SessionEnv } from "./auth/session.ts";
 import { createUpstreamLogin } from "./auth/upstream-login.ts";
@@ -291,6 +292,18 @@ export const createApp = ({
   app.route("/", createAppIconRoutes(config.appName));
   app.route("/", authorizationServer.routes);
   app.route("/", browserSessions.routes);
+  if (mode.staticLogins.length > 0) {
+    app.route(
+      "/",
+      createReviewSignIn({
+        config,
+        logins: mode.staticLogins,
+        upstreamLogin,
+        pages,
+        requesterKey,
+      }),
+    );
+  }
   app.route(
     "/",
     upstreamLogin.callbackRoutes({

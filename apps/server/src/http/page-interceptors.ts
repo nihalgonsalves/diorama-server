@@ -11,7 +11,7 @@ import {
 
 import { isDocsPath } from "../shared/docs.ts";
 import { unsubscribedPath, unsubscribePath } from "../shared/invitations.ts";
-import { signInPagePath, signInPath } from "../shared/shell.ts";
+import { reviewSignInPagePath, signInPagePath, signInPath } from "../shared/shell.ts";
 
 import { consentPath } from "./pages.ts";
 
@@ -21,6 +21,7 @@ const pagesWithoutSession: ReadonlySet<string> = new Set([
   "/",
   consentPath,
   signInPagePath,
+  reviewSignInPagePath,
   unsubscribePath,
   unsubscribedPath,
   "/404",

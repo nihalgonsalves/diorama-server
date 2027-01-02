@@ -45,8 +45,8 @@ after 30 days.
 **Anyone with an account at a configured provider can sign up.** There is no limit on the number of
 accounts. The single-organisation admission and admin settings are unavailable.
 
-`HOSTED_PROVIDER_CONFIG` is a JSON array in sign-in button order. Include at least one provider and
-each type at most once.
+`HOSTED_PROVIDER_CONFIG` is a JSON array in sign-in button order. Include at least one config that
+isn't `"type": "static"`.
 
 ```json
 [
@@ -63,6 +63,36 @@ each type at most once.
 GitHub sign-in uses the verified primary email when available and otherwise displays the GitHub
 login. Email addresses never link accounts.
 
+### Logins for app reviewers
+
+Some directories, such as
+[OpenAI's](https://developers.openai.com/apps-sdk/app-submission-guidelines), ask for a username and
+password to review an app, and refuse extra steps such as two-factor codes. Add one `static` entry to
+the `HOSTED_PROVIDER_CONFIG` array, with a login for each directory:
+
+```json
+{
+  "type": "static",
+  "logins": [{ "username": "openai-review", "password": "…", "email": "…" }]
+}
+```
+
+- Generate a different password for each login, for example with `openssl rand -base64 32`. It needs
+  at least 32 characters. The server keeps it only in this setting, which is already a secret.
+- Use an email address that you control, because the server doesn't verify it. People see it on
+  invitations that the reviewer sends or accepts, and it gets the notice if the account is deleted.
+- Sign in yourself first and add sample dioramas. The first sign-in creates an ordinary account, named
+  after the username. If a reviewer deletes it, the next sign-in creates an empty one.
+- While a login is configured, everyone sees a **Reviewer sign-in** link below the sign-in buttons.
+
+To end a login's access, remove it. Browsers lose access on their next request, and connected apps
+within an hour. Changing the password signs nobody out.
+
+**If a password leaks, replace the login with one that has a new username.** If you add the old
+username back, sessions and apps that weren't used in the meantime work again.
+
+### Email
+
 Invitations and account deletion notices need a way to send email:
 
 - **Node:** set `EMAIL_FROM` and the SMTP settings. See the
@@ -70,7 +100,3 @@ Invitations and account deletion notices need a way to send email:
 - **Cloudflare Workers:** set `EMAIL_FROM` in `appSettings`, on a domain that
   [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) can send from. The
   deployment adds the `EMAIL` binding, so there are no SMTP settings.
-
-`diorama-server` checks the provider only at sign-in. Revoking the app at the provider leaves
-existing sessions active. Removing the provider from the configuration ends access for its accounts.
-Browser sessions and MCP grants expire after 30 days of inactivity.

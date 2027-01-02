@@ -304,7 +304,17 @@ services:
             "clientSecret": "diorama-dev-secret",
             "replacementUrl": "http://dex.localhost:5556/dex"
           },
-          { "type": "github", "clientId": "diorama-dev", "clientSecret": "unused" }
+          { "type": "github", "clientId": "diorama-dev", "clientSecret": "unused" },
+          {
+            "type": "static",
+            "logins": [
+              {
+                "username": "dev-review",
+                "password": "dev-review-password-of-at-least-32-characters",
+                "email": "dev-review@example.com"
+              }
+            ]
+          }
         ]
       EMAIL_FROM: dioramas@example.com
       SMTP_HOST: mailpit

@@ -77,7 +77,7 @@ const browserMismatch = (c: Context) =>
 export const providerUnavailable = (c: Context) =>
   c.text("The sign-in provider can't be reached. Try again later.", 503);
 
-const signInExpired = (c: Context) =>
+export const signInExpired = (c: Context) =>
   c.text("This sign-in has expired, or a newer one replaced it. Start again.", 400);
 
 export const createUpstreamLogin = ({
@@ -227,6 +227,11 @@ export const createUpstreamLogin = ({
     return { outcome: "signed-in", ...recorded };
   };
 
+  const pendingLogin = async (c: Context, loginId: string) => {
+    const sealed = getCookie(c, cookieName);
+    return sealed === undefined ? undefined : pendingLogins.open(loginId, sealed);
+  };
+
   const callbackRoutes = (handlers: ContinuationHandlers) => {
     const app = new Hono();
 
@@ -239,10 +244,9 @@ export const createUpstreamLogin = ({
         ),
         async (c) => {
           const { state: loginId, error: upstreamError } = c.req.valid("query");
-          const sealed = getCookie(c, cookieName);
-          if (sealed === undefined) return browserMismatch(c);
-          // Left in place when it doesn't open: it may belong to a newer sign-in.
-          const login = await pendingLogins.open(loginId, sealed);
+          if (getCookie(c, cookieName) === undefined) return browserMismatch(c);
+          // The cookie stays when it doesn't open: it may belong to a newer sign-in.
+          const login = await pendingLogin(c, loginId);
           if (login?.providerId !== provider.id) return signInExpired(c);
           deleteCookie(c, cookieName, cookieOptions);
 
@@ -298,7 +302,7 @@ export const createUpstreamLogin = ({
     return app;
   };
 
-  return { begin, choices, isProvider, providerNameOf, callbackRoutes };
+  return { begin, choices, isProvider, providerNameOf, pendingLogin, callbackRoutes };
 };
 
 export type UpstreamLogin = ReturnType<typeof createUpstreamLogin>;

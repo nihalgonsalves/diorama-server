@@ -4,7 +4,7 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { hostedProviders } from "@diorama-server/core/config/hosted-providers";
+import { hasReplacementUrl, hostedProviders } from "@diorama-server/core/config/hosted-providers";
 import { secretListSchema } from "@diorama-server/core/crypto/keys";
 import { jsonCodec } from "@diorama-server/core/json-codec";
 import { z } from "zod";
@@ -44,7 +44,7 @@ const writeSecrets = (directory: string) => {
   if (!credentials?.trim()) throw new Error(`Missing ${provider}`);
   if (provider === "HOSTED_PROVIDER_CONFIG") {
     const parsed = hostedProviders.safeParse(credentials);
-    if (!parsed.success || parsed.data.some(({ replacementUrl }) => replacementUrl !== undefined)) {
+    if (!parsed.success || parsed.data.some(hasReplacementUrl)) {
       throw new Error("Invalid HOSTED_PROVIDER_CONFIG for production");
     }
   }

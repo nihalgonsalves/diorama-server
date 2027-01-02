@@ -9,6 +9,7 @@ import { writeConfigs } from "@diorama-server/workers/write-configs";
 import { z } from "zod";
 
 import { appName } from "./app-name.ts";
+import { reviewLogin } from "./review-login.ts";
 import {
   composeEnvironment,
   localDatabaseId,
@@ -64,6 +65,7 @@ const appSettings: Record<StackName, AppSettings> = {
           clientSecret: "diorama-e2e-secret",
           replacementUrl: githubUrl.href,
         },
+        { type: "static", logins: [reviewLogin] },
       ]),
     },
   },

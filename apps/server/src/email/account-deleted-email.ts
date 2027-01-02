@@ -17,7 +17,7 @@ export const createAccountDeletedSender = ({
   const kept =
     "Anything you added to the shared page data of other people's dioramas stays there, without your name.";
   const warning =
-    "If you didn't ask for this, someone else may have access to the Google or GitHub account you signed in with. Change its password and sign out of it on all other devices.";
+    "If you didn't ask for this, someone else may have access to the account you signed in with. Change its password and sign out of it on all other devices.";
   const text = [deleted, kept, warning].join("\n\n");
 
   return async (to) => {

@@ -12,8 +12,10 @@ import { ClientInHeading } from "../../components/sign-in-card.tsx";
 import { SignInLayout } from "../../components/sign-in-layout.tsx";
 import { pageContext } from "../../http/page-context.ts";
 import type { SignInProps } from "../../http/pages.ts";
+import { focusRing } from "../../shared/focus-ring.ts";
 import { iconStyle } from "../../shared/icon.ts";
 import { pillStyle } from "../../shared/pill.ts";
+import { reviewProviderId } from "../../shared/shell.ts";
 import { UnverifiedChip } from "../../shared/unverified-chip.tsx";
 
 const choiceLayout = css({
@@ -41,6 +43,12 @@ const styles = {
     overflowWrap: "anywhere",
   }),
   explanation: css({ color: "text-secondary", overflowWrap: "anywhere" }),
+  review: css({
+    alignSelf: "center",
+    color: "text-secondary",
+    fontSize: "text-sm",
+    _focusVisible: focusRing,
+  }),
   icon: cx(iconStyle, css({ flexShrink: "0" })),
 };
 
@@ -84,7 +92,9 @@ export default function SignInPage() {
     requestNotFound();
     return null;
   }
-  const { choices, reason } = signIn;
+  const { reason } = signIn;
+  const choices = signIn.choices.filter(({ id }) => id !== reviewProviderId);
+  const reviewChoice = signIn.choices.find(({ id }) => id === reviewProviderId);
   return (
     <SignInLayout title="Sign in">
       <LinkPreview />
@@ -118,6 +128,11 @@ export default function SignInPage() {
           </a>
         ))}
       </div>
+      {reviewChoice && (
+        <a href={reviewChoice.url} className={styles.review}>
+          Reviewer sign-in
+        </a>
+      )}
     </SignInLayout>
   );
 }
