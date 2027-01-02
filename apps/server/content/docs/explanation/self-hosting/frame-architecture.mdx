@@ -40,6 +40,18 @@ policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cont
 The policy checks each ancestor independently. During sign-in, `diorama-server` also checks the
 exact order.
 
+A host can give the view a different origin in each chat, but the browser keeps one grant cookie per
+version for all chats on the same site. When a second chat opens the version, its grant replaces the
+first chat's. If both use the same app connection, the new grant also keeps the first chat's
+origins. Otherwise, the browser would block the first chat's page the next time it loads.
+
+The list holds eight origins, or about six chats, and drops the oldest first. A chat also loses its
+place if its grant expired or the app reconnected before another chat opened the version, or if both
+signed in at the same moment. Opening the diorama again in that chat fixes it.
+
+MCP Apps' `domain` would keep the origin the same in every chat, but we don't set it, because each
+host has its own format for it.
+
 ## How the frame signs in
 
 1. The view loads `begin` on the version's origin with a fresh nonce.

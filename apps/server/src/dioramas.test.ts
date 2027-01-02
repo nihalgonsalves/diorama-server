@@ -111,7 +111,13 @@ describe("diorama tools", () => {
     ).resolves.toMatchObject({ query: "q3 RESULTS", dioramas: [{ id }] });
     await expect(
       structured(listDioramasOutputSchema, alice, "list_dioramas", { query: "annual" }),
-    ).resolves.toStrictEqual({ query: "annual", scope: "direct", org_kind: "team", dioramas: [] });
+    ).resolves.toStrictEqual({
+      query: "annual",
+      scope: "direct",
+      org_kind: "team",
+      dioramas: [],
+      list_url: `https://localhost:4000${orgPath(testEnv.ORG_SLUG)}?q=annual`,
+    });
 
     const opened = await structured(dioramaWithFilesSchema, alice, "open_diorama", {
       diorama_id: id,
@@ -287,6 +293,17 @@ describe("diorama tools", () => {
     await expect(preferredMode("show_dioramas")).resolves.toBe("fullscreen");
     await expect(preferredMode("open_diorama")).resolves.toBe("fullscreen");
     await expect(preferredMode("edit_diorama")).resolves.toBe("inline");
+  });
+
+  it("views name the app for ChatGPT, and no origin in another host's format", async () => {
+    const resource = (await alice.listResources()).resources.find(({ uri }) =>
+      uri.startsWith("ui://diorama/viewer/"),
+    );
+    const [content] = (await alice.readResource({ uri: resource?.uri ?? "" })).contents;
+    // oxlint-disable-next-line no-underscore-dangle -- MCP's name for the field
+    const meta = z.looseObject({ ui: z.looseObject({}) }).parse(content?._meta);
+    expect(meta["openai/widgetDomain"]).toBe("https://localhost:4000");
+    expect(meta.ui).not.toHaveProperty("domain");
   });
 
   it("an authorized client chooses the view origin and its ancestors", async () => {

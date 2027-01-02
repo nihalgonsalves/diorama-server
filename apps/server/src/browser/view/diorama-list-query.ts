@@ -40,6 +40,7 @@ const joinPages = ({ pages }: { pages: DioramaList[] }): DioramaList => {
     dioramas: pages.flatMap((page) => page.dioramas),
     ...(first?.pinned_dioramas === undefined ? {} : { pinned_dioramas: first.pinned_dioramas }),
     ...(next_cursor === undefined ? {} : { next_cursor }),
+    ...(first?.list_url === undefined ? {} : { list_url: first.list_url }),
   };
 };
 

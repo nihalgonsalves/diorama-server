@@ -73,6 +73,7 @@ export const showInHost = async (
     keepCard = false,
     desktop = false,
     hostName = "e2e-host",
+    viewHost = "e2e-view",
   }: {
     toolName: string;
     args: Record<string, unknown>;
@@ -90,10 +91,11 @@ export const showInHost = async (
     keepCard?: boolean;
     desktop?: boolean;
     hostName?: string;
+    viewHost?: string;
   },
 ) => {
   const hostUrl = desktop ? "https://127.0.0.1:51685/" : "https://e2e-host.localhost/";
-  const viewUrl = desktop ? "http://127.0.0.1:51686/" : "https://e2e-view.localhost/";
+  const viewUrl = desktop ? "http://127.0.0.1:51686/" : `https://${viewHost}.localhost/`;
   const tool = (await client.listTools()).tools.find(({ name }) => name === toolName);
   const resourceUri = tool && getToolUiResourceUri(tool);
   if (resourceUri === undefined) throw new Error(`${toolName} has no view`);

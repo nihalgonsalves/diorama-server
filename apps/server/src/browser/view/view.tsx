@@ -31,6 +31,7 @@ import { HostRefusalNotice, openThroughHost } from "./host-refusal.tsx";
 import { listPageAt, pageSizes } from "./list-page.ts";
 import { listScreenStyle, useListContext } from "./list-screen.ts";
 import { listSummary, updateListContext } from "./model-context.ts";
+import { useChatGptOpenInAppUrl } from "./open-in-app.ts";
 import { Pager } from "./pager.tsx";
 import { SpacesScreen, SpacesTab } from "./spaces-screen.tsx";
 import {
@@ -136,6 +137,7 @@ const DioramaList = ({ tellModel }: { tellModel: boolean }) => {
 
   const otherTabFailed =
     listing.isError && listed !== undefined && !isSameList(searchOf(listed), { scope, space });
+  useChatGptOpenInAppUrl(otherTabFailed ? undefined : listed?.list_url);
   const notice = listing.isFetchNextPageError
     ? "More items couldn't be loaded."
     : listing.isRefetchError

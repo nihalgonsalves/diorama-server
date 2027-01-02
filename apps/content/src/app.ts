@@ -17,7 +17,11 @@ import {
   withFrameAncestors,
   openVersionPath,
 } from "@diorama-server/core/content/content-hosts";
-import type { ContentGrant, VersionRef } from "@diorama-server/core/content/content-store";
+import type {
+  ContentGrant,
+  ContentGrantHolder,
+  VersionRef,
+} from "@diorama-server/core/content/content-store";
 import { contentRequestLimit } from "@diorama-server/core/content/request-limit";
 import { archiveFormat } from "@diorama-server/core/content/version-archive";
 import { generateSecret, hashSecret } from "@diorama-server/core/crypto/secrets";
@@ -36,6 +40,7 @@ import { frameAncestorParam, pageSandbox } from "@diorama-server/protocol/frame"
 import {
   type FrameAncestors,
   frameAncestorsSchema,
+  joinAncestors,
 } from "@diorama-server/protocol/frame-ancestors";
 import { scriptJson } from "@diorama-server/protocol/shell";
 import { annotateSpan } from "@diorama-server/telemetry/spans";
@@ -113,6 +118,9 @@ const issueBinding = (c: Context) => {
   });
   return binding;
 };
+
+const isSameConnection = (one: ContentGrantHolder, other: ContentGrantHolder) =>
+  one.kind === "oauth" && other.kind === "oauth" && one.oauthGrantId === other.oauthGrantId;
 
 const isRenewalDue = ({ issuedAt }: IssuedGrant) =>
   Temporal.Instant.compare(
@@ -223,10 +231,25 @@ export const createContentApp = ({
     });
   };
 
+  /** Chats on one site share the cookie, but hosts can give each chat's view its own origin. */
+  const keepingOtherChats = async (
+    c: Context<DioramaHostEnv>,
+    grant: ContentGrant,
+  ): Promise<ContentGrant> => {
+    const current = await grantFor(c);
+    return grant.frameAncestors &&
+      current?.frameAncestors &&
+      grantIsFor(current, c.env) &&
+      isSameConnection(grant.heldBy, current.heldBy)
+      ? { ...grant, frameAncestors: joinAncestors(grant.frameAncestors, current.frameAncestors) }
+      : grant;
+  };
+
   const startWith = async (
     c: Context<DioramaHostEnv>,
-    { grant, lifetime }: { grant: ContentGrant; lifetime: Temporal.Duration },
+    { grant: redeemed, lifetime }: { grant: ContentGrant; lifetime: Temporal.Duration },
   ) => {
+    const grant = await keepingOtherChats(c, redeemed);
     const issuedAt = Temporal.Now.instant();
     await setGrantCookie(c, { ...grant, issuedAt, expiresAt: issuedAt.add(lifetime) });
     // Browsers don't check frame-ancestors on redirects; it says who the page is for.

@@ -23,7 +23,7 @@ export const libraryInputSchema = z.object({
 export type LibraryInput = z.infer<typeof libraryInputSchema>;
 
 export const librarySchema = listDioramasOutputSchema
-  .omit({ org_kind: true, next_cursor: true, space: true })
+  .omit({ org_kind: true, next_cursor: true, space: true, list_url: true })
   .extend({ scope: listScopeSchema, has_next: z.boolean() });
 
 export type Library = z.infer<typeof librarySchema>;
