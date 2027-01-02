@@ -25,6 +25,8 @@ skills:
 overrides:
   # Only codegen uses PGlite. As an optional peer, it would be installed in production too.
   "drizzle-orm>@electric-sql/pglite": "-"
+  # As an optional peer, each version of it would install another, incompatible copy of drizzle-orm.
+  "drizzle-orm>@cloudflare/workers-types": "-"
 patchedDependencies:
   # The app’s CSP refuses style attributes, which two of the logos have.
   "@thesvg/react@4.1.12": patches/@thesvg__react@4.1.12.patch
