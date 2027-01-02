@@ -12,6 +12,8 @@ import { appOnly, mcpAppsMetaKeys } from "./tool-results.ts";
 
 const hiddenMetaKeys = new Set<string>(mcpAppsMetaKeys);
 
+const securitySchemes = [{ type: "oauth2", scopes: [] }];
+
 export type McpAppsSupport = "none" | "declared-or-unknown";
 
 /** ChatGPT's plugin review refuses tools that leave these hints to MCP's defaults. */
@@ -41,6 +43,7 @@ export class McpAppsServer extends McpServer {
       description = "",
       describeFor = () => description,
       onlyWithMcpApps = false,
+      _meta,
       ...config
     }: {
       title?: string;
@@ -59,7 +62,11 @@ export class McpAppsServer extends McpServer {
     let currentDescription = describeFor;
     const tool = super.registerTool(
       name,
-      { ...config, description: describeFor("declared-or-unknown") },
+      {
+        ...config,
+        description: describeFor("declared-or-unknown"),
+        _meta: { ..._meta, securitySchemes },
+      },
       cb,
     );
     let { _meta: meta, enabled } = tool;
