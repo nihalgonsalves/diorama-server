@@ -16,7 +16,7 @@ import {
   proposeSharingInputSchema,
 } from "../shared/sharing-proposals.ts";
 
-import type { McpAppsServer } from "./mcp-apps-server.ts";
+import type { ExplicitToolAnnotations, McpAppsServer } from "./mcp-apps-server.ts";
 import type { summariseWith } from "./summaries.ts";
 import {
   failed,
@@ -227,7 +227,7 @@ export const registerSharingProposalTools = (
       destructiveHint: false,
       idempotentHint: false,
       openWorldHint: invitesGuests,
-    },
+    } satisfies ExplicitToolAnnotations,
     _meta: { ui: modelOnly },
   };
   if (invitesGuests) {
@@ -261,7 +261,7 @@ export const registerSharingProposalTools = (
       description: "Whether the user approved or denied what propose_sharing asked for.",
       inputSchema: proposalIdInputSchema,
       outputSchema: agentProposalSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: modelOnly },
     },
     guarded("check_sharing_proposal", async ({ diorama_id, proposal_id }) => {

@@ -192,7 +192,7 @@ export const createMcpServer = async ({
         description:
           "Debug only: the signed-in user, the token's client and this server's setup. Where the client shows MCP Apps, the view adds what the host tells it.",
         outputSchema: clientInfoSchema,
-        annotations: { readOnlyHint: true },
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
         _meta: viewerMeta(viewerResources.fullscreen, ["global", "thread"]),
       },
       async (ctx) => {

@@ -40,7 +40,7 @@ export const registerViewerFrameTools = (
         "For the diorama viewer only: where to frame one version of a diorama from its own host.",
       inputSchema: dioramaViewInputSchema,
       outputSchema: dioramaViewSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: appOnly },
     },
     guarded("get_diorama_view", async ({ diorama_id, version_id, ancestors }) => {
@@ -76,7 +76,7 @@ export const registerViewerFrameTools = (
         "For the diorama viewer only: the image a version's og:image names, while it is the current version.",
       inputSchema: dioramaVersionInputSchema.required(),
       outputSchema: dioramaThumbnailSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: appOnly },
     },
     guarded("get_diorama_thumbnail", async ({ diorama_id, version_id }) => {
@@ -95,7 +95,7 @@ export const registerViewerFrameTools = (
         "For the diorama viewer only: a single-use URL that signs its frame in to one version of a diorama.",
       inputSchema: dioramaBootstrapInputSchema,
       outputSchema: dioramaBootstrapSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: appOnly },
     },
     guarded(

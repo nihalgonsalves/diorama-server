@@ -2,9 +2,9 @@ import type { PageSources } from "@diorama-server/core/config/page-sources";
 // TODO: use `with { type: "text" }` once Vite supports this
 // oxlint-disable-next-line import/default -- ?raw imports the file's text, which is its declarations
 import runtimeTypes from "@diorama-server/protocol/runtime-api?raw";
-import type { McpServer } from "@modelcontextprotocol/server";
 import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/ext/skills";
 
+import type { McpAppsServer } from "./mcp-apps-server.ts";
 import { andFrom, pageGuideText } from "./page-guide-text.ts";
 import template from "./page-guide.md?raw";
 import { modelOnly } from "./tool-results.ts";
@@ -41,13 +41,13 @@ export const createPageGuide = async (sources: PageSources) => ({
 
 export type PageGuide = Awaited<ReturnType<typeof createPageGuide>>;
 
-export const registerPageGuide = (server: McpServer, { text }: PageGuide) => {
+export const registerPageGuide = (server: McpAppsServer, { text }: PageGuide) => {
   server.registerTool(
     "page_guide",
     {
       title: "Page guide",
       description: `How to write diorama pages in full: page metadata, what a page may load, themes, the page runtime and its TypeScript types, page data, data rules with examples, and patterns for live updates and conflicts. Call it before writing a page that uses the runtime or page data. It's the same text as the ${skillName} skill.`,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: { ui: modelOnly },
     },
     () => ({ content: [{ type: "text", text }] }),

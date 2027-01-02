@@ -69,11 +69,11 @@ export const registerLibraryTools = (
     "list_dioramas",
     {
       title: "List dioramas",
-      description: (support) =>
+      describeFor: (support) =>
         `${support === "none" ? "List or search dioramas. To show the user their dioramas, tell them what is listed and give them list_url." : "Look up dioramas for yourself: only you get the result, and the user sees nothing. To show the user their dioramas, call show_dioramas instead."} Lists those that are yours or shared with you directly, most recently updated first, or those whose title or description matches query. Give scope for other lists: all lists everything that the user can open. Give space_id for the dioramas in one space. Archived ones are left out unless archived is true.`,
       inputSchema: listDioramasInputSchema,
       outputSchema: linkedDioramaListSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       // The view calls it too, for further pages and searches.
     },
     guarded("list_dioramas", list),
@@ -90,7 +90,7 @@ export const registerLibraryTools = (
       icons: [libraryIcon],
       inputSchema: showDioramasInputSchema,
       outputSchema: linkedDioramaListSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       _meta: viewerMeta(viewerResources.fullscreen, ["global", "thread"]),
     },
     guarded("show_dioramas", list),
@@ -103,7 +103,12 @@ export const registerLibraryTools = (
       description: `Delete a diorama that the user owns or manages: it stops opening for everyone, its links included, and leaves the user's lists. For ${daysOf(config.deletedRetention)}, unless the user deletes it permanently sooner, they can restore it with the button at restore_url, and you can with restore_diorama. After that, it is deleted permanently.`,
       inputSchema: dioramaIdInputSchema,
       outputSchema: deleteDioramaOutputSchema,
-      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     guarded("delete_diorama", async ({ diorama_id }) => {
@@ -126,7 +131,12 @@ export const registerLibraryTools = (
         "Restore one of your deleted dioramas, as it was: its versions, comments, page data and links work again. To bring back an earlier version of a diorama that isn't deleted, use revert_to_version.",
       inputSchema: dioramaIdInputSchema,
       outputSchema: restoreDioramaOutputSchema,
-      annotations: { idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     guarded("restore_diorama", async ({ diorama_id }) => {
@@ -147,7 +157,12 @@ export const registerLibraryTools = (
         "Pin one of your dioramas, so the user's lists show it first, or unpin it. Pins are the user's own.",
       inputSchema: pinDioramaInputSchema,
       outputSchema: pinnedStateSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     guarded("pin_diorama", async ({ diorama_id, pinned }) => {
@@ -178,7 +193,12 @@ export const registerLibraryTools = (
         "Archive a diorama that the user owns or manages, to tidy up the user's lists: it's left out of them and of searches, but its links, views, comments and page data keep working. It is unarchived when its owner or a manager publishes a new version, or by unarchive_diorama.",
       inputSchema: dioramaIdInputSchema,
       outputSchema: archivedStateSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     setArchived(true),
@@ -191,7 +211,12 @@ export const registerLibraryTools = (
       description: "Put an archived diorama of yours back in the user's lists.",
       inputSchema: dioramaIdInputSchema,
       outputSchema: archivedStateSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: { ui: modelOnly },
     },
     setArchived(false),

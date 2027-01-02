@@ -92,7 +92,7 @@ export const registerSpaceTools = (
       description:
         "List the spaces that the user can use. A space owns dioramas, and everyone who can use the space can edit, move and delete them. To list a space's dioramas, give its id to list_dioramas as space_id. The user creates and changes spaces in their browser, at spaces_url.",
       outputSchema: linkedSpaceListSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       // The view calls it too.
     },
     guarded("list_spaces", async () => {
